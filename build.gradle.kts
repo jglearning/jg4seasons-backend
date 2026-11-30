@@ -89,4 +89,6 @@ tasks.test {
 	inputs.files("docs/api/openapi.json").withPropertyName("openapiSpec")
 	// NginxConfigTest가 읽는다. 설정만 바꿔도 테스트를 다시 돈다(입력으로 알리지 않으면 UP-TO-DATE로 건너뛴다)
 	inputs.dir("infra/nginx").withPropertyName("nginxConfig")
+	// NginxConfigTest가 운영의 nginx 버전을 읽는다
+	inputs.file("infra/app/compose.yaml").withPropertyName("appCompose")
 }
