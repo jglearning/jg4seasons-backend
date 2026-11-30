@@ -39,6 +39,8 @@ class NginxConfigTest {
     private static final String ECHO_CONF = """
 			server {
 				listen 8080;
+				# 기본값도 1MB라 끄지 않으면 앞단의 한도가 없어져도 여기서 413이 난다
+				client_max_body_size 0;
 				location / {
 					default_type text/plain;
 					add_header X-Request-Id "rid-echo" always;
@@ -65,6 +67,8 @@ class NginxConfigTest {
             .withCopyToContainer(Transferable.of("server app-echo:8080;\n"), "/etc/nginx/upstream/active.conf");
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    private static final int ONE_MB = 1024 * 1024;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -210,6 +214,46 @@ class NginxConfigTest {
         assertThat(FRONT.getLogs(OutputFrame.OutputType.STDOUT)).doesNotContain("/api/ping", "/api/health");
     }
 
+    // 앱에는 flush 본문의 크기 한도가 없다. 모든 요청이 거치는 이 설정이 막는다
+    @Test
+    void 본문이_1MB를_넘으면_앱에_닿지_않고_413이다() throws Exception {
+        HttpResponse<String> response = post("/api/v1/listening/flush?body=over", ONE_MB + 1);
+
+        assertThat(response.statusCode()).isEqualTo(413);
+        JsonNode line = logLineFor("/api/v1/listening/flush", 413);
+        assertThat(line.get("route").asString()).isEqualTo("/api/v1/listening/flush");
+        assertThat(line.get("upstream_time").asString()).isEmpty();
+        assertThat(line.get("rid").asString()).isEmpty();
+        // 나중에 보낸 요청이 앱 로그에 나온 다음에 본다(늦게 써진 줄을 놓치지 않게)
+        get("/api/after-body-limit");
+        Awaitility.await("앱 로그")
+                .atMost(Duration.ofSeconds(5))
+                .until(() -> APP.getLogs(OutputFrame.OutputType.STDOUT).contains("/api/after-body-limit"));
+        assertThat(APP.getLogs(OutputFrame.OutputType.STDOUT)).doesNotContain("body=over");
+    }
+
+    @Test
+    void 본문이_1MB면_앱에_넘긴다() throws Exception {
+        HttpResponse<String> response = post("/api/v1/listening/flush?body=limit", ONE_MB);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("uri=[/api/v1/listening/flush?body=limit]");
+        // 위 테스트의 "앱 로그에 없다"가 뜻이 있으려면 앱에 닿은 요청은 쿼리까지 앱 로그에 남아야 한다
+        Awaitility.await("앱 로그")
+                .atMost(Duration.ofSeconds(5))
+                .until(() -> APP.getLogs(OutputFrame.OutputType.STDOUT).contains("body=limit"));
+    }
+
+    /** 같은 주소의 다른 요청과 섞이지 않게 상태 코드까지 맞는 마지막 요청 로그 */
+    private static JsonNode logLineFor(String uri, int status) {
+        return Awaitility.await("요청 로그 " + uri + " " + status)
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(50))
+                .until(
+                        () -> requestLogs().get(uri),
+                        line -> line != null && line.get("status").asInt() == status);
+    }
+
     /** 그 주소(쿼리 없이, 디코딩한 값)의 마지막 요청 로그. Nginx는 응답을 보낸 뒤에 로그를 써서 잠깐 기다린다 */
     private static JsonNode logLineFor(String uri) {
         return Awaitility.await("요청 로그 " + uri)
@@ -242,6 +286,14 @@ class NginxConfigTest {
 
     private static int status(String path) throws Exception {
         return send(path).statusCode();
+    }
+
+    private static HttpResponse<String> post(String path, int bodyBytes) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(
+                        URI.create("http://" + FRONT.getHost() + ":" + FRONT.getMappedPort(80) + path))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(new byte[bodyBytes]))
+                .build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private static HttpResponse<String> send(String path, String... headers) throws Exception {
