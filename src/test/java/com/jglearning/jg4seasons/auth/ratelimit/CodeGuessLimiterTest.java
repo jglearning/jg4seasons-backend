@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.auth.AuthErrorCode;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -24,10 +26,24 @@ class CodeGuessLimiterTest {
     static final Instant START = Instant.parse("2026-11-20T00:00:00Z");
 
     final MutableClock clock = new MutableClock(START);
-    final CodeGuessLimiter limiter = new CodeGuessLimiter(new FixedWindowCounter(clock, 10, Duration.ofMinutes(1)));
+    final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    final CodeGuessLimiter limiter =
+            new CodeGuessLimiter(new FixedWindowCounter(clock, 10, Duration.ofMinutes(1)), registry);
 
     private void miss(String ip) {
         assertThat(limiter.guarded(ip, Optional::empty)).isEmpty();
+    }
+
+    /** 카운터는 한도가 찬 순간의 WARN과 같은 횟수여야 한다. 라벨(IP 등)은 없다 */
+    private void assertWarnedAndCounted(CapturedOutput output, int times) {
+        assertThat(output.getOut().split("code guess limit reached", -1))
+                .as("WARN")
+                .hasSize(times + 1);
+        Counter counter =
+                registry.find("jg4seasons.auth.code.guess.limit.reached").counter();
+        assertThat(counter).isNotNull();
+        assertThat(counter.count()).as("카운터").isEqualTo(times);
+        assertThat(counter.getId().getTags()).as("라벨").isEmpty();
     }
 
     /** 429이고, 풀리는 시각(until)은 창 끝 — 조회 전에 막혔든 세는 순간 막혔든 같다 */
@@ -43,6 +59,7 @@ class CodeGuessLimiterTest {
             miss(IP);
         }
         assertThat(output.getOut()).as("9번").doesNotContain("code guess limit reached");
+        assertWarnedAndCounted(output, 0);
 
         miss(IP);
         for (int i = 0; i < 5; i++) {
@@ -52,6 +69,22 @@ class CodeGuessLimiterTest {
         assertThat(output.getOut())
                 .containsOnlyOnce("code guess limit reached until=" + START.plus(Duration.ofMinutes(1)))
                 .doesNotContain(IP);
+        assertWarnedAndCounted(output, 1);
+    }
+
+    @Test
+    void 다음_1분에_다시_한도에_도달하면_카운터도_2(CapturedOutput output) {
+        for (int i = 0; i < 10; i++) {
+            miss(IP);
+        }
+        assertWarnedAndCounted(output, 1);
+
+        clock.advance(Duration.ofMinutes(1));
+        for (int i = 0; i < 10; i++) {
+            miss(IP);
+        }
+
+        assertWarnedAndCounted(output, 2);
     }
 
     @Test

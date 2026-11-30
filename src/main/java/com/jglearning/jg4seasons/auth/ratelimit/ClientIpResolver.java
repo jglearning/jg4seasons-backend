@@ -1,6 +1,8 @@
 package com.jglearning.jg4seasons.auth.ratelimit;
 
 import com.jglearning.jg4seasons.auth.AuthProperties;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Duration;
@@ -38,11 +40,16 @@ public class ClientIpResolver {
     private final Clock clock;
     private final String header;
     private final AtomicReference<Instant> lastMissingWarn = new AtomicReference<>();
+    /** 헤더가 없다는 WARN과 같은 횟수(1분에 최대 한 번 — 요청 수가 아니다). 시작할 때 0으로 만들고 라벨(IP 등)은 붙이지 않는다 */
+    private final Counter headerMissing;
 
     @Autowired
-    public ClientIpResolver(Clock clock, AuthProperties properties) {
+    public ClientIpResolver(Clock clock, AuthProperties properties, MeterRegistry registry) {
         this.clock = clock;
         this.header = properties.clientIpHeader();
+        this.headerMissing = Counter.builder("jg4seasons.auth.client.ip.header.missing")
+                .description("클라이언트 IP 헤더가 없어 WARN을 남긴 횟수(1분에 최대 한 번)")
+                .register(registry);
     }
 
     public String resolve(HttpServletRequest request) {
@@ -67,6 +74,7 @@ public class ClientIpResolver {
         Instant last = lastMissingWarn.get();
         if ((last == null || !now.isBefore(last.plus(MISSING_HEADER_WARN_INTERVAL)))
                 && lastMissingWarn.compareAndSet(last, now)) {
+            headerMissing.increment();
             log.warn(
                     "client ip header missing header={} remoteAddr={} — all requests count as one client",
                     header,

@@ -2,6 +2,8 @@ package com.jglearning.jg4seasons.auth.ratelimit;
 
 import com.jglearning.jg4seasons.auth.AuthErrorCode;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,9 +21,14 @@ public class CodeGuessLimiter {
     private static final Logger log = LoggerFactory.getLogger(CodeGuessLimiter.class);
 
     private final FixedWindowCounter counter;
+    /** 한도가 찬 순간의 WARN과 같은 횟수. 시작할 때 0으로 만들고 라벨(IP 등)은 붙이지 않는다 */
+    private final Counter limitReached;
 
-    CodeGuessLimiter(FixedWindowCounter counter) {
+    CodeGuessLimiter(FixedWindowCounter counter, MeterRegistry registry) {
         this.counter = counter;
+        this.limitReached = Counter.builder("jg4seasons.auth.code.guess.limit.reached")
+                .description("가입 코드 입력 한도가 찬 횟수(WARN과 같음)")
+                .register(registry);
     }
 
     /**
@@ -46,11 +53,13 @@ public class CodeGuessLimiter {
                 // 세지 못한 직후 창이 끝났으면 until이 없다(다음 요청은 통과한다)
                 throw rateLimited(counter.exhaustedUntil(clientIp).orElse(null));
             }
-            counter.exhaustedUntil(clientIp)
-                    .ifPresent(until -> log.warn(
-                            "code guess limit reached until={} — verify and student login from this client get 429"
-                                    + " until then, valid codes included",
-                            until));
+            counter.exhaustedUntil(clientIp).ifPresent(until -> {
+                limitReached.increment();
+                log.warn(
+                        "code guess limit reached until={} — verify and student login from this client get 429"
+                                + " until then, valid codes included",
+                        until);
+            });
         }
         return found;
     }

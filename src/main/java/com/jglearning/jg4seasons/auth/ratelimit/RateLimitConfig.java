@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.auth.ratelimit;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import org.springframework.context.annotation.Bean;
@@ -21,7 +22,7 @@ public class RateLimitConfig {
     }
 
     @Bean
-    public CodeGuessLimiter codeGuessLimiter(Clock clock) {
-        return new CodeGuessLimiter(new FixedWindowCounter(clock, CODE_GUESS_LIMIT, CODE_GUESS_WINDOW));
+    public CodeGuessLimiter codeGuessLimiter(Clock clock, MeterRegistry registry) {
+        return new CodeGuessLimiter(new FixedWindowCounter(clock, CODE_GUESS_LIMIT, CODE_GUESS_WINDOW), registry);
     }
 }
