@@ -9,6 +9,13 @@ x-logging: &logging
     max-size: 10m
     max-file: "5"
 
+# nginx의 요청 로그. 학생 100명이 10초마다 flush를 보내면 약 40시간치다(요청 한 건 331바이트로 계산, 다른 요청은 뺀 값).
+x-logging-nginx: &logging-nginx
+  driver: json-file
+  options:
+    max-size: 50m
+    max-file: "10"
+
 x-app: &app
   # 배포 때마다 Parameter Store에서 다시 만든다(권한 600). 이미지와 저장소에는 비밀값이 없다.
   env_file: /opt/jg4seasons/runtime/app.env
@@ -33,7 +40,7 @@ services:
       # active.conf = 지금 슬롯. 배포 스크립트가 쓴다.
       - /opt/jg4seasons/nginx/upstream:/etc/nginx/upstream:ro
     restart: unless-stopped
-    logging: *logging
+    logging: *logging-nginx
 
   app-blue:
     <<: *app
