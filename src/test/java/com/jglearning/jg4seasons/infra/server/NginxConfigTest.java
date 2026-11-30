@@ -6,15 +6,26 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
+import org.testcontainers.containers.output.OutputFrame;
 import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 운영의 Nginx 설정(infra/nginx/conf.d/app.conf)을 실제 nginx로 띄우고, 앱 자리에 받은 헤더를 그대로 돌려주는 nginx를 둔다. 앱은
@@ -30,6 +41,7 @@ class NginxConfigTest {
 				listen 8080;
 				location / {
 					default_type text/plain;
+					add_header X-Request-Id "rid-echo" always;
 					return 200 "xff=[$http_x_forwarded_for] proto=[$http_x_forwarded_proto] xfhost=[$http_x_forwarded_host] xfport=[$http_x_forwarded_port] fwd=[$http_forwarded] uri=[$request_uri]";
 				}
 			}
@@ -53,6 +65,8 @@ class NginxConfigTest {
             .withCopyToContainer(Transferable.of("server app-echo:8080;\n"), "/etc/nginx/upstream/active.conf");
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Test
     void 클라이언트_IP는_CloudFront_Viewer_Address에서_IP만_떼고_요청이_보낸_X_Forwarded_For는_버린다() throws Exception {
@@ -115,6 +129,109 @@ class NginxConfigTest {
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo("ok\n");
+    }
+
+    @Test
+    void 요청_로그는_JSON_한_줄이고_응답_시간과_요청_ID가_있다() throws Exception {
+        get("/api/v1/student/home?lesson=L2-B1-05");
+
+        JsonNode line = logLineFor("/api/v1/student/home");
+        assertThat(line.get("status").isNumber()).isTrue();
+        assertThat(line.get("status").asInt()).isEqualTo(200);
+        assertThat(line.get("method").asString()).isEqualTo("GET");
+        assertThat(line.get("route").asString()).isEqualTo("/api/v1/student/home");
+        assertThat(line.get("uri").asString()).doesNotContain("?");
+        assertThat(line.get("request_time").isNumber()).isTrue();
+        assertThat(line.get("request_time").asDouble()).isGreaterThanOrEqualTo(0);
+        // 재시도하면 "0.001, 0.002", Nginx가 답하면 빈 값이라 숫자가 아니라 문자열이다
+        assertThat(line.get("upstream_time").isString()).isTrue();
+        assertThat(line.get("upstream_time").asString()).isNotEmpty();
+        assertThat(line.get("bytes").isNumber()).isTrue();
+        assertThat(line.get("rid").asString()).isEqualTo("rid-echo");
+        assertThat(line.get("time").asString()).endsWith("+00:00");
+        // 클라이언트 IP 등 정하지 않은 칸이 늘지 않게
+        assertThat(line.propertyNames())
+                .containsExactlyInAnyOrder(
+                        "time", "status", "method", "route", "uri", "request_time", "upstream_time", "bytes", "rid");
+    }
+
+    // 컨트롤러에 경로를 더하고 설정의 map에 빠뜨리면 그 경로가 other로 섞인다
+    @Test
+    void 명세의_모든_경로는_자기_경로_틀로_묶인다() throws Exception {
+        JsonNode spec = JSON.readTree(Files.readString(Path.of("docs/api/openapi.json")));
+        Map<String, String> routeByUri = new LinkedHashMap<>();
+        for (String route : spec.get("paths").propertyNames()) {
+            String uri = route.replace("{lessonCode}", "L2-B1-05")
+                    .replace("{bookCode}", "G-B1")
+                    .replaceAll("\\{[^/]+}", "7");
+            assertThat(routeByUri.put(uri, route)).as("예시 주소가 겹침: %s", uri).isNull();
+        }
+        assertThat(routeByUri).isNotEmpty();
+
+        for (String uri : routeByUri.keySet()) {
+            get(uri);
+        }
+
+        Map<String, String> wrong = new LinkedHashMap<>();
+        routeByUri.forEach((uri, route) -> {
+            String logged = logLineFor(uri).get("route").asString();
+            if (!logged.equals(route)) {
+                wrong.put(route, logged);
+            }
+        });
+        assertThat(wrong).as("경로 틀 → 로그에 남은 route").isEmpty();
+    }
+
+    @Test
+    void 명세_밖_경로는_other로_묶는다() throws Exception {
+        for (String uri : new String[] {"/api/wp-login.php", "/api/v1/student/home/extra"}) {
+            get(uri);
+
+            assertThat(logLineFor(uri).get("route").asString()).as(uri).isEqualTo("other");
+        }
+    }
+
+    @Test
+    void 경로에_따옴표가_있어도_로그는_JSON이다() throws Exception {
+        get("/api/v1/student/lessons/a%22b%5C");
+
+        assertThat(logLineFor("/api/v1/student/lessons/a\"b\\").get("route").asString())
+                .isEqualTo("/api/v1/student/lessons/{lessonCode}");
+    }
+
+    @Test
+    void 바깥_감시_요청은_로그에_남기지_않는다() throws Exception {
+        get("/api/ping");
+        get("/api/health");
+        // 로그는 응답 뒤에 써진다. 나중에 보낸 요청의 줄이 나온 다음에 본다
+        get("/api/after-monitoring");
+        logLineFor("/api/after-monitoring");
+
+        assertThat(FRONT.getLogs(OutputFrame.OutputType.STDOUT)).doesNotContain("/api/ping", "/api/health");
+    }
+
+    /** 그 주소(쿼리 없이, 디코딩한 값)의 마지막 요청 로그. Nginx는 응답을 보낸 뒤에 로그를 써서 잠깐 기다린다 */
+    private static JsonNode logLineFor(String uri) {
+        return Awaitility.await("요청 로그 " + uri)
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(50))
+                .until(() -> requestLogs().get(uri), Objects::nonNull);
+    }
+
+    private static Map<String, JsonNode> requestLogs() {
+        Map<String, JsonNode> lastByUri = new HashMap<>();
+        FRONT.getLogs(OutputFrame.OutputType.STDOUT)
+                .lines()
+                .filter(line -> line.startsWith("{"))
+                .forEach(line -> {
+                    try {
+                        JsonNode node = JSON.readTree(line);
+                        lastByUri.put(node.path("uri").asString(), node);
+                    } catch (JacksonException e) {
+                        // 깨진 줄은 없는 것으로 본다. 그 요청의 줄을 기다리는 테스트가 실패한다
+                    }
+                });
+        return lastByUri;
     }
 
     private static String get(String path, String... headers) throws Exception {
