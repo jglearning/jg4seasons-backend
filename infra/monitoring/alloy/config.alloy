@@ -1,0 +1,51 @@
+// 로컬 앱의 지표를 1분마다 읽어 관리형 저장소로 보낸다.
+// 전송 주소·사용자·토큰은 환경 변수로만 받는다(.env.monitoring, 예시는 env.example).
+prometheus.scrape "app" {
+	targets = [{
+		"__address__" = "host.docker.internal:8080",
+		"service"     = "jg4seasons",
+		"env"         = "local",
+	}]
+	job_name        = "jg4seasons-app"
+	metrics_path    = "/actuator/prometheus"
+	scrape_interval = "60s"
+	scrape_timeout  = "10s"
+	forward_to      = [prometheus.relabel.app.receiver]
+}
+
+// 시계열은 앱이 아니라 여기서 줄인다. 앱에서 일부 요청에만 응답 시간 구간을 넣으면 /actuator/prometheus 전체를 읽지 못한다.
+prometheus.relabel "app" {
+	// 4xx는 요청 수만 보내고 응답 시간 구간은 뺀다. 여러 라벨은 ;로 이어서 비교한다
+	rule {
+		source_labels = ["__name__", "outcome"]
+		regex         = "http_server_requests_seconds_bucket;CLIENT_ERROR"
+		action        = "drop"
+	}
+
+	// 쓰지 않는 Spring 내부 지표
+	rule {
+		source_labels = ["__name__"]
+		regex         = "spring_(data_repository|security)_.*"
+		action        = "drop"
+	}
+
+	// path 라벨에 앱을 실행한 폴더의 전체 경로가 들어 있다
+	rule {
+		source_labels = ["__name__"]
+		regex         = "disk_(free|total)_bytes"
+		action        = "drop"
+	}
+
+	forward_to = [prometheus.remote_write.metrics.receiver]
+}
+
+prometheus.remote_write "metrics" {
+	endpoint {
+		url = sys.env("REMOTE_WRITE_URL")
+
+		basic_auth {
+			username = sys.env("REMOTE_WRITE_USER")
+			password = sys.env("REMOTE_WRITE_TOKEN")
+		}
+	}
+}
