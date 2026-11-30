@@ -144,7 +144,6 @@ class NginxConfigTest {
         assertThat(line.get("status").asInt()).isEqualTo(200);
         assertThat(line.get("method").asString()).isEqualTo("GET");
         assertThat(line.get("route").asString()).isEqualTo("/api/v1/student/home");
-        assertThat(line.get("uri").asString()).doesNotContain("?");
         assertThat(line.get("request_time").isNumber()).isTrue();
         assertThat(line.get("request_time").asDouble()).isGreaterThanOrEqualTo(0);
         // 재시도하면 "0.001, 0.002", Nginx가 답하면 빈 값이라 숫자가 아니라 문자열이다
@@ -157,6 +156,36 @@ class NginxConfigTest {
         assertThat(line.propertyNames())
                 .containsExactlyInAnyOrder(
                         "time", "status", "method", "route", "uri", "request_time", "upstream_time", "bytes", "rid");
+    }
+
+    // 칸 검사는 JSON 줄만 본다. 다른 형식의 요청 로그가 더해져 쿼리나 IP가 남는 것은 출력 전체에서 찾는다
+    @Test
+    void 쿼리와_클라이언트_IP는_어느_요청_로그에도_남지_않는다() throws Exception {
+        get(
+                "/api/log-privacy?secret=query-marker",
+                "CloudFront-Viewer-Address",
+                "203.0.113.77:51234",
+                "X-Forwarded-For",
+                "198.51.100.77");
+        logLineFor("/api/log-privacy");
+        get("/api/after-log-check");
+        logLineFor("/api/after-log-check");
+
+        String stdout = FRONT.getLogs(OutputFrame.OutputType.STDOUT);
+        assertThat(stdout).doesNotContain("query-marker", "203.0.113.77", "198.51.100.77");
+        assertThat(stdout.lines().filter(line -> line.contains("/api/log-privacy")))
+                .singleElement()
+                .asString()
+                .startsWith("{");
+    }
+
+    @Test
+    void 운영과_같은_버전의_nginx로_시험한다() throws Exception {
+        assertThat(Files.readAllLines(Path.of("infra/app/compose.yaml")))
+                .filteredOn(line -> line.strip().startsWith("image: nginx:"))
+                .singleElement()
+                .asString()
+                .isEqualToIgnoringWhitespace("image: " + NGINX.asCanonicalNameString());
     }
 
     // 컨트롤러에 경로를 더하고 설정의 map에 빠뜨리면 그 경로가 other로 섞인다
@@ -244,7 +273,7 @@ class NginxConfigTest {
                 .until(() -> APP.getLogs(OutputFrame.OutputType.STDOUT).contains("body=limit"));
     }
 
-    /** 같은 주소의 다른 요청과 섞이지 않게 상태 코드까지 맞는 마지막 요청 로그 */
+    /** 그 주소의 마지막 요청 로그가 이 상태 코드가 될 때까지 기다린다. 그보다 앞선 로그는 찾지 않는다 */
     private static JsonNode logLineFor(String uri, int status) {
         return Awaitility.await("요청 로그 " + uri + " " + status)
                 .atMost(Duration.ofSeconds(5))
