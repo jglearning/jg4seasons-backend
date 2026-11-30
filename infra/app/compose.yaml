@@ -9,7 +9,7 @@ x-logging: &logging
     max-size: 10m
     max-file: "5"
 
-# nginx의 요청 로그. 학생 100명이 10초마다 flush를 보내면 약 40시간치다(요청 한 건 331바이트로 계산, 다른 요청은 뺀 값).
+# nginx의 요청 로그. 학생 100명이 10초마다 flush를 보내면 약 40~45시간치다(요청 한 건 311바이트로 계산, 다른 요청은 뺀 값).
 x-logging-nginx: &logging-nginx
   driver: json-file
   options:
