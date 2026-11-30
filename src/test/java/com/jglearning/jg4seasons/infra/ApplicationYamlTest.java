@@ -48,7 +48,7 @@ class ApplicationYamlTest {
         assertThat(yaml.getProperty("management.endpoint.health.group.readiness.include"))
                 .isEqualTo("readinessState,db");
         assertThat(yaml.getProperty("management.endpoints.web.exposure.include"))
-                .isEqualTo("health");
+                .isEqualTo("health,prometheus");
     }
 
     @Test

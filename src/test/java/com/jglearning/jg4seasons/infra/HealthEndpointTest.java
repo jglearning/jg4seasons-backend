@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-/** 배포 스크립트·Nginx(/api/health)가 보는 readiness는 로그인 없이 열리고, 그 밖의 actuator는 열리지 않는다. */
+/** 배포 스크립트·Nginx(/api/health)가 보는 readiness는 로그인 없이 열린다. 지표(MetricsEndpointTest) 말고 다른 actuator는 열리지 않는다. */
 @IntegrationTest
 class HealthEndpointTest {
 
@@ -28,8 +28,9 @@ class HealthEndpointTest {
     }
 
     @Test
-    void health_밖의_actuator는_열리지_않는다() {
+    void health와_prometheus_밖의_actuator는_열리지_않는다() {
         assertThat(mvc.get().uri("/actuator/info").exchange()).hasStatus(401);
         assertThat(mvc.get().uri("/actuator/env").exchange()).hasStatus(401);
+        assertThat(mvc.get().uri("/actuator/metrics").exchange()).hasStatus(401);
     }
 }

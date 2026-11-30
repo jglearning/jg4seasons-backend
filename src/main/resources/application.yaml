@@ -23,8 +23,8 @@ management:
   endpoints:
     web:
       exposure:
-        # 바깥(Nginx /api/health)에는 readiness만 낸다. 기본값에 기대지 않고 명시한다
-        include: health
+        # 바깥에는 Nginx가 /api/health로 readiness만 낸다. prometheus는 서버 안에서 지표를 수집할 때 쓴다. 기본값에 기대지 않고 명시한다
+        include: health,prometheus
   endpoint:
     health:
       probes:

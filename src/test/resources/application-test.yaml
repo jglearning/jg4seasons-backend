@@ -3,6 +3,13 @@ springdoc:
     # OpenApiSpecTest가 명세를 받아 docs/api/openapi.json과 비교한다
     enabled: true
 
+management:
+  prometheus:
+    metrics:
+      export:
+        # 테스트에서는 지표 내보내기가 기본으로 꺼져 /actuator/prometheus가 404다. 운영처럼 켠다
+        enabled: true
+
 jg4seasons:
   auth:
     # 테스트 전용 값(비밀 아님). 운영 값은 환경 변수로만 넣는다
