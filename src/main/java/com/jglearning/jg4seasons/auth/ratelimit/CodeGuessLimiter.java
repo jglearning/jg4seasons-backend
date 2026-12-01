@@ -21,13 +21,16 @@ public class CodeGuessLimiter {
     private static final Logger log = LoggerFactory.getLogger(CodeGuessLimiter.class);
 
     private final FixedWindowCounter counter;
-    /** 한도가 찬 순간의 WARN과 같은 횟수. 시작할 때 0으로 만들고 라벨(IP 등)은 붙이지 않는다 */
+    /**
+     * 한도에 도달해 WARN을 남긴 횟수. 동시에 들어온 요청은 한 번 도달해도 여러 번 셀 수 있어 도달 횟수나 IP 수로 쓰지 않는다. 시작할 때 0으로 만들고
+     * 라벨(IP 등)은 붙이지 않는다
+     */
     private final Counter limitReached;
 
     CodeGuessLimiter(FixedWindowCounter counter, MeterRegistry registry) {
         this.counter = counter;
         this.limitReached = Counter.builder("jg4seasons.auth.code.guess.limit.reached")
-                .description("가입 코드 입력 한도가 찬 횟수(WARN과 같음)")
+                .description("가입 코드 입력 한도에 도달해 WARN을 남긴 횟수")
                 .register(registry);
     }
 
@@ -39,8 +42,8 @@ public class CodeGuessLimiter {
      * 있는 코드는 그대로 나간다(동시에 처리되는 요청 수만큼). 닫으려면 있는 코드도 조회하는 동안 칸을 차지해야 해서, 교실에서 한꺼번에 들어올 때 맞는 코드가
      * 429가 된다.
      *
-     * <p>429에는 풀리는 시각(확장 필드 until = 창 끝)을 싣는다. IP 칸의 값이라 코드가 있든 없든 같다. 한도가 차는 순간 WARN을 한 번 남긴다 — 그 뒤
-     * 요청은 조회 전에 막혀 여기까지 오지 않는다. 그 IP의 교실 전체가 창 끝까지 막힌다는 뜻이라 운영에서 볼 수 있어야 한다. IP는 남기지 않는다.
+     * <p>429에는 풀리는 시각(확장 필드 until = 창 끝)을 싣는다. IP 칸의 값이라 코드가 있든 없든 같다. 한도가 차는 순간 WARN을 남긴다(동시에 들어온
+     * 요청이면 여러 번일 수 있다) — 그 뒤 요청은 조회 전에 막혀 여기까지 오지 않는다. 그 IP의 교실 전체가 창 끝까지 막힌다는 뜻이라 운영에서 볼 수 있어야 한다. IP는 남기지 않는다.
      */
     public <T> Optional<T> guarded(String clientIp, Supplier<Optional<T>> lookup) {
         counter.exhaustedUntil(clientIp).ifPresent(until -> {
