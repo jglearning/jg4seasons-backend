@@ -63,7 +63,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # 서버 쪽 파일의 검사: 배포 스크립트·시험 음원 스크립트(shellcheck, 실패 경로 시험), 이 워크플로(actionlint).
+  # 서버 쪽 파일의 검사: 배포 스크립트·시험 음원 스크립트(shellcheck, 실패 경로 시험), 알림식(promtool), 이 워크플로(actionlint).
   # Nginx 설정은 build의 NginxConfigTest가 실제 nginx로 본다
   infra:
     runs-on: ubuntu-latest
@@ -79,6 +79,21 @@ jobs:
 
       - name: 스크립트 시험(bats)
         run: docker run --rm -v "$PWD:/repo" -w /repo bats/bats:1.11.0 infra/app/test infra/audio/test
+
+      # 생성 파일이 render.py의 결과와 다르면 실패한다. 식의 라벨이 앱 지표와 같은지도 본다
+      - name: 알림식 생성 파일 비교
+        run: |
+          python3 infra/monitoring/alerts/render.py --check
+          python3 -m unittest discover -s infra/monitoring/alerts
+
+      - name: 알림식 시험(promtool 3.15.0)
+        run: |
+          promtool() {
+            docker run --rm --network none -v "$PWD/infra/monitoring/alerts:/alerts:ro" --entrypoint promtool \
+              prom/prometheus@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e "$@"
+          }
+          promtool check rules /alerts/rules.yaml
+          promtool test rules /alerts/rules_test.yaml /alerts/values_test.yaml
 
       # 배포 잡은 태그에서만 돌아 PR에서는 실행되지 않는다. 식·잡 이름·run 스크립트 오류는 여기서 먼저 잡는다
       - name: 워크플로 검사(actionlint)
