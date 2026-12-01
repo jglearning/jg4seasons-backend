@@ -1,0 +1,273 @@
+# -*- coding: utf-8 -*-
+"""알림식을 시험할 상황과 예상 결과. 예상 결과는 사람이 직접 적는다.
+
+render.py가 이 파일로 promtool용 rules_test.yaml·values_test.yaml을 만든다.
+
+값 표기(promtool): `5x10` = 5가 11번, `_` = 수집하지 못함, `_x10` = 10번 수집하지 못함,
+`stale` = 수집이 끊겼다는 표시. 1분마다 수집하면 첫 값이 0분, 다음 값이 1분이다.
+5xx 식은 1분 전까지만 계산하므로 새 값이 들어온 1분 뒤부터 결과가 바뀐다.
+"""
+
+API = "4s-api-5xx"
+FLUSH = "4s-flush-5xx"
+IP_MISSING = "4s-client-ip-missing"
+CODE_LIMIT = "4s-code-limit"
+DOWN = "4s-metrics-down"
+CHANNELS = {API: "prod", FLUSH: "prod", IP_MISSING: "prod", CODE_LIMIT: "prod", DOWN: "info"}
+
+FLUSH_URI = "/api/v1/listening/flush"
+IP_METRIC = "jg4seasons_auth_client_ip_header_missing_total"
+CODE_METRIC = "jg4seasons_auth_code_guess_limit_reached_total"
+TARGET = 'job="jg4seasons-app",service="jg4seasons",env="prod"'
+
+LONG_AGO = "-3600"  # 오래전에 시작한 앱의 시작 시각(초)
+
+
+def start(slot, values, extra=""):
+    """앱이 시작한 시각. 앱이 재시작하면 값이 바뀐다."""
+    return ('process_start_time_seconds{%s,slot="%s"%s}' % (TARGET, slot, extra), values)
+
+
+def req(slot, values, uri="/a", status="500", exception="none", extra=""):
+    """HTTP 요청 수(누적)."""
+    outcome = {"2": "SUCCESS", "4": "CLIENT_ERROR", "5": "SERVER_ERROR"}[status[0]]
+    labels = '%s,slot="%s",method="POST",uri="%s",status="%s",outcome="%s",exception="%s",error="none"%s'
+    return ("http_server_requests_seconds_count{" + labels % (TARGET, slot, uri, status, outcome, exception, extra) + "}",
+            values)
+
+
+def counter(metric, slot, values):
+    return ('%s{%s,slot="%s"}' % (metric, TARGET, slot), values)
+
+
+def up(slot, values):
+    return ('up{%s,slot="%s"}' % (TARGET, slot), values)
+
+
+OTHER = ('other_metric{env="prod"}', "1x40")  # 알림과 관계없는 값
+
+
+class Case:
+    """이름, 시계열, 확인할 것 [(분, 알림 이름, 알림이 와야 하는지)]."""
+
+    def __init__(self, name, series, checks, interval="1m", start_timestamp=None):
+        self.name = name
+        self.series = series
+        self.checks = checks
+        self.interval = interval
+        self.start_timestamp = start_timestamp
+
+
+OLD = start("blue", LONG_AGO + "x40")  # 재시작하지 않은 앱
+
+
+def api(name, series, checks, **kw):
+    return Case(name, series, [(minute, API, fires) for minute, fires in checks], **kw)
+
+
+def gap(mark, missed):
+    """기존 값 5에서 missed번 수집하지 못하고, 그동안 3건이 생긴 상황."""
+    blank = " ".join([mark] * missed)
+    return [start("blue", "%sx10 %s %sx20" % (LONG_AGO, blank, LONG_AGO)), req("blue", "5x10 %s 8x20" % blank)]
+
+
+# 사전 시험에서 확인한 20개 상황(A~T)
+BASE = [
+    api("A_first_sample_already_3", [OLD, req("blue", "_x10 3x20")], [(10, False), (11, True), (15, True), (18, False)]),
+    api("B_new_series_2_errors", [OLD, req("blue", "_x10 2x20")], [(11, False), (15, False)]),
+    api("C_new_series_1_2_3", [OLD, req("blue", "_x10 1 2 3x18")], [(11, False), (12, False), (13, True)]),
+    api("D_three_new_series_1_each",
+        [OLD, req("blue", "_x10 1x20"), req("blue", "_x10 1x20", uri="/b"),
+         req("blue", "_x10 1x20", exception="X")], [(11, True)]),
+    api("E_existing_5_to_8", [OLD, req("blue", "5x10 8x18")], [(11, False), (12, True), (19, False)]),
+    api("F_existing_5_to_7", [OLD, req("blue", "5x10 7x18")], [(12, False)]),
+    api("G_same_slot_restart_1_to_3", [start("blue", LONG_AGO + "x10 660x18"), req("blue", "1x10 3x18")],
+        [(11, False), (12, True)]),
+    api("H_restart_2_before_1_after", [start("blue", LONG_AGO + "x10 660x18"), req("blue", "0x8 2 2 1x18")],
+        [(11, False), (12, True)]),
+    api("I_deploy_2_on_blue_1_on_green",
+        [start("blue", LONG_AGO + "x10 stale"), req("blue", "0x8 2 2 stale"),
+         start("green", "_x10 580x18"), req("green", "_x12 1x16")], [(11, False), (13, True)]),
+    api("J_new_app_3_before_first_scrape", [start("green", "_x10 560x18"), req("green", "_x10 3x18")], [(11, True)]),
+    api("K_10_min_gap_keeps_old_10_out",
+        [start("blue", "%sx10 stale _x9 %sx15" % (LONG_AGO, LONG_AGO)), req("blue", "10x10 stale _x9 10x15")],
+        [(11, False), (22, False), (24, False)]),
+    api("L_new_errors_after_gap",
+        [start("blue", "%sx10 stale _x9 %sx15" % (LONG_AGO, LONG_AGO)), req("blue", "10x10 stale _x9 10 13x14")],
+        [(22, False), (23, True)]),
+    api("M_2_failed_scrapes_3_errors_inside",
+        [start("blue", "%sx10 stale _ %sx15" % (LONG_AGO, LONG_AGO)), req("blue", "5x10 stale _ 8x15")], [(14, True)]),
+    api("N_no_5xx", [OLD], [(11, False)]),
+    api("O_3_errors_almost_5_min_apart", [OLD, req("blue", "5x9 6 6 6 7 7 8x15")], [(16, True)]),
+    api("P_10_min_gap_errors_inside_not_counted",
+        [start("blue", "%sx10 stale _x9 %sx15" % (LONG_AGO, LONG_AGO)), req("blue", "10x10 stale _x9 13x15")],
+        [(22, False)]),
+    api("Q_first_error_3_min_after_restart",
+        [start("blue", LONG_AGO + "x10 660x18"), req("blue", "0x8 2 2 stale _x2 1x14")],
+        [(11, False), (14, False), (15, True)]),
+    api("R_reboot_without_marker_keeps_old_10_out",
+        [start("blue", LONG_AGO + "x10 _ 690x18"), req("blue", "10x10 _x20")], [(13, False), (15, False)]),
+    api("S_new_app_failed_scrape_not_counted_twice",
+        [start("green", "_x10 560 560 stale 560x15"), req("green", "_x10 2 2 stale 2x15")],
+        [(12, False), (14, False), (16, False)]),
+    api("T_reboot_without_marker_then_3_new",
+        [start("blue", LONG_AGO + "x10 _ 690x18"), req("blue", "10x10 _x2 3x16")], [(13, False), (14, True)]),
+]
+
+MORE_API = [
+    # Alloy 설정을 바꿔 수집 라벨만 달라짐. 앱은 그대로이고 새 오류는 없음
+    api("label_change_ignores_old_total",
+        [start("blue", LONG_AGO + "x10"), start("blue", "_x11 %sx15" % LONG_AGO, extra=',pod="b"'),
+         req("blue", "10x10"), req("blue", "_x11 10x15", extra=',pod="b"')],
+        [(minute, False) for minute in range(11, 20)]),
+    api("two_start_times_no_query_error",
+        [start("blue", LONG_AGO + "x10"), start("blue", "_x11 -3500x15", extra=',pod="b"'),
+         req("blue", "10x10"), req("blue", "_x11 10x15", extra=',pod="b"')],
+        [(minute, False) for minute in range(11, 20)]),
+    api("real_start_time_3_errors", [start("blue", "1796056227.777x30"), req("blue", "_x10 3x18")],
+        [(10, False), (11, True), (18, False)], start_timestamp="2026-12-01T12:00:00Z"),
+    api("unknown_uri_counts", [OLD, req("blue", "0x10 3x15", uri="UNKNOWN")], [(12, True)]),
+    api("actuator_503_ignored", [OLD, req("blue", "0x10 5x15", uri="/actuator/health/readiness", status="503")],
+        [(12, False)]),
+    api("only_5xx_counts", [OLD, req("blue", "0x10 9x15", status="404"), req("blue", "0x10 9x15", status="200")],
+        [(12, False)]),
+    # 수집이 끊긴 동안의 오류. 끊겼다는 표시가 있으면 4번, 없으면 8번까지 센다(정각마다 수집할 때)
+    api("gap_4_with_marker_counts", gap("stale", 4), [(17, True)]),
+    api("gap_5_with_marker_not_counted", gap("stale", 5), [(18, False), (20, False)]),
+    api("gap_8_without_marker_counts", gap("_", 8), [(21, True)]),
+    api("gap_9_without_marker_not_counted", gap("_", 9), [(22, False), (24, False)]),
+]
+
+
+def flush_case(name, errors, others, fires, denied=0):
+    series = [OLD, req("blue", "0x10 %dx15" % errors, uri=FLUSH_URI)]
+    if others:
+        series.append(req("blue", "0x10 %dx15" % others, uri=FLUSH_URI, status="200"))
+    if denied:
+        series.append(req("blue", "0x10 %dx15" % denied, uri=FLUSH_URI, status="401"))
+    return Case(name, series, [(12, FLUSH, fires), (12, API, False)])
+
+
+FLUSH_CASES = [
+    flush_case("flush_3_of_60_fires", 3, 57, True),
+    flush_case("flush_3_of_61_silent", 3, 58, False),
+    flush_case("flush_2_of_2_silent", 2, 0, False),
+    flush_case("flush_401_not_in_total", 3, 57, True, denied=100),
+    flush_case("flush_not_in_api_rule", 3, 0, True),
+    Case("api_5xx_not_in_flush_rule", [OLD, req("blue", "0x10 3x15")], [(12, API, True), (12, FLUSH, False)]),
+]
+
+
+def counter_cases(alert, metric):
+    name = alert[3:].replace("-", "_")
+    return [
+        Case(name + "_0_to_1", [OLD, counter(metric, "blue", "0x10 1x15")], [(11, alert, False), (12, alert, True)]),
+        Case(name + "_new_app_first_value_1",
+             [start("green", "_x10 560x15"), counter(metric, "green", "_x10 1x15")], [(11, alert, True)]),
+        Case(name + "_first_after_restart",
+             [start("blue", LONG_AGO + "x10 660x18"), counter(metric, "blue", "5x10 0 1x15")],
+             [(12, alert, False), (13, alert, True)]),
+        Case(name + "_unchanged_silent", [OLD, counter(metric, "blue", "5x30")], [(12, alert, False), (20, alert, False)]),
+        Case(name + "_gap_keeps_old_5_out",
+             [start("blue", "%sx10 stale _x9 %sx15" % (LONG_AGO, LONG_AGO)), counter(metric, "blue", "5x10 stale _x9 5x15")],
+             [(22, alert, False), (24, alert, False)]),
+    ]
+
+
+DOWN_CASES = [
+    Case("down_both_slots_5_min", [up("blue", "1x9 0x20"), up("green", "0x30")],
+         [(9, DOWN, False), (14, DOWN, False), (15, DOWN, True)]),
+    Case("down_4_min_then_recovers", [up("blue", "1x9 0x3 1x20"), up("green", "0x30")],
+         [(13, DOWN, False), (15, DOWN, False), (20, DOWN, False)]),
+    Case("down_one_slot_is_normal", [up("blue", "1x30"), up("green", "0x30")], [(20, DOWN, False)]),
+    Case("down_no_up_series", [OTHER], [(4, DOWN, False), (5, DOWN, True)]),
+    # Alloy가 멈추면 끊겼다는 표시 없이 마지막 값이 최대 5분 남는다
+    Case("down_alloy_stopped", [up("blue", "1x10"), up("green", "0x10"), OTHER], [(14, DOWN, False), (25, DOWN, True)]),
+]
+
+CASES = (BASE + MORE_API + FLUSH_CASES + counter_cases(IP_MISSING, IP_METRIC)
+         + counter_cases(CODE_LIMIT, CODE_METRIC) + DOWN_CASES)
+
+
+def late_series():
+    """매분 58초에 수집하고 17분 2초에 계산. 16분 58초 값은 아직 도착하지 않아 뺀다.
+
+    10분 57초부터 15분 50초까지(293초 사이) 오류 3건.
+    """
+    known = {10: 6, 11: 6, 12: 6, 13: 7, 14: 7, 15: 8}
+    starts, counts = [], []
+    for second in range(0, 16 * 60 + 56 + 1, 2):
+        if second % 60 != 58:
+            starts.append("_")
+            counts.append("_")
+            continue
+        minute = second // 60
+        starts.append(LONG_AGO)
+        counts.append("5" if minute < 10 else str(known.get(minute, 8)))
+    return [start("blue", " ".join(starts)), req("blue", " ".join(counts))]
+
+
+# 식의 값: 이름, 시계열, 간격, [(시각, 알림 이름, 값)]. 빈 결과가 나오면 실패한다
+VALUES = [
+    ("normal", [OLD, req("blue", "5x20"), req("blue", "5x20", uri=FLUSH_URI),
+                req("blue", "90x20", uri=FLUSH_URI, status="200"), counter(IP_METRIC, "blue", "5x20"),
+                counter(CODE_METRIC, "blue", "5x20"), up("blue", "1x20"), up("green", "0x20")], "1m",
+     [("12m", API, 0), ("12m", FLUSH, 0), ("12m", IP_MISSING, 0), ("12m", CODE_LIMIT, 0), ("12m", DOWN, 0)]),
+    ("fault", [OLD, req("blue", "5x10 8x10"), req("blue", "5x10 8x10", uri=FLUSH_URI),
+               req("blue", "0x10 10x10", uri=FLUSH_URI, status="200"), counter(IP_METRIC, "blue", "0x10 1x10"),
+               counter(CODE_METRIC, "blue", "0x10 1x10"), up("blue", "0x20"), up("green", "0x20")], "1m",
+     [("12m", API, 1), ("12m", FLUSH, 1), ("12m", IP_MISSING, 1), ("12m", CODE_LIMIT, 1), ("12m", DOWN, 1)]),
+    ("no_data", [OTHER], "1m",
+     [("12m", API, 0), ("12m", FLUSH, 0), ("12m", IP_MISSING, 0), ("12m", CODE_LIMIT, 0), ("12m", DOWN, 1)]),
+    ("app_running_without_requests", [OLD, up("blue", "1x40")], "1m",
+     [("12m", API, 0), ("12m", FLUSH, 0), ("12m", DOWN, 0)]),
+    ("late_sample_still_fires", late_series(), "2s", [("17m2s", API, 1)]),
+]
+
+
+def quote(text):
+    return "'" + text.replace("'", "''") + "'"
+
+
+def header(note):
+    return ["# 생성 파일(render.py). 직접 고치지 않는다. " + note]
+
+
+def series_lines(series):
+    lines = ["    input_series:"]
+    for name, values in series:
+        lines += ["      - series: " + quote(name), "        values: " + quote(values)]
+    return lines
+
+
+def rules_test_yaml():
+    """rules.yaml의 알림이 와야 할 때와 오면 안 될 때."""
+    lines = header("상황과 예상 결과는 cases.py에 있다.")
+    lines += ["rule_files: [rules.yaml]", "evaluation_interval: 1m", "tests:"]
+    for case in CASES:
+        lines += ["  - name: " + case.name, "    interval: " + case.interval]
+        if case.start_timestamp:
+            lines.append("    start_timestamp: " + case.start_timestamp)
+        lines += series_lines(case.series) + ["    alert_rule_test:"]
+        for minute, alert, fires in case.checks:
+            lines += ["      - eval_time: %dm" % minute, "        alertname: " + alert]
+            if fires:
+                lines += ["        exp_alerts:", "          - exp_labels: {channel: %s}" % CHANNELS[alert]]
+            else:
+                lines.append("        exp_alerts: []")
+    return "\n".join(lines) + "\n"
+
+
+def values_test_yaml(queries):
+    """queries/*.promql이 늘 값 하나(0이나 1)를 반환하는지. queries = {알림 이름: 식}."""
+    lines = header("상황과 예상 값은 cases.py에 있다.")
+    lines += ["evaluation_interval: 1m", "tests:"]
+    for name, series, interval, checks in VALUES:
+        lines += ["  - name: " + name, "    interval: " + interval]
+        lines += series_lines(series) + ["    promql_expr_test:"]
+        for at, alert, value in checks:
+            lines.append("      - expr: |")
+            lines += ["          " + line for line in queries[alert].rstrip("\n").split("\n")]
+            lines += ["        eval_time: " + at, "        exp_samples:", "          - labels: '{}'",
+                      "            value: %d" % value]
+    return "\n".join(lines) + "\n"

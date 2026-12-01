@@ -1,0 +1,144 @@
+# -*- coding: utf-8 -*-
+"""알림식과 promtool 시험 파일을 만든다.
+
+python render.py          파일 생성
+python render.py --check  커밋된 파일이 이 스크립트의 결과와 다르면 1로 끝난다(아무것도 쓰지 않는다)
+
+만드는 파일
+- queries/<알림 이름>.promql  Grafana에 입력할 식. 늘 값 하나(0이나 1)를 반환하고, Grafana 조건은 "0보다 큼"이다
+- rules.yaml                 promtool용. Prometheus는 값이 0이어도 결과가 있으면 알림을 보내므로 같은 식에 > 0을 붙인다
+- rules_test.yaml, values_test.yaml  cases.py의 상황으로 만든 시험
+"""
+import sys
+from pathlib import Path
+
+import cases
+
+HERE = Path(__file__).resolve().parent
+
+# 앱이 만든 라벨(MetricsEndpointTest가 실제 앱에서 확인한다)과 슬롯. 수집 설정이 붙인 라벨은 넣지 않는다
+GROUP_LABELS = ("slot", "method", "uri", "status", "outcome", "exception", "error")
+
+
+def metric(name, *conditions):
+    return "%s{%s}" % (name, ",".join((cases.TARGET,) + conditions))
+
+
+def requests(*conditions):
+    return metric("http_server_requests_seconds_count", *conditions)
+
+
+def count(counter):
+    """1분 전까지 6분 동안 늘어난 수. 늘 값 하나를 반환한다.
+
+    increase()를 쓰지 않는 이유: 새로 생긴 시계열의 첫 값을 세지 않고, 재시작 뒤 값이 더 크면 재시작한 것을 알 수 없다.
+    """
+    # 앱이 시작한 시각. 수집 라벨이 바뀌어 같은 슬롯에 값이 둘이어도 하나로 묶는다
+    started = "max by (slot) (%s)" % metric("process_start_time_seconds")
+    # 시작 시각을 run 라벨로 붙여, 재시작 전후의 값을 서로 빼지 않게 한다
+    run = 'count_values by (slot) ("run", %s)' % started
+    # 지금 앱이 시작하기 전에 수집한 값은 뺀다(서버 재부팅 뒤 이전 앱의 마지막 값이 잠시 남는다)
+    current = "%s and (timestamp(%s) >= on (slot) group_left () %s)" % (counter, counter, started)
+    value = "(max by (%s) (%s)) * on (slot) group_left (run) %s" % (", ".join(GROUP_LABELS), current, run)
+    # 1분 전 또는 그보다 앞선 마지막 값. 수집이 잠깐 끊겨도 이어서 센다
+    before = "last_over_time((%s)[5m:1m] offset 1m)" % value
+    run_before = "last_over_time((%s)[5m:1m] offset 1m)" % run
+    # 1분 동안 늘어난 수: 전 값이 있으면 차이, 이미 수집하던 앱의 새 시계열이거나 5분 안에 시작한 앱이면 값 전체.
+    # 수집이 오래 끊겼다가 다시 시작된 앱의 값은 언제 늘었는지 알 수 없어 세지 않는다
+    added = "\n".join([
+        "  (%s) - %s" % (value, before),
+        "  or ((%s) unless %s) and on (slot, run) %s" % (value, before, run_before),
+        "  or ((%s) unless %s) and on (slot) (%s > time() - 300)" % (value, before, started),
+    ])
+    # 마지막 1분은 아직 도착하지 않은 값이 있을 수 있어 계산하지 않는다
+    return "(sum_over_time((sum(\n%s\n))[6m:1m] offset 1m) or vector(0))" % added
+
+
+def queries():
+    """{알림 이름: 식}. 모든 식은 늘 값 하나(0이나 1)를 반환한다."""
+    flush = 'uri="%s"' % cases.FLUSH_URI
+    flush_errors = count(requests(flush, 'status=~"5.."'))
+    flush_total = count(requests(flush, 'status!="401"'))
+    other_errors = count(requests('status=~"5.."', 'uri!~"/actuator.*"', 'uri!="%s"' % cases.FLUSH_URI))
+    texts = {
+        cases.API: ("flush 외 API의 5xx가 5분 동안 3건 이상(계산 범위는 6분). 주소를 모르는 요청(UNKNOWN)도 포함",
+                    other_errors + " >= bool 3"),
+        # 5% 이상은 20 * 오류 수 >= 전체 수, 3건 이상은 20 * 오류 수 >= 60과 같아서 둘 중 큰 값과 한 번만 비교한다.
+        # 나누지 않아 요청이 없어도 값이 나온다
+        cases.FLUSH: ("flush의 5xx가 5분 동안 3건 이상(계산 범위는 6분)이고 5% 이상. 전체 수에서 401은 뺀다",
+                      "20 * %s\n>= bool clamp_min(%s, 60)" % (flush_errors, flush_total)),
+        cases.IP_MISSING: ("클라이언트 IP 헤더가 빠졌다는 WARN. 요청 수가 아니다(앱마다 1분에 최대 1번)",
+                           count(metric(cases.IP_METRIC)) + " > bool 0"),
+        cases.CODE_LIMIT: ("코드 입력 한도에 도달했다는 WARN. 동시에 요청하면 한 번 도달해도 여러 번 늘 수 있다",
+                           count(metric(cases.CODE_METRIC)) + " > bool 0"),
+        cases.DOWN: ("두 슬롯 모두 앱 지표를 수집하지 못했거나 수집 상태가 없음. 정상 0, 장애와 데이터 없음 1",
+                     "1 - (max(%s) or vector(0))" % metric("up")),
+    }
+    return {name: "# %s: %s\n# 생성 파일(render.py). Grafana 조건은 0보다 큼\n%s\n" % (name, note, body)
+            for name, (note, body) in texts.items()}
+
+
+def rules_yaml(all_queries):
+    lines = cases.header("Grafana에는 queries/*.promql을 입력한다.")
+    lines += ["groups:", "  - name: jg4seasons", "    interval: 1m", "    rules:"]
+    for name, query in all_queries.items():
+        lines += ["      - alert: " + name, "        expr: |", "          ("]
+        lines += ["            " + line for line in query.rstrip("\n").split("\n")]
+        lines.append("          ) > 0")
+        if name == cases.DOWN:
+            lines.append("        for: 5m")
+        lines.append("        labels: {channel: %s}" % cases.CHANNELS[name])
+    return "\n".join(lines) + "\n"
+
+
+def outputs():
+    """{파일 경로(이 폴더 기준): 내용}"""
+    all_queries = queries()
+    files = {"queries/%s.promql" % name: query for name, query in all_queries.items()}
+    files["rules.yaml"] = rules_yaml(all_queries)
+    files["rules_test.yaml"] = cases.rules_test_yaml()
+    files["values_test.yaml"] = cases.values_test_yaml(all_queries)
+    return files
+
+
+def check(files):
+    problems = []
+    for name, text in files.items():
+        path = HERE / name
+        if not path.is_file():
+            problems.append("없음: " + name)
+        elif path.read_bytes() != text.encode("utf-8"):
+            problems.append("다름: " + name)
+    for path in sorted((HERE / "queries").glob("*")):
+        name = "queries/" + path.name
+        if name not in files:
+            problems.append("만들지 않는 파일: " + name)
+    return problems
+
+
+def main(args):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if args not in ([], ["--check"]):
+        print("사용법: python render.py [--check]")
+        return 2
+    files = outputs()
+    if args:
+        problems = check(files)
+        for problem in problems:
+            print(problem)
+        if problems:
+            print("python infra/monitoring/alerts/render.py를 실행하고 바뀐 파일을 함께 커밋한다")
+            return 1
+        print("생성 파일 %d개가 최신이다" % len(files))
+        return 0
+    for name, text in files.items():
+        path = HERE / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+    print("파일 %d개를 만들었다" % len(files))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

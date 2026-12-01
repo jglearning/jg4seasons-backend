@@ -1,0 +1,801 @@
+# 생성 파일(render.py). 직접 고치지 않는다. 상황과 예상 결과는 cases.py에 있다.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: A_first_sample_already_3
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '_x10 3x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+      - eval_time: 15m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+      - eval_time: 18m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: B_new_series_2_errors
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '_x10 2x20'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: C_new_series_1_2_3
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '_x10 1 2 3x18'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: D_three_new_series_1_each
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '_x10 1x20'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/b",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '_x10 1x20'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="X",error="none"}'
+        values: '_x10 1x20'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: E_existing_5_to_8
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '5x10 8x18'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+      - eval_time: 19m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: F_existing_5_to_7
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '5x10 7x18'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: G_same_slot_restart_1_to_3
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 660x18'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '1x10 3x18'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: H_restart_2_before_1_after
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 660x18'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x8 2 2 1x18'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: I_deploy_2_on_blue_1_on_green
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 stale'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x8 2 2 stale'
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '_x10 580x18'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '_x12 1x16'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: J_new_app_3_before_first_scrape
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '_x10 560x18'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '_x10 3x18'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: K_10_min_gap_keeps_old_10_out
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 stale _x9 -3600x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '10x10 stale _x9 10x15'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: L_new_errors_after_gap
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 stale _x9 -3600x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '10x10 stale _x9 10 13x14'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 23m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: M_2_failed_scrapes_3_errors_inside
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 stale _ -3600x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '5x10 stale _ 8x15'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: N_no_5xx
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: O_3_errors_almost_5_min_apart
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '5x9 6 6 6 7 7 8x15'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: P_10_min_gap_errors_inside_not_counted
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 stale _x9 -3600x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '10x10 stale _x9 13x15'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: Q_first_error_3_min_after_restart
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 660x18'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x8 2 2 stale _x2 1x14'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: R_reboot_without_marker_keeps_old_10_out
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 _ 690x18'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '10x10 _x20'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: S_new_app_failed_scrape_not_counted_twice
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '_x10 560 560 stale 560x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '_x10 2 2 stale 2x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: T_reboot_without_marker_then_3_new
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 _ 690x18'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '10x10 _x2 3x16'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: label_change_ignores_old_total
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10'
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",pod="b"}'
+        values: '_x11 -3600x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '10x10'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none",pod="b"}'
+        values: '_x11 10x15'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: two_start_times_no_query_error
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10'
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",pod="b"}'
+        values: '_x11 -3500x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '10x10'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none",pod="b"}'
+        values: '_x11 10x15'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: real_start_time_3_errors
+    interval: 1m
+    start_timestamp: 2026-12-01T12:00:00Z
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '1796056227.777x30'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '_x10 3x18'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+      - eval_time: 18m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: unknown_uri_counts
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="UNKNOWN",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x10 3x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: actuator_503_ignored
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/actuator/health/readiness",status="503",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x10 5x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: only_5xx_counts
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="404",outcome="CLIENT_ERROR",exception="none",error="none"}'
+        values: '0x10 9x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0x10 9x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: gap_4_with_marker_counts
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 stale stale stale stale -3600x20'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '5x10 stale stale stale stale 8x20'
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: gap_5_with_marker_not_counted
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 stale stale stale stale stale -3600x20'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '5x10 stale stale stale stale stale 8x20'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: gap_8_without_marker_counts
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 _ _ _ _ _ _ _ _ -3600x20'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '5x10 _ _ _ _ _ _ _ _ 8x20'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: gap_9_without_marker_not_counted
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 _ _ _ _ _ _ _ _ _ -3600x20'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '5x10 _ _ _ _ _ _ _ _ _ 8x20'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: flush_3_of_60_fires
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/listening/flush",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x10 3x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/listening/flush",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0x10 57x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-flush-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: flush_3_of_61_silent
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/listening/flush",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x10 3x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/listening/flush",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0x10 58x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-flush-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: flush_2_of_2_silent
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/listening/flush",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x10 2x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-flush-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: flush_401_not_in_total
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/listening/flush",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x10 3x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/listening/flush",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0x10 57x15'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/listening/flush",status="401",outcome="CLIENT_ERROR",exception="none",error="none"}'
+        values: '0x10 100x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-flush-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: flush_not_in_api_rule
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/listening/flush",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x10 3x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-flush-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: api_5xx_not_in_flush_rule
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x10 3x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+      - eval_time: 12m
+        alertname: 4s-flush-5xx
+        exp_alerts: []
+  - name: client_ip_missing_0_to_1
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'jg4seasons_auth_client_ip_header_missing_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '0x10 1x15'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-client-ip-missing
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-client-ip-missing
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: client_ip_missing_new_app_first_value_1
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '_x10 560x15'
+      - series: 'jg4seasons_auth_client_ip_header_missing_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '_x10 1x15'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-client-ip-missing
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: client_ip_missing_first_after_restart
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 660x18'
+      - series: 'jg4seasons_auth_client_ip_header_missing_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '5x10 0 1x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-client-ip-missing
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-client-ip-missing
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: client_ip_missing_unchanged_silent
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'jg4seasons_auth_client_ip_header_missing_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '5x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-client-ip-missing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-client-ip-missing
+        exp_alerts: []
+  - name: client_ip_missing_gap_keeps_old_5_out
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 stale _x9 -3600x15'
+      - series: 'jg4seasons_auth_client_ip_header_missing_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '5x10 stale _x9 5x15'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: 4s-client-ip-missing
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: 4s-client-ip-missing
+        exp_alerts: []
+  - name: code_limit_0_to_1
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'jg4seasons_auth_code_guess_limit_reached_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '0x10 1x15'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-code-limit
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-code-limit
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: code_limit_new_app_first_value_1
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '_x10 560x15'
+      - series: 'jg4seasons_auth_code_guess_limit_reached_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '_x10 1x15'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: 4s-code-limit
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: code_limit_first_after_restart
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 660x18'
+      - series: 'jg4seasons_auth_code_guess_limit_reached_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '5x10 0 1x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-code-limit
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-code-limit
+        exp_alerts:
+          - exp_labels: {channel: prod}
+  - name: code_limit_unchanged_silent
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'jg4seasons_auth_code_guess_limit_reached_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '5x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-code-limit
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-code-limit
+        exp_alerts: []
+  - name: code_limit_gap_keeps_old_5_out
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x10 stale _x9 -3600x15'
+      - series: 'jg4seasons_auth_code_guess_limit_reached_total{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '5x10 stale _x9 5x15'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: 4s-code-limit
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: 4s-code-limit
+        exp_alerts: []
+  - name: down_both_slots_5_min
+    interval: 1m
+    input_series:
+      - series: 'up{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '1x9 0x20'
+      - series: 'up{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: 4s-metrics-down
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-metrics-down
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-metrics-down
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: down_4_min_then_recovers
+    interval: 1m
+    input_series:
+      - series: 'up{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '1x9 0x3 1x20'
+      - series: 'up{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: 4s-metrics-down
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-metrics-down
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-metrics-down
+        exp_alerts: []
+  - name: down_one_slot_is_normal
+    interval: 1m
+    input_series:
+      - series: 'up{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '1x30'
+      - series: 'up{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: 4s-metrics-down
+        exp_alerts: []
+  - name: down_no_up_series
+    interval: 1m
+    input_series:
+      - series: 'other_metric{env="prod"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: 4s-metrics-down
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: 4s-metrics-down
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: down_alloy_stopped
+    interval: 1m
+    input_series:
+      - series: 'up{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '1x10'
+      - series: 'up{job="jg4seasons-app",service="jg4seasons",env="prod",slot="green"}'
+        values: '0x10'
+      - series: 'other_metric{env="prod"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: 4s-metrics-down
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: 4s-metrics-down
+        exp_alerts:
+          - exp_labels: {channel: info}
