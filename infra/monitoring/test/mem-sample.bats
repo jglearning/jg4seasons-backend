@@ -42,6 +42,7 @@ container() {
 	echo "$3" >"$dir.new/memory.peak"
 	echo "$4" >"$dir.new/memory.swap.current"
 	printf 'low 0\nhigh 0\nmax 7\noom 1\noom_kill %s\noom_group_kill 0\n' "$5" >"$dir.new/memory.events"
+	printf 'anon 333\nfile 999\nanon_thp 111\n' >"$dir.new/memory.stat"
 	mv "$dir.new" "$dir"
 }
 
@@ -67,7 +68,7 @@ wait_lines() {
 	[ "$(wc -l <"$OUT")" -eq 4 ]
 	[ "$(sed -n 1p "$OUT")" = "$HEADER" ]
 	[[ "$(field 2 1)" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]
-	[ "$(sed -n 2p "$OUT" | cut -d, -f2-)" = "800000,61440,11,22,3,0.25,jg4seasons-app-blue-1=500/700/40/2" ]
+	[ "$(sed -n 2p "$OUT" | cut -d, -f2-)" = "800000,61440,11,22,3,0.25,jg4seasons-app-blue-1=500/700/40/2/333" ]
 }
 
 @test "간격만큼 기다렸다가 다음 줄을 남긴다" {
@@ -89,7 +90,15 @@ wait_lines() {
 	rm "$MEM_SAMPLE_CGROUP/system.slice/docker-$BLUE.scope/memory.events"
 	run bash "$SCRIPT" 1 "$OUT"
 	[ "$status" -eq 0 ]
-	[ "$(field 2 8)" = "jg4seasons-app-blue-1=500//40/" ]
+	[ "$(field 2 8)" = "jg4seasons-app-blue-1=500//40//333" ]
+}
+
+@test "memory.stat이 없으면 anon만 비운다" {
+	container "$BLUE" 500 700 40 2
+	rm "$MEM_SAMPLE_CGROUP/system.slice/docker-$BLUE.scope/memory.stat"
+	run bash "$SCRIPT" 1 "$OUT"
+	[ "$status" -eq 0 ]
+	[ "$(field 2 8)" = "jg4seasons-app-blue-1=500/700/40/2/" ]
 }
 
 @test "서버 값이 없으면 빈칸으로 둔다" {
@@ -121,9 +130,9 @@ wait_lines() {
 	wait_lines 4
 	mv "$MEM_SAMPLE_CGROUP/system.slice/docker-$BLUE.scope" "$BATS_TEST_TMPDIR/gone"
 	wait "$pid"
-	[ "$(field 2 8)" = "jg4seasons-app-blue-1=500/700/40/2" ]
-	[ "$(field 4 8)" = "jg4seasons-app-blue-1=500/700/40/2;jg4seasons-app-green-1=300/310/0/0" ]
-	[ "$(field 6 8)" = "jg4seasons-app-green-1=300/310/0/0" ]
+	[ "$(field 2 8)" = "jg4seasons-app-blue-1=500/700/40/2/333" ]
+	[ "$(field 4 8)" = "jg4seasons-app-blue-1=500/700/40/2/333;jg4seasons-app-green-1=300/310/0/0/333" ]
+	[ "$(field 6 8)" = "jg4seasons-app-green-1=300/310/0/0/333" ]
 }
 
 @test "docker는 새 컨테이너의 이름을 볼 때만, 컨테이너마다 한 번 부른다" {
@@ -143,8 +152,8 @@ inspect -f {{.Name}} $GREEN" ]
 	wait_lines 2
 	rm "$FAKE/docker-fails"
 	wait "$pid"
-	[ "$(field 2 8)" = "id-aaaaaaaaaaaa=500/700/40/2" ]
-	[ "$(field 4 8)" = "jg4seasons-app-blue-1=500/700/40/2" ]
+	[ "$(field 2 8)" = "id-aaaaaaaaaaaa=500/700/40/2/333" ]
+	[ "$(field 4 8)" = "jg4seasons-app-blue-1=500/700/40/2/333" ]
 }
 
 @test "cgroupfs 드라이버의 폴더도 읽는다" {
@@ -154,7 +163,7 @@ inspect -f {{.Name}} $GREEN" ]
 	mkdir "$MEM_SAMPLE_CGROUP/docker/buildkit"
 	run bash "$SCRIPT" 1 "$OUT"
 	[ "$status" -eq 0 ]
-	[ "$(field 2 8)" = "jg4seasons-app-blue-1=500/700/40/2" ]
+	[ "$(field 2 8)" = "jg4seasons-app-blue-1=500/700/40/2/333" ]
 }
 
 @test "숫자가 아닌 값은 빈칸으로 둔다" {
@@ -163,7 +172,7 @@ inspect -f {{.Name}} $GREEN" ]
 	run bash "$SCRIPT" 1 "$OUT"
 	[ "$status" -eq 0 ]
 	[ "$(field 2 7)" = "" ]
-	[ "$(field 2 8)" = "jg4seasons-app-blue-1=500//40/2" ]
+	[ "$(field 2 8)" = "jg4seasons-app-blue-1=500//40/2/333" ]
 }
 
 @test "환경 변수와 로그를 읽지 않고, 파일은 소유자만 읽는다" {

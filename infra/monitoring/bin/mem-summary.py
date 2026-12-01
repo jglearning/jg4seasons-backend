@@ -8,6 +8,7 @@ mem-summary.py <csv>
 - 값이 없으면 unknown이다. 0으로 바꾸지 않는다. 일부만 없으면 WARNING으로 몇 줄인지 알린다
 - 서버 누적값(pswpin·pswpout·oom_kill)은 처음과 마지막의 차이다. 중간에 줄었으면(재부팅) unknown이다
 - 컨테이너의 peak_mb와 oom_kill은 처음 본 값->마지막 값이다
+- current·peak에는 파일 캐시가 들어 있다. anon_max_mb는 프로세스가 쓴 메모리의 최댓값이다(파일 캐시, 공유 메모리·tmpfs, 스왑은 들어 있지 않다). anon이 없는 첫 측정 파일은 unknown이다
 """
 import datetime
 import re
@@ -16,7 +17,7 @@ import sys
 HEADER = "time,mem_available_kb,swap_used_kb,pswpin,pswpout,oom_kill,psi_full_avg10,containers"
 COLUMNS = HEADER.split(",")[1:7]
 APP = re.compile(r"^jg4seasons-app-(blue|green)-1$")
-CONTAINER = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)=(\d*)/(\d*)/(\d*)/(\d*)$")
+CONTAINER = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)=(\d*)/(\d*)/(\d*)/(\d*)(?:/(\d*))?$")
 MAX_GAP = 15  # 초. 5초마다 재므로 이보다 벌어지면 알린다
 
 
@@ -124,15 +125,16 @@ def spans(rows, wanted):
 
 def container(name, rows, warnings):
     seen = [r for r in rows if name in r["containers"]]
-    current, peak, swap, oom = zip(*[r["containers"][name] for r in seen])
+    current, peak, swap, oom, anon = zip(*[r["containers"][name] for r in seen])
     known = [v for v in peak if v is not None]
     if any(b < a for a, b in zip(known, known[1:])):
         warnings.append("the peak of %s went down, the container was probably created again" % name)
     first, last = ends(peak)
     kills = ends(oom)
-    print("%s: rows=%d from=%s to=%s current_max_mb=%s peak_mb=%s->%s swap_max_mb=%s oom_kill=%s->%s" % (
+    print("%s: rows=%d from=%s to=%s current_max_mb=%s peak_mb=%s->%s swap_max_mb=%s oom_kill=%s->%s anon_max_mb=%s" % (
         name, len(seen), seen[0]["time"], seen[-1]["time"], mb(largest(current), 1048576),
-        mb(first, 1048576), mb(last, 1048576), mb(largest(swap), 1048576), shown(kills[0]), shown(kills[1])))
+        mb(first, 1048576), mb(last, 1048576), mb(largest(swap), 1048576), shown(kills[0]), shown(kills[1]),
+        mb(largest(anon), 1048576)))
 
 
 def summarize(rows, cut):

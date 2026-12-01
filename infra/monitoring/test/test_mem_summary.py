@@ -11,8 +11,10 @@ HEADER = "time,mem_available_kb,swap_used_kb,pswpin,pswpout,oom_kill,psi_full_av
 MB = 1024 * 1024
 
 
-def app(slot, current, peak, swap=0, oom=0):
-    return "jg4seasons-app-%s-1=%d/%d/%d/%d" % (slot, current * MB, peak * MB, swap * MB, oom)
+def app(slot, current, peak, swap=0, oom=0, anon=None):
+    """anon이 없으면 첫 측정(4f7cef0)의 형식이다."""
+    text = "jg4seasons-app-%s-1=%d/%d/%d/%d" % (slot, current * MB, peak * MB, swap * MB, oom)
+    return text if anon is None else text + "/%d" % (anon * MB)
 
 
 class SummaryTest(unittest.TestCase):
@@ -58,6 +60,19 @@ class SummaryTest(unittest.TestCase):
                       "current_max_mb=510.0 peak_mb=700.0->700.0 swap_max_mb=30.0 oom_kill=0->0", out)
         self.assertIn("jg4seasons-app-green-1: rows=3 from=2026-12-02T01:00:10Z to=2026-12-02T01:00:20Z "
                       "current_max_mb=610.0 peak_mb=420.0->645.0 swap_max_mb=10.0 oom_kill=0->1", out)
+
+    def test_process_memory_is_separate_from_the_file_cache(self):
+        # 현재·최대에는 파일 캐시가 들어 있다. anon은 컨테이너의 프로세스가 쓴 메모리다
+        rows = ["2026-12-02T01:00:00Z,1,1,1,1,0,0.00," + app("blue", 240, 246, anon=38),
+                "2026-12-02T01:00:05Z,1,1,1,1,0,0.00," + app("blue", 230, 246, anon=55)]
+        code, out = self.run_tool(HEADER + "\n" + "\n".join(rows) + "\n")
+        self.assertEqual(0, code, out)
+        self.assertIn("current_max_mb=240.0 peak_mb=246.0->246.0 swap_max_mb=0.0 oom_kill=0->0 anon_max_mb=55.0", out)
+
+    def test_first_measurement_without_anon_still_works(self):
+        code, out = self.run_tool(self.deploy())
+        self.assertEqual(0, code, out)
+        self.assertIn("current_max_mb=510.0 peak_mb=700.0->700.0 swap_max_mb=30.0 oom_kill=0->0 anon_max_mb=unknown", out)
 
     def test_missing_values_are_unknown_not_zero(self):
         text = HEADER + "\n2026-12-02T01:00:00Z,,,,,,,jg4seasons-app-blue-1=500///\n2026-12-02T01:00:05Z,,,,,,,\n"

@@ -4,7 +4,8 @@
 # 터미널이 끊겨도 계속 재려면: systemd-run --unit=<이름> mem-sample.sh 2400 /root/mem.csv
 #
 # 칸: 시각(UTC), 쓸 수 있는 메모리(kB), 쓴 스왑(kB), pswpin·pswpout(페이지)·oom_kill(서버 전체 누적),
-#     PSI full avg10, 컨테이너 목록(이름=현재/최대/현재 스왑/oom_kill;…, 메모리는 바이트)
+#     PSI full avg10, 컨테이너 목록(이름=현재/최대/현재 스왑/oom_kill/anon;…, 메모리는 바이트)
+# - 현재·최대에는 파일 캐시가 들어 있다. anon은 컨테이너의 프로세스가 쓴 메모리다(파일 캐시, 공유 메모리·tmpfs, 스왑으로 나간 것은 들어 있지 않다).
 # - 읽지 못한 값은 빈칸이다. 0으로 바꾸지 않는다.
 # - 컨테이너의 최대 메모리(memory.peak)는 컨테이너가 시작된 뒤의 최댓값이다. 첫 줄의 값이 측정을 시작할 때의 값이다.
 # - 컨테이너 목록은 cgroup에서 읽는다. docker는 처음 보는 컨테이너의 이름을 볼 때만 부른다
@@ -63,9 +64,9 @@ read_psi() {
 	printf -v "$1" '%s' "$found"
 }
 
-# 이름=현재/최대/스왑/oom_kill을 ;로 잇는다. systemd와 cgroupfs 드라이버의 폴더를 모두 본다
+# 이름=현재/최대/스왑/oom_kill/anon을 ;로 잇는다. systemd와 cgroupfs 드라이버의 폴더를 모두 본다
 read_containers() {
-	local dir id name current peak swap oom list=""
+	local dir id name current peak swap oom anon list=""
 	for dir in "$CGROUP"/system.slice/docker-*.scope "$CGROUP"/docker/*; do
 		id="${dir##*/}"
 		id="${id#docker-}"
@@ -85,9 +86,10 @@ read_containers() {
 		read_number peak "$dir/memory.peak"
 		read_number swap "$dir/memory.swap.current"
 		read_key oom "$dir/memory.events" oom_kill
+		read_key anon "$dir/memory.stat" anon
 		# 읽는 사이에 사라진 컨테이너는 넣지 않는다
 		[[ -d $dir ]] || continue
-		list+="${list:+;}$name=$current/$peak/$swap/$oom"
+		list+="${list:+;}$name=$current/$peak/$swap/$oom/$anon"
 	done
 	printf -v "$1" '%s' "$list"
 }
