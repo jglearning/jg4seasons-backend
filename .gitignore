@@ -26,6 +26,9 @@ application-local.yml
 application-local.yaml
 application-local.properties
 
+# Python 캐시(infra/monitoring/alerts, scripts/content)
+__pycache__/
+
 # OS
 .DS_Store
 Thumbs.db
