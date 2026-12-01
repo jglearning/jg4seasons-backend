@@ -77,12 +77,17 @@ jobs:
           /mnt/infra/app/bin/deploy.sh /mnt/infra/app/test/deploy.bats
           /mnt/infra/audio/make-trial-audio.sh /mnt/infra/audio/test/make-trial-audio.bats
           /mnt/infra/monitoring/bin/mem-sample.sh /mnt/infra/monitoring/test/mem-sample.bats
+          /mnt/infra/monitoring/image/entrypoint.sh /mnt/infra/monitoring/test/image.sh
 
       - name: 스크립트 시험(bats)
         run: docker run --rm -v "$PWD:/repo" -w /repo bats/bats:1.11.0 infra/app/test infra/audio/test infra/monitoring/test
 
       - name: 메모리 요약 시험
         run: python3 -m unittest discover -s infra/monitoring/test
+
+      # 빈 비밀값, 설정, 운영과 같은 제한으로 실행한 수집·전송과 라벨을 본다(1분마다 수집해서 1~2분 걸린다)
+      - name: 운영 Alloy 이미지 시험
+        run: bash infra/monitoring/test/image.sh
 
       # 생성 파일이 render.py의 결과와 다르면 실패한다. 식의 라벨이 앱 지표와 같은지도 본다
       - name: 알림식 생성 파일 비교
