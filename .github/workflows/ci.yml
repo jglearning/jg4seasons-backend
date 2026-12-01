@@ -63,7 +63,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # 서버 쪽 파일의 검사: 배포 스크립트·시험 음원 스크립트(shellcheck, 실패 경로 시험), 알림식(promtool), 이 워크플로(actionlint).
+  # 서버 쪽 파일의 검사: 배포·메모리 측정·시험 음원 스크립트(shellcheck, 실패 경로 시험), 알림식(promtool), 이 워크플로(actionlint).
   # Nginx 설정은 build의 NginxConfigTest가 실제 nginx로 본다
   infra:
     runs-on: ubuntu-latest
@@ -76,9 +76,13 @@ jobs:
           docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:v0.10.0
           /mnt/infra/app/bin/deploy.sh /mnt/infra/app/test/deploy.bats
           /mnt/infra/audio/make-trial-audio.sh /mnt/infra/audio/test/make-trial-audio.bats
+          /mnt/infra/monitoring/bin/mem-sample.sh /mnt/infra/monitoring/test/mem-sample.bats
 
       - name: 스크립트 시험(bats)
-        run: docker run --rm -v "$PWD:/repo" -w /repo bats/bats:1.11.0 infra/app/test infra/audio/test
+        run: docker run --rm -v "$PWD:/repo" -w /repo bats/bats:1.11.0 infra/app/test infra/audio/test infra/monitoring/test
+
+      - name: 메모리 요약 시험
+        run: python3 -m unittest discover -s infra/monitoring/test
 
       # 생성 파일이 render.py의 결과와 다르면 실패한다. 식의 라벨이 앱 지표와 같은지도 본다
       - name: 알림식 생성 파일 비교
