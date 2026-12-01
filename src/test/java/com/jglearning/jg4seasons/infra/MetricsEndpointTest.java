@@ -99,6 +99,22 @@ class MetricsEndpointTest {
         assertThat(result).bodyText().contains("hikaricp_connections", "jvm_memory_used_bytes");
     }
 
+    // 알림식이 이 이름을 쓴다. 이름이 바뀌거나 빠지면 알림식에 값이 들어오지 않는다. 이름 바로 뒤가 공백이면 라벨이 없다
+    @Test
+    void 직접_만든_카운터_4개는_정한_이름으로_라벨_없이_나온다() throws Exception {
+        List<String> counters = scrape().lines()
+                .filter(line -> line.startsWith("jg4seasons_"))
+                .map(line -> line.replaceFirst(" [0-9].*$", " <값>"))
+                .toList();
+
+        assertThat(counters)
+                .contains(
+                        "jg4seasons_listening_segments_received_total <값>",
+                        "jg4seasons_listening_segments_dropped_total <값>",
+                        "jg4seasons_auth_client_ip_header_missing_total <값>",
+                        "jg4seasons_auth_code_guess_limit_reached_total <값>");
+    }
+
     @Test
     void 지표는_GET만_열린다() {
         // CSRF에서 먼저 막히면(403) 접근 규칙을 확인하지 못하므로 맞는 값을 보낸다
@@ -166,5 +182,20 @@ class MetricsEndpointTest {
                         "request_id",
                         "ip",
                         "client_ip");
+    }
+
+    // 막을 라벨 이름을 적어 두는 방식은 목록에 없는 라벨(user_id 등)을 놓친다. 요청 지표는 라벨 전체를 고정한다
+    @Test
+    void 요청_수_지표의_라벨은_정해진_6개뿐이다() throws Exception {
+        getAndExpect("/api/v1/student/lessons/" + LESSON_CODE, cookies.studentAccess(studentId, academyId), 200);
+
+        Pattern label = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)=\"");
+        Set<String> labels = scrape().lines()
+                .filter(line -> line.startsWith("http_server_requests_seconds_count{"))
+                .flatMap(line -> label.matcher(line).results())
+                .map(match -> match.group(1))
+                .collect(Collectors.toSet());
+
+        assertThat(labels).containsExactlyInAnyOrder("error", "exception", "method", "outcome", "status", "uri");
     }
 }

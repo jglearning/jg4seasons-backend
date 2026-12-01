@@ -52,6 +52,16 @@ class ApplicationYamlTest {
     }
 
     @Test
+    void 운영_설정은_지표_내보내기를_끄지_않는다() {
+        // 테스트 설정은 내보내기를 직접 켠다. 운영 설정에서 꺼도 MetricsEndpointTest는 통과하므로 운영 파일을 따로 본다(없으면 켜짐)
+        Properties yaml = mainApplicationYaml();
+        assertThat(String.valueOf(yaml.get("management.prometheus.metrics.export.enabled")))
+                .isNotEqualTo("false");
+        assertThat(String.valueOf(yaml.get("management.defaults.metrics.export.enabled")))
+                .isNotEqualTo("false");
+    }
+
+    @Test
     void 종료_대기는_컨테이너_정지_대기_30초보다_짧다() {
         assertThat(mainApplicationYaml().getProperty("spring.lifecycle.timeout-per-shutdown-phase"))
                 .isEqualTo("20s");
