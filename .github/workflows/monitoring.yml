@@ -1,0 +1,156 @@
+name: Monitoring deploy
+
+# 감시 컨테이너(Alloy)만 배포한다(ADR 0042). 앱은 배포하거나 재시작하지 않는다.
+# 앱의 릴리스 태그(v*)와 겹치지 않는다: ci.yml의 v*는 monitoring-v*와 일치하지 않고, 이 워크플로는 v*에서 실행되지 않는다
+on:
+  push:
+    tags: ['monitoring-v*']
+  # 같은 태그를 다시 배포하거나 이전 태그로 되돌릴 때: gh workflow run monitoring.yml --ref <태그>
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # 아래 작업은 모두 이 확인을 통과해야 시작한다
+  ref:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 브랜치에서 수동으로 실행하면 배포를 건너뛰고 초록으로 끝나 배포했다고 믿게 된다
+      - name: 감시 태그에서만 실행
+        if: ${{ !startsWith(github.ref, 'refs/tags/monitoring-v') }}
+        run: |
+          echo "::error::감시 배포는 monitoring-v* 태그에서만 실행한다. gh workflow run monitoring.yml --ref <태그>"
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          # 아래의 조상 확인에 이력이 필요하다
+          fetch-depth: 0
+
+      # 태그는 아무 커밋에나 붙일 수 있다. 리뷰를 거쳐 main에 들어간 커밋만 배포한다
+      - name: 태그가 main의 커밋인지 확인
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::태그가 main에 없는 커밋을 가리킨다. main에 머지한 커밋에만 감시 태그를 붙인다."
+            exit 1
+          fi
+
+  checks:
+    needs: ref
+    uses: ./.github/workflows/infra-checks.yml
+
+  # AWS 인증은 OIDC(장기 키 없음). 역할은 환경 monitoring에서만 맡을 수 있다. 할 수 있는 것은 감시 이미지를 올리는 것과
+  # 감시 배포 문서(이미지 태그 하나만 받는다)를 앱 서버에 보내는 것뿐이다(그 밖에는 결과 읽기와 자기 명령 취소)
+  deploy:
+    needs: [ref, checks]
+    # 환경 monitoring도 monitoring-v* 태그만 허용한다(둘 중 하나가 풀려도 다른 쪽이 막는다)
+    if: startsWith(github.ref, 'refs/tags/monitoring-v')
+    # 서버가 Graviton(arm64)이다. 검사하는 이미지가 서버에서 돌 바로 그 이미지가 되도록 arm 러너에서 만든다
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    environment: monitoring
+    # 감시 배포는 하나씩. 앞의 배포를 취소하지 않는다. 앱 배포와 그룹이 달라 앱 배포를 기다리게 하지 않는다.
+    # 앱 배포와 겹치는 것은 서버의 deploy.sh가 확인한다
+    concurrency:
+      group: deploy-monitoring
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      IMAGE: jg4seasons-monitoring-alloy:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 이미지 만들기
+        run: docker build --platform linux/arm64 -t "$IMAGE" infra/monitoring/image
+
+      # 서버와 같은 arm64에서 실행해 본다. 설정이 맞는지, 비밀값이 없으면 시작하지 않는지
+      - name: 이미지 실행 확인
+        run: |
+          docker run --rm --network none --entrypoint /bin/alloy "$IMAGE" validate /etc/alloy/config.alloy
+          if timeout 20 docker run --rm --network none "$IMAGE" >"$RUNNER_TEMP/empty" 2>&1; then
+            echo "::error::비밀값이 없는데 종료 코드 0으로 끝났다"
+            exit 1
+          fi
+          grep -qx 'FAILED: REMOTE_WRITE_TOKEN is empty' "$RUNNER_TEMP/empty"
+
+      # 고칠 수 있는 치명적 취약점이 있으면 AWS에 닿기 전에 멈춘다. 태그 대신 커밋으로 고정한다
+      - name: 이미지 검사
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      # 이 잡은 OIDC 토큰을 받는다. 토큰을 다루는 액션은 태그 대신 커밋으로 고정한다(태그는 옮길 수 있다)
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-2
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+
+      # 태그는 덮어쓸 수 없다(ECR IMMUTABLE). 이전 태그로 되돌릴 때는 이미 올린 이미지를 그대로 쓴다
+      - name: 이미지 올리기
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          # 서버의 compose.yaml·deploy.sh가 받는 이름과 같아야 한다
+          REPOSITORY: jg4seasons-monitoring-alloy
+        run: |
+          found=$(aws ecr batch-get-image --repository-name "$REPOSITORY" --image-ids imageTag="$GITHUB_SHA" \
+            --query 'length(images)' --output text)
+          if [ "$found" != 0 ]; then
+            echo "이 커밋의 이미지가 이미 있다. 올리지 않고 그 이미지로 배포한다."
+            exit 0
+          fi
+          docker tag "$IMAGE" "$REGISTRY/$REPOSITORY:$GITHUB_SHA"
+          docker push "$REGISTRY/$REPOSITORY:$GITHUB_SHA"
+
+      # 서버의 배포 스크립트가 끝날 때까지 기다리고, 그 출력을 보여 준다(한 줄. 자세한 로그는 서버 파일에만 있다).
+      # 전달 제한 120초: 서버가 그 안에 명령을 받지 못하면 실행하지 않는다(늦게 받은 옛 배포가 나중에 도는 일을 막는다).
+      # 기다림(12분 30초)은 전달 제한 + 문서의 실행 제한(600초)보다 길다
+      - name: 서버에서 감시 컨테이너 배포
+        env:
+          INSTANCE_ID: ${{ vars.APP_INSTANCE_ID }}
+        run: |
+          command_id=$(aws ssm send-command --document-name jg4seasons-monitoring-deploy --instance-ids "$INSTANCE_ID" \
+            --parameters "ImageTag=$GITHUB_SHA" --comment "monitoring $GITHUB_SHA" --timeout-seconds 120 \
+            --query Command.CommandId --output text)
+          echo "SSM command: $command_id"
+          status=Pending
+          for _ in $(seq 1 150); do
+            sleep 5
+            # 보낸 직후에는 아직 기록이 없다(InvocationDoesNotExist). 그 밖의 오류(권한, 잘못된 인스턴스 등)는 바로 멈춘다
+            if ! status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>"$RUNNER_TEMP/ssm.err"); then
+              if grep -q InvocationDoesNotExist "$RUNNER_TEMP/ssm.err"; then
+                status=Pending
+              else
+                # 오류에는 계정 번호와 역할 이름이 있어 공개 로그에 싣지 않는다
+                echo "::error::배포 결과를 읽지 못했다. 감시 배포 역할의 권한과 서버의 state/deploy.log를 본다."
+                exit 1
+              fi
+            fi
+            case "$status" in
+              Pending|InProgress|Delayed) ;;
+              *) break ;;
+            esac
+          done
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text || true
+          case "$status" in
+            Success) ;;
+            Pending|InProgress|Delayed)
+              aws ssm cancel-command --command-id "$command_id" || true
+              echo "::error::기다리는 동안 끝나지 않아 명령을 취소했다(SSM 상태: $status). 서버에서 Alloy와 차단 상태를 직접 본다."
+              exit 1 ;;
+            *)
+              echo "::error::감시 배포가 성공하지 못했다(SSM 상태: $status). 위 출력을 본다: kept = 바꾸지 않았거나 되돌렸다, failed = 서버를 직접 본다(state/deploy.log). 앱은 바꾸지 않았다."
+              exit 1 ;;
+          esac
