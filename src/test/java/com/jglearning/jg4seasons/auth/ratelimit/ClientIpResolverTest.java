@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.auth.AuthProperties;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class ClientIpResolverTest {
 
     final MutableClock clock = new MutableClock(Instant.parse("2026-11-05T00:00:00Z"));
+    final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     ClientIpResolver resolver(String header) {
         return new ClientIpResolver(
@@ -27,7 +30,20 @@ class ClientIpResolverTest {
                         true,
                         header,
                         Duration.ofSeconds(10),
-                        5));
+                        5),
+                registry);
+    }
+
+    /** 카운터는 헤더가 없다는 WARN과 같은 횟수여야 한다. 라벨(IP 등)은 없다 */
+    private void assertWarnedAndCounted(CapturedOutput output, int times) {
+        assertThat(output.getOut().split("client ip header missing", -1))
+                .as("WARN")
+                .hasSize(times + 1);
+        Counter counter =
+                registry.find("jg4seasons.auth.client.ip.header.missing").counter();
+        assertThat(counter).isNotNull();
+        assertThat(counter.count()).as("카운터").isEqualTo(times);
+        assertThat(counter.getId().getTags()).as("라벨").isEmpty();
     }
 
     static MockHttpServletRequest request() {
@@ -90,16 +106,37 @@ class ClientIpResolverTest {
     @Test
     void 설정한_헤더가_요청에_없으면_연결_주소를_쓰고_1분에_한_번_WARN(CapturedOutput output) {
         ClientIpResolver resolver = resolver("X-Real-IP");
+        assertWarnedAndCounted(output, 0);
 
         assertThat(resolver.resolve(request())).isEqualTo("10.0.0.5");
+        assertWarnedAndCounted(output, 1);
         resolver.resolve(request());
         assertThat(output.getOut()).containsOnlyOnce("client ip header missing header=X-Real-IP");
+        assertWarnedAndCounted(output, 1);
 
         clock.advance(Duration.ofMinutes(1));
         resolver.resolve(request());
         assertThat(output.getOut().split("client ip header missing", -1))
                 .as("1분 뒤 다시 한 번")
                 .hasSize(3);
+        assertWarnedAndCounted(output, 2);
+    }
+
+    @Test
+    void 헤더가_있으면_누락을_세지_않는다(CapturedOutput output) {
+        MockHttpServletRequest request = request();
+        request.addHeader("X-Real-IP", "203.0.113.7");
+
+        resolver("X-Real-IP").resolve(request);
+
+        assertWarnedAndCounted(output, 0);
+    }
+
+    @Test
+    void 헤더를_설정하지_않으면_누락을_세지_않는다(CapturedOutput output) {
+        resolver(null).resolve(request());
+
+        assertWarnedAndCounted(output, 0);
     }
 
     @Test

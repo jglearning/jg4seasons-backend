@@ -27,7 +27,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
  * 쿠키 JWT 인증 · X-CSRF 검사 · 역할(메서드 보안 JSR-250). ADR-18.
  *
  * <ul>
- *   <li>URL 층: 공개 API(PublicEndpoints)·명세·헬스 체크·/error만 열고 나머지는 인증 필요. 역할은 메서드의 @RolesAllowed가 정한다
+ *   <li>URL 층: 공개 API(PublicEndpoints)·명세·헬스 체크·지표·/error만 열고 나머지는 인증 필요. 역할은 메서드의 @RolesAllowed가 정한다
  *   <li>access JWT는 쿠키에서만(CookieBearerTokenResolver). JWT claim role → 권한 ROLE_대문자(예: ROLE_STUDENT)
  *   <li>CSRF: 쿠키 csrf = 헤더 X-CSRF(CsrfCookieReader, 마스킹 없음). 로그인·코드 확인·refresh는 제외
  *   <li>세션 없음(STATELESS). 막힌 요청은 401·403 Problem Details
@@ -54,8 +54,10 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**")
                         .permitAll()
-                        // readiness·liveness(배포 스크립트·Nginx /api/health). 다른 actuator는 노출하지 않는다
-                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**")
+                        // readiness·liveness(배포 스크립트·Nginx /api/health)와 지표 수집. 다른 actuator는 노출하지 않는다.
+                        // 지표는 로그인 없이 열리므로 바깥에서는 Nginx가 /actuator를 404로 막는다
+                        .requestMatchers(
+                                HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/prometheus")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, PublicEndpoints.NO_AUTH.toArray(String[]::new))
                         .permitAll()

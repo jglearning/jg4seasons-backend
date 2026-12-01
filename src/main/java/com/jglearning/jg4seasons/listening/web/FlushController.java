@@ -40,10 +40,12 @@ public class FlushController {
 
     private final FlushService service;
     private final JsonMapper jsonMapper;
+    private final FlushMetrics metrics;
 
-    FlushController(FlushService service, JsonMapper jsonMapper) {
+    FlushController(FlushService service, JsonMapper jsonMapper, FlushMetrics metrics) {
         this.service = service;
         this.jsonMapper = jsonMapper;
+        this.metrics = metrics;
     }
 
     @Operation(
@@ -68,7 +70,11 @@ public class FlushController {
         if (!CsrfTokens.matches(httpRequest, request.csrf())) {
             throw new ApiException(CommonErrorCode.FORBIDDEN);
         }
-        return service.flush(Principals.academyId(jwt), Principals.userId(jwt), command(request));
+        FlushCommand command = command(request);
+        FlushResponse response = service.flush(Principals.academyId(jwt), Principals.userId(jwt), command);
+        // 커밋까지 끝난 요청만 센다. 서비스 안에서 세면 롤백된 요청도 들어간다
+        metrics.recordSegments(command.segments().size(), response.dropped());
+        return response;
     }
 
     private FlushRequest read(String body, HttpServletRequest httpRequest) {

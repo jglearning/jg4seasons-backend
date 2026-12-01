@@ -23,8 +23,17 @@ management:
   endpoints:
     web:
       exposure:
-        # 바깥(Nginx /api/health)에는 readiness만 낸다. 기본값에 기대지 않고 명시한다
-        include: health
+        # 바깥에는 Nginx가 /api/health로 readiness만 낸다. prometheus는 서버 안에서 지표를 수집할 때 쓴다. 기본값에 기대지 않고 명시한다
+        include: health,prometheus
+  metrics:
+    enable:
+      # 아래 구간이 처리 중인 요청 지표에도 붙어 시계열만 늘어난다
+      http.server.requests.active: false
+    distribution:
+      slo:
+        # p95 계산용 구간. 모든 요청에 똑같이 넣는다 — 일부에만 넣으면 /actuator/prometheus 전체를 읽지 못한다.
+        # 시계열 수는 앱이 아니라 수집 설정에서 줄인다
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s
   endpoint:
     health:
       probes:

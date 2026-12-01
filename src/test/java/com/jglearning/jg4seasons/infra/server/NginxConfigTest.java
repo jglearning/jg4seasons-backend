@@ -117,6 +117,7 @@ class NginxConfigTest {
     void api_health는_앱의_readiness로_넘기고_actuator는_바깥에_내지_않는다() throws Exception {
         assertThat(get("/api/health")).contains("uri=[/actuator/health/readiness]");
         assertThat(status("/actuator/health")).isEqualTo(404);
+        assertThat(status("/actuator/prometheus")).isEqualTo(404);
         assertThat(status("/")).isEqualTo(404);
     }
 
