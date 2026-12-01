@@ -78,6 +78,8 @@ jobs:
           /mnt/infra/audio/make-trial-audio.sh /mnt/infra/audio/test/make-trial-audio.bats
           /mnt/infra/monitoring/bin/mem-sample.sh /mnt/infra/monitoring/test/mem-sample.bats
           /mnt/infra/monitoring/image/entrypoint.sh /mnt/infra/monitoring/test/image.sh
+          /mnt/infra/monitoring/bin/guard-check.sh /mnt/infra/monitoring/test/guard-check.bats
+          /mnt/infra/monitoring/test/guard.sh
 
       - name: 스크립트 시험(bats)
         run: docker run --rm -v "$PWD:/repo" -w /repo bats/bats:1.11.0 infra/app/test infra/audio/test infra/monitoring/test
@@ -88,6 +90,16 @@ jobs:
       # 빈 비밀값, 설정, 운영과 같은 제한으로 실행한 수집·전송과 라벨을 본다(1분마다 수집해서 1~2분 걸린다)
       - name: 운영 Alloy 이미지 시험
         run: bash infra/monitoring/test/image.sh
+
+      # 문법만 본다. 실제 차단과 재부팅은 로컬에서 infra/monitoring/test/guard.sh로 확인한다.
+      # compose는 비밀값 파일(env_file)이 있어야 검사할 수 있어 컨테이너 안에 빈 파일을 만든다
+      - name: 감시 컨테이너 설정과 차단 규칙의 문법
+        run: |
+          docker run --rm -v "$PWD/infra/monitoring:/m:ro" -e ECR_REGISTRY=registry.test -e ALLOY_TAG=ci docker:28-cli sh -c '
+            mkdir -p /opt/jg4seasons-monitoring/runtime && touch /opt/jg4seasons-monitoring/runtime/alloy.env &&
+            docker compose -f /m/compose.yaml config -q'
+          docker run --rm --cap-add NET_ADMIN -v "$PWD/infra/monitoring/guard:/guard:ro" alpine:3.22 sh -c '
+            apk add -q nftables && nft -c -f /guard/imds.nft'
 
       # 생성 파일이 render.py의 결과와 다르면 실패한다. 식의 라벨이 앱 지표와 같은지도 본다
       - name: 알림식 생성 파일 비교
