@@ -168,7 +168,7 @@
       "type": "stat",
       "id": 3,
       "title": "flush 5xx",
-      "description": "선택 기간 동안 flush의 5xx 건수. 알림은 5분간 3건 이상이면서 5% 이상일 때(4s-flush-5xx). 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열(예: 처음 난 500)의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음. 알림식은 첫 값과 앱 재시작을 따로 계산하므로 이 숫자와 다를 수 있음. 정확한 건수는 Nginx 로그(logs.sh)로 확인.",
+      "description": "선택 기간 동안 flush의 5xx 건수. 알림은 5분간 3건 이상이면서 5% 이상일 때(4s-flush-5xx). 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음. 예: 처음 난 500 3건이 2로 보일 수 있음. 알림식은 첫 값과 앱 재시작을 따로 계산하므로 이 숫자와 다를 수 있음. 정확한 건수는 서버의 Nginx 접근 로그로 확인. 기간 내내 수집하지 못했으면 0 대신 '데이터 없음'.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -185,7 +185,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(http_server_requests_seconds_count{job=\"jg4seasons-app\",service=\"jg4seasons\",env=\"prod\",slot=~\"$slot\",uri=\"/api/v1/listening/flush\",status=~\"5..\"}[$__range])) or 0 * max(max_over_time(up{job=\"jg4seasons-app\",service=\"jg4seasons\",env=\"prod\",slot=~\"$slot\"}[$__range]))",
+          "expr": "sum(increase(http_server_requests_seconds_count{job=\"jg4seasons-app\",service=\"jg4seasons\",env=\"prod\",slot=~\"$slot\",uri=\"/api/v1/listening/flush\",status=~\"5..\"}[$__range])) or 0 * (max(max_over_time(up{job=\"jg4seasons-app\",service=\"jg4seasons\",env=\"prod\",slot=~\"$slot\"}[$__range])) > 0)",
           "refId": "A",
           "legendFormat": "flush 5xx",
           "range": false,
@@ -239,7 +239,7 @@
       "type": "stat",
       "id": 4,
       "title": "다른 API 5xx",
-      "description": "선택 기간 동안 flush를 뺀 API의 5xx 건수(주소를 모르는 UNKNOWN 포함, /actuator 제외). 알림은 5분간 3건 이상(4s-api-5xx). 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열(예: 처음 난 500)의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음. 알림식은 첫 값과 앱 재시작을 따로 계산하므로 이 숫자와 다를 수 있음. 정확한 건수는 Nginx 로그(logs.sh)로 확인.",
+      "description": "선택 기간 동안 flush를 뺀 API의 5xx 건수(주소를 모르는 UNKNOWN 포함, /actuator 제외). 알림은 5분간 3건 이상(4s-api-5xx). 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음. 예: 처음 난 500 3건이 2로 보일 수 있음. 알림식은 첫 값과 앱 재시작을 따로 계산하므로 이 숫자와 다를 수 있음. 정확한 건수는 서버의 Nginx 접근 로그로 확인. 기간 내내 수집하지 못했으면 0 대신 '데이터 없음'.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -256,7 +256,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(http_server_requests_seconds_count{job=\"jg4seasons-app\",service=\"jg4seasons\",env=\"prod\",slot=~\"$slot\",uri!~\"/actuator.*\",uri!=\"/api/v1/listening/flush\",status=~\"5..\"}[$__range])) or 0 * max(max_over_time(up{job=\"jg4seasons-app\",service=\"jg4seasons\",env=\"prod\",slot=~\"$slot\"}[$__range]))",
+          "expr": "sum(increase(http_server_requests_seconds_count{job=\"jg4seasons-app\",service=\"jg4seasons\",env=\"prod\",slot=~\"$slot\",uri!~\"/actuator.*\",uri!=\"/api/v1/listening/flush\",status=~\"5..\"}[$__range])) or 0 * (max(max_over_time(up{job=\"jg4seasons-app\",service=\"jg4seasons\",env=\"prod\",slot=~\"$slot\"}[$__range])) > 0)",
           "refId": "A",
           "legendFormat": "API 5xx",
           "range": false,
@@ -310,7 +310,7 @@
       "type": "stat",
       "id": 5,
       "title": "flush에서 버린 구간",
-      "description": "선택 기간 동안 200으로 응답했지만 서버가 버린 구간 수(정상 중복 재전송 제외). 알림 없음, 첫 주에 매일 확인. 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열(예: 처음 난 500)의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음. 알림식은 첫 값과 앱 재시작을 따로 계산하므로 이 숫자와 다를 수 있음. 정확한 건수는 Nginx 로그(logs.sh)로 확인.",
+      "description": "선택 기간 동안 200으로 응답했지만 서버가 버린 구간 수(정상 중복 재전송 제외). 알림 없음, 첫 주에 매일 확인. 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -452,7 +452,7 @@
       "type": "stat",
       "id": 7,
       "title": "앱 가동 시간",
-      "description": "슬롯별 앱이 켜진 뒤 지난 시간(마지막 수집 기준). 갑자기 짧아지면 앱이 다시 시작된 것. 꺼진 슬롯은 표시되지 않음.",
+      "description": "슬롯별 앱이 켜진 뒤 지난 시간(마지막 수집 기준). 갑자기 짧아지면 앱이 다시 시작된 것. 꺼진 슬롯은 몇 분 뒤 사라짐.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -532,7 +532,7 @@
       "type": "timeseries",
       "id": 9,
       "title": "flush 요청(분당)",
-      "description": "flush 응답을 상태 코드별로 나눔. 401은 로그인 만료라 따로 봄. 5xx만 알림 대상. 분당 건수는 rate×60으로 계산한 이동 평균(창 길이는 $__rate_interval, 1분 수집이면 4분 이상). 1건도 몇 분에 나눠 0.25처럼 보일 수 있음. 합계는 위쪽 '선택 기간' 숫자로 확인.",
+      "description": "flush 응답을 상태 코드별로 나눔. 401은 로그인 만료라 따로 봄. 5xx만 알림 대상. 분당 건수는 rate×60으로 계산한 이동 평균(창 길이는 $__rate_interval: 데이터 소스의 Scrape interval이 1m이면 4분 이상). 1건도 몇 분에 나눠 0.25처럼 보일 수 있음. 합계는 위쪽 '선택 기간' 숫자로 확인.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -709,7 +709,7 @@
       "type": "timeseries",
       "id": 10,
       "title": "flush에서 버린 구간(분당)",
-      "description": "200 응답 안에서 서버가 버린 구간 수. HTTP 상태로는 보이지 않는 누락. 분당 건수는 rate×60으로 계산한 이동 평균(창 길이는 $__rate_interval, 1분 수집이면 4분 이상). 1건도 몇 분에 나눠 0.25처럼 보일 수 있음. 합계는 위쪽 '선택 기간' 숫자로 확인.",
+      "description": "200 응답 안에서 서버가 버린 구간 수. HTTP 상태로는 보이지 않는 누락. 분당 건수는 rate×60으로 계산한 이동 평균(창 길이는 $__rate_interval: 데이터 소스의 Scrape interval이 1m이면 4분 이상). 1건도 몇 분에 나눠 0.25처럼 보일 수 있음. 합계는 위쪽 '선택 기간' 숫자로 확인.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -818,7 +818,7 @@
       "type": "timeseries",
       "id": 12,
       "title": "API 5xx(분당, 경로별)",
-      "description": "flush를 뺀 API의 5xx를 상태·메서드·경로별로 나눔(UNKNOWN 포함, /actuator 제외). 분당 건수는 rate×60으로 계산한 이동 평균(창 길이는 $__rate_interval, 1분 수집이면 4분 이상). 1건도 몇 분에 나눠 0.25처럼 보일 수 있음. 합계는 위쪽 '선택 기간' 숫자로 확인.",
+      "description": "flush를 뺀 API의 5xx를 상태·메서드·경로별로 나눔(UNKNOWN 포함, /actuator 제외). 분당 건수는 rate×60으로 계산한 이동 평균(창 길이는 $__rate_interval: 데이터 소스의 Scrape interval이 1m이면 4분 이상). 1건도 몇 분에 나눠 0.25처럼 보일 수 있음. 합계는 위쪽 '선택 기간' 숫자로 확인.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -901,7 +901,7 @@
       "type": "table",
       "id": 13,
       "title": "API 5xx 경로별 건수(선택 기간)",
-      "description": "선택 기간에 5xx가 있었던 경로만 표시. 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열(예: 처음 난 500)의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음. 알림식은 첫 값과 앱 재시작을 따로 계산하므로 이 숫자와 다를 수 있음. 정확한 건수는 Nginx 로그(logs.sh)로 확인.",
+      "description": "선택 기간에 5xx가 있었던 경로만 표시. 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음. 예: 처음 난 500 3건이 2로 보일 수 있음. 알림식은 첫 값과 앱 재시작을 따로 계산하므로 이 숫자와 다를 수 있음. 정확한 건수는 서버의 Nginx 접근 로그로 확인. 기간 내내 수집하지 못했으면 0 대신 '데이터 없음'.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1637,7 +1637,7 @@
       "type": "stat",
       "id": 21,
       "title": "커넥션 얻기 시간 초과",
-      "description": "선택 기간 동안 커넥션을 기다리다 시간 초과한 건수. 0보다 크면 그 요청은 실패했을 가능성이 높음. 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열(예: 처음 난 500)의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음. 알림식은 첫 값과 앱 재시작을 따로 계산하므로 이 숫자와 다를 수 있음. 정확한 건수는 Nginx 로그(logs.sh)로 확인.",
+      "description": "선택 기간 동안 커넥션을 기다리다 시간 초과한 건수. 0보다 크면 그 요청은 실패했을 가능성이 높음. 건수는 Prometheus의 increase로 계산한 추정값이라 소수점 아래는 반올림해 표시함. 처음 생긴 시계열의 첫 값은 세지 않아 실제보다 적을 수 있고, 기간 끝까지 늘려 계산해 조금 많을 수도 있음.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
