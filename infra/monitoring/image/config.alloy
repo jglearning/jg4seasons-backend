@@ -118,10 +118,12 @@ loki.write "logs" {
 
 		// 429·5xx·연결 오류는 계속 다시 시도한다(기본값은 10번 뒤 버림). 401·403 같은 오류는 다시 시도하지 않고 버리므로 알림으로 본다
 		max_backoff_retries = 0
+		// 다시 시도 간격의 상한(기본값과 같음, 명시). 4s-logs-stalled의 10분 창보다 짧아야 막힌 밤에도 알림이 유지된다
+		max_backoff_period = "5m"
 	}
 }
 
-// 로그 알림에 쓰는 자신의 지표만 지표 경로로 보낸다(시계열 수를 늘리지 않게)
+// 로그 알림과 대시보드 전송 상태에 쓰는 자신의 지표만 지표 경로로 보낸다(시계열 수를 늘리지 않게)
 prometheus.exporter.self "alloy" { }
 
 prometheus.scrape "alloy" {
@@ -134,7 +136,7 @@ prometheus.scrape "alloy" {
 prometheus.relabel "alloy" {
 	rule {
 		source_labels = ["__name__"]
-		regex         = "loki_write_(sent|dropped)_entries_total|loki_source_file_read_lines_total|loki_process_dropped_lines_total|alloy_component_controller_running_components"
+		regex         = "loki_write_(sent|dropped)_entries_total|loki_write_batch_retries_total|loki_source_file_read_lines_total|loki_process_dropped_lines_total|alloy_component_controller_running_components"
 		action        = "keep"
 	}
 

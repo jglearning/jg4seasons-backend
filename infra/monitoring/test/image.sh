@@ -228,8 +228,8 @@ check "보낸 줄 4개를 센다" value_is "sum(loki_write_sent_entries_total{$S
 check "버린 전송은 0이다" value_is "sum(loki_write_dropped_entries_total{$SELF})" 0
 check "Alloy 구성 요소의 상태가 들어온다" value_is "count(alloy_component_controller_running_components{$SELF,health_type=\"healthy\"})" 1
 # 로그 알림에 쓰는 것 말고는 보내지 않는다(시계열 수)
-check "자신의 지표는 정한 5가지뿐이다" empty \
-	"{$SELF,__name__!~\"loki_write_sent_entries_total|loki_write_dropped_entries_total|loki_source_file_read_lines_total|loki_process_dropped_lines_total|alloy_component_controller_running_components\"}"
+check "자신의 지표는 정한 6가지뿐이다" empty \
+	"{$SELF,__name__!~\"loki_write_sent_entries_total|loki_write_dropped_entries_total|loki_write_batch_retries_total|loki_source_file_read_lines_total|loki_process_dropped_lines_total|alloy_component_controller_running_components\"}"
 query "count({$SELF})" >"$TMP/self-count"
 echo "     자신의 지표 시계열 수: $(grep -oE '"[0-9]+"\]' "$TMP/self-count" | tr -d '"]')"
 

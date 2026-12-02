@@ -30,6 +30,8 @@ tests:
         values: '0+2x20'
       - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T08.log"}'
         values: '0+2x20'
+      - series: 'loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",host="logs.example"}'
+        values: '0+2x20'
     promql_expr_test:
       - expr: |
           # 4s-api-5xx: flush 외 API의 5xx가 5분 동안 3건 이상(계산 범위는 6분). 주소를 모르는 요청(UNKNOWN)도 포함
@@ -123,12 +125,31 @@ tests:
           - labels: '{}'
             value: 0
       - expr: |
-          # 4s-logs-missing: 10분 동안 앱 요청(Nginx를 거치지 않는 /actuator 제외)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. 폴더 연결·권한·Nginx 설정 문제나 파일 읽기 오류. 읽은 줄 지표가 없어도 1
+          # 4s-logs-missing: 10분 동안 앱 요청(Nginx를 거치지 않는 /actuator 제외)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. 폴더 연결·권한·Nginx 설정 문제나 파일 읽기 오류, 또는 Loki 전송이 오래 막혀 읽기까지 멈춤(4s-logs-stalled가 먼저 옴). 읽은 줄 지표가 없어도 1
           # 생성 파일(render.py). Grafana 조건은 0보다 큼
           ((sum(increase(http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",uri!~"/actuator.*"}[10m])) or vector(0)) >= bool 10)
           * (1 - (count(
             (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
             or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)))
+        eval_time: 12m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+      - expr: |
+          # 4s-logs-stalled: 10분 동안 Alloy가 읽은 줄이나 다시 보내기가 늘었는데 Loki로 보낸 줄은 늘지 않음(연결 오류·5xx·429로 다시 보내는 중). 보낸 줄 지표가 아예 없어도 1. 울리는 동안 감시 컨테이너를 다시 시작하면 못 보낸 줄이 전송에서 빠짐
+          # 생성 파일(render.py). Grafana 조건은 0보다 큼
+          clamp_max((count(
+            (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0))
+          + (count(
+            (sum(increase(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)), 1)
+          * (1 - (count(
+            (sum(increase(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
           ) or vector(0)))
         eval_time: 12m
         exp_samples:
@@ -254,7 +275,7 @@ tests:
           - labels: '{}'
             value: 1
       - expr: |
-          # 4s-logs-missing: 10분 동안 앱 요청(Nginx를 거치지 않는 /actuator 제외)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. 폴더 연결·권한·Nginx 설정 문제나 파일 읽기 오류. 읽은 줄 지표가 없어도 1
+          # 4s-logs-missing: 10분 동안 앱 요청(Nginx를 거치지 않는 /actuator 제외)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. 폴더 연결·권한·Nginx 설정 문제나 파일 읽기 오류, 또는 Loki 전송이 오래 막혀 읽기까지 멈춤(4s-logs-stalled가 먼저 옴). 읽은 줄 지표가 없어도 1
           # 생성 파일(render.py). Grafana 조건은 0보다 큼
           ((sum(increase(http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",uri!~"/actuator.*"}[10m])) or vector(0)) >= bool 10)
           * (1 - (count(
@@ -265,6 +286,25 @@ tests:
         exp_samples:
           - labels: '{}'
             value: 1
+      - expr: |
+          # 4s-logs-stalled: 10분 동안 Alloy가 읽은 줄이나 다시 보내기가 늘었는데 Loki로 보낸 줄은 늘지 않음(연결 오류·5xx·429로 다시 보내는 중). 보낸 줄 지표가 아예 없어도 1. 울리는 동안 감시 컨테이너를 다시 시작하면 못 보낸 줄이 전송에서 빠짐
+          # 생성 파일(render.py). Grafana 조건은 0보다 큼
+          clamp_max((count(
+            (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0))
+          + (count(
+            (sum(increase(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)), 1)
+          * (1 - (count(
+            (sum(increase(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)))
+        eval_time: 12m
+        exp_samples:
+          - labels: '{}'
+            value: 0
   - name: no_data
     interval: 1m
     input_series:
@@ -363,12 +403,31 @@ tests:
           - labels: '{}'
             value: 0
       - expr: |
-          # 4s-logs-missing: 10분 동안 앱 요청(Nginx를 거치지 않는 /actuator 제외)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. 폴더 연결·권한·Nginx 설정 문제나 파일 읽기 오류. 읽은 줄 지표가 없어도 1
+          # 4s-logs-missing: 10분 동안 앱 요청(Nginx를 거치지 않는 /actuator 제외)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. 폴더 연결·권한·Nginx 설정 문제나 파일 읽기 오류, 또는 Loki 전송이 오래 막혀 읽기까지 멈춤(4s-logs-stalled가 먼저 옴). 읽은 줄 지표가 없어도 1
           # 생성 파일(render.py). Grafana 조건은 0보다 큼
           ((sum(increase(http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",uri!~"/actuator.*"}[10m])) or vector(0)) >= bool 10)
           * (1 - (count(
             (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
             or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)))
+        eval_time: 12m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+      - expr: |
+          # 4s-logs-stalled: 10분 동안 Alloy가 읽은 줄이나 다시 보내기가 늘었는데 Loki로 보낸 줄은 늘지 않음(연결 오류·5xx·429로 다시 보내는 중). 보낸 줄 지표가 아예 없어도 1. 울리는 동안 감시 컨테이너를 다시 시작하면 못 보낸 줄이 전송에서 빠짐
+          # 생성 파일(render.py). Grafana 조건은 0보다 큼
+          clamp_max((count(
+            (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0))
+          + (count(
+            (sum(increase(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)), 1)
+          * (1 - (count(
+            (sum(increase(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
           ) or vector(0)))
         eval_time: 12m
         exp_samples:
@@ -415,6 +474,62 @@ tests:
           # 4s-metrics-down: 두 슬롯 모두 앱 지표를 수집하지 못했거나 수집 상태가 없음. 정상 0, 장애와 데이터 없음 1
           # 생성 파일(render.py). Grafana 조건은 0보다 큼
           1 - (max(up{job="jg4seasons-app",service="jg4seasons",env="prod"}) or vector(0))
+        eval_time: 12m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+  - name: logs_stalled
+    interval: 1m
+    input_series:
+      - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T08.log"}'
+        values: '0+2x20'
+    promql_expr_test:
+      - expr: |
+          # 4s-logs-stalled: 10분 동안 Alloy가 읽은 줄이나 다시 보내기가 늘었는데 Loki로 보낸 줄은 늘지 않음(연결 오류·5xx·429로 다시 보내는 중). 보낸 줄 지표가 아예 없어도 1. 울리는 동안 감시 컨테이너를 다시 시작하면 못 보낸 줄이 전송에서 빠짐
+          # 생성 파일(render.py). Grafana 조건은 0보다 큼
+          clamp_max((count(
+            (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0))
+          + (count(
+            (sum(increase(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)), 1)
+          * (1 - (count(
+            (sum(increase(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)))
+        eval_time: 12m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: |
+          # 4s-logs-stalled-long: 4s-logs-stalled와 같은 조건이 12시간 이어짐. 72시간 안에 복구 절차를 해야 하므로 장애 채널
+          # 생성 파일(render.py). Grafana 조건은 0보다 큼
+          clamp_max((count(
+            (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0))
+          + (count(
+            (sum(increase(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)), 1)
+          * (1 - (count(
+            (sum(increase(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)))
+        eval_time: 12m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: |
+          # 4s-logs-missing: 10분 동안 앱 요청(Nginx를 거치지 않는 /actuator 제외)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. 폴더 연결·권한·Nginx 설정 문제나 파일 읽기 오류, 또는 Loki 전송이 오래 막혀 읽기까지 멈춤(4s-logs-stalled가 먼저 옴). 읽은 줄 지표가 없어도 1
+          # 생성 파일(render.py). Grafana 조건은 0보다 큼
+          ((sum(increase(http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",uri!~"/actuator.*"}[10m])) or vector(0)) >= bool 10)
+          * (1 - (count(
+            (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+            or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+          ) or vector(0)))
         eval_time: 12m
         exp_samples:
           - labels: '{}'
