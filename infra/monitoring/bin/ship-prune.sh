@@ -20,16 +20,22 @@ fail() {
 [[ -d $DIR ]] || fail "no folder $DIR"
 now=$(date +%s) || fail "date"
 
-# 수정 시각 순서(오래된 것 먼저)로 "시각 크기 이름". 링크와 폴더는 뺀다
+# Nginx가 만드는 이름만(app.conf의 $logstamp). 폴더는 Nginx(uid 101)가 쓰는 곳이라, 이름에 줄바꿈을 넣은 파일로
+# 아래 줄 단위 목록을 속여 root인 이 스크립트가 폴더 밖 파일을 지우게 하지 못하도록 모양이 다른 이름은 읽지 않는다
+readonly NAME='^access-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}\.log$'
+
+# 수정 시각 순서(오래된 것 먼저)로 "시각 크기 이름". 링크와 폴더, 다른 이름은 뺀다
 list() {
 	local f
 	for f in "$DIR"/access-*.log; do
-		[[ -f $f && ! -L $f ]] || continue
+		[[ ${f##*/} =~ $NAME && -f $f && ! -L $f ]] || continue
 		stat -c '%Y %s %n' "$f" || return 1
 	done | sort -n
 }
 
+# 지우기 직전에도 폴더 바로 아래의 그 이름인지 다시 본다
 remove() {
+	[[ $1 == "$DIR/${1##*/}" && ${1##*/} =~ $NAME ]] || fail "not a ship log: ${1##*/}"
 	rm -f -- "$1" || fail "cannot remove ${1##*/}"
 }
 
