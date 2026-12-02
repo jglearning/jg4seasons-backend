@@ -43,6 +43,7 @@ def component(blue="up", green="down"):
 
 # 전송용 요청 로그(ADR 0044)를 읽고·거르고·보내는 구성 요소
 LOG_COMPONENTS = ("loki.source.file.nginx", "loki.process.nginx", "loki.write.logs")
+NOT_FOUND = object()  # 응답 404
 
 
 def log_component(state):
@@ -63,6 +64,11 @@ class AlloyStatusTest(unittest.TestCase):
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 body = answers.get(self.path)
+                if body is NOT_FOUND:  # 없는 구성 요소(실제 Alloy: 404 page not found)
+                    self.send_response(404)
+                    self.end_headers()
+                    self.wfile.write(b"404 page not found\n")
+                    return
                 self.send_response(200 if body is not None else 500)
                 self.end_headers()
                 self.wfile.write((body or SECRET).encode("utf-8"))
@@ -149,6 +155,18 @@ class AlloyStatusTest(unittest.TestCase):
             code, out = self.run_tool(metrics(), component(), logs={"loki.write.logs": body})
             self.assertEqual(1, code, out)
             self.assertIn("logs=unknown", out)
+
+    def test_image_without_log_components_is_absent_and_ok(self):
+        # #105 이전 이미지로 되돌릴 때: 세 구성 요소 모두 404(실제 Alloy v1.22.0 응답)면 로그 확인을 건너뛴다
+        absent = {name: NOT_FOUND for name in LOG_COMPONENTS}
+        self.assertEqual((0, "OK: scrape=up sent=302 failed=0 logs=absent"),
+                         self.run_tool(metrics(), component(), logs=absent))
+
+    def test_some_log_components_missing_is_not_success(self):
+        # 일부만 없으면 이전 이미지가 아니라 설정이 잘못된 것
+        for name in LOG_COMPONENTS:
+            code, out = self.run_tool(metrics(), component(), logs={name: NOT_FOUND})
+            self.assertEqual((1, "WAIT: scrape=up sent=302 failed=0 logs=unknown"), (code, out), name)
 
     def test_rejected_metrics_still_fail_when_logs_are_unknown(self):
         self.assertEqual((2, "FAILED: scrape=up sent=0 failed=1890 logs=unknown"),

@@ -13,11 +13,13 @@ alloy-status.py <blue|green> [관리 화면 주소]
   samples_total은 재시도까지 세어, 모두 실패해도 늘어나므로 쓰지 않는다
 - 수집이 실패해도 up 같은 값은 전송되므로 둘을 따로 본다
 - 요청 로그(ADR 0044): 읽기·거르기·보내기 구성 요소 3개의 health가 모두 healthy. 실제로 보냈는지는 보지 않는다
-  (배포 순간 요청이 없을 수 있고, Loki에 닿지 않아도 healthy다. 전송 실패는 로그 알림이 잡는다)
+  (배포 순간 요청이 없을 수 있고, Loki에 닿지 않아도 healthy다. 전송 실패는 로그 알림이 잡는다).
+  셋 다 없으면(404) #105 이전 이미지로 보고 통과(absent). 새 이미지에서 셋 다 빠지는 실수는 image.sh가 잡는다
 """
 import json
 import re
 import sys
+import urllib.error
 import urllib.request
 
 # 실제 앱을 켠 직후 수집 1회는 151개(앱 146 + 꺼진 슬롯 5, Alloy v1.22.0)이고 그 80%다.
@@ -67,16 +69,28 @@ def read_health(text, slot):
 
 
 def read_logs(base):
-    """healthy, unhealthy(하나라도 정상이 아님), unknown(하나라도 읽지 못함). 응답에는 전송 주소가 있어 값만 본다"""
+    """healthy, unhealthy(하나라도 정상이 아님), unknown(하나라도 읽지 못함), absent(셋 다 없음).
+
+    absent: #105 이전 이미지로 되돌린 경우. 이 스크립트는 서버 파일이라 이미지와 함께 되돌아가지 않는다.
+    일부만 없으면 이전 이미지가 아니라 설정이 잘못된 것이라 unknown. 응답에는 전송 주소가 있어 값만 본다
+    """
     states = []
     for name in LOG_COMPONENTS:
         try:
             state = json.loads(get(base, "/api/v0/web/components/" + name))["health"]["state"]
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                return "unknown"
+            state = None
         except Exception:
             return "unknown"
-        if not isinstance(state, str):
+        if state is not None and not isinstance(state, str):
             return "unknown"
         states.append(state)
+    if all(state is None for state in states):
+        return "absent"
+    if any(state is None for state in states):
+        return "unknown"
     return "healthy" if all(state == "healthy" for state in states) else "unhealthy"
 
 
@@ -98,7 +112,7 @@ def main(args):
 
     if failed:
         word, code = "FAILED", 2
-    elif health == "up" and sent is not None and sent >= MIN_SENT and logs == "healthy":
+    elif health == "up" and sent is not None and sent >= MIN_SENT and logs in ("healthy", "absent"):
         word, code = "OK", 0
     else:
         word, code = "WAIT", 1
