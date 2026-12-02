@@ -11,8 +11,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
@@ -57,14 +59,26 @@ class NginxConfigTest {
             .withNetworkAliases("app-echo")
             .withCopyToContainer(Transferable.of(ECHO_CONF), "/etc/nginx/conf.d/default.conf");
 
+    /** 전송용 로그 폴더(운영은 서버 폴더를 연결). 경로에 변수가 있어 작업 프로세스(nginx 사용자)가 파일을 만든다 */
+    private static final String SHIP_DIR = "/var/log/jg4s";
+
+    // 운영은 서버 폴더를 연결한다. 시험은 컨테이너 안에 만든다(주인 nginx)
+    private static final String[] START_WITH_SHIP_DIR = {
+        "sh", "-c", "mkdir -p " + SHIP_DIR + " && chown nginx " + SHIP_DIR + " && exec nginx -g 'daemon off;'"
+    };
+
     @Container
     private static final GenericContainer<?> FRONT = new GenericContainer<>(NGINX)
             .withNetwork(NETWORK)
             .dependsOn(APP)
             .withExposedPorts(80)
+            .withCommand(START_WITH_SHIP_DIR)
             .withCopyFileToContainer(
                     MountableFile.forHostPath(Path.of("infra/nginx/conf.d/app.conf")), "/etc/nginx/conf.d/default.conf")
             .withCopyToContainer(Transferable.of("server app-echo:8080;\n"), "/etc/nginx/upstream/active.conf");
+
+    private static final Set<String> SHIP_FIELDS = Set.of(
+            "time", "status", "method", "route", "request_time", "upstream_time", "upstream_status", "bytes", "rid");
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
@@ -272,6 +286,164 @@ class NginxConfigTest {
         Awaitility.await("앱 로그")
                 .atMost(Duration.ofSeconds(5))
                 .until(() -> APP.getLogs(OutputFrame.OutputType.STDOUT).contains("body=limit"));
+    }
+
+    // ---- 전송용 로그(#105, ADR 0044): 주소·IP 없이 9개 항목, 1시간마다 새 파일 ----
+
+    @Test
+    void 전송용_로그는_시간_이름의_파일에_9개_항목만_쓴다() throws Exception {
+        get("/api/v1/me/settings");
+
+        JsonNode line = shipLineFor(FRONT, "/api/v1/me/settings", 200);
+        assertThat(line.propertyNames()).containsExactlyInAnyOrderElementsOf(SHIP_FIELDS);
+        assertThat(line.get("time").asString()).endsWith("+00:00");
+        assertThat(line.get("rid").asString()).isEqualTo("rid-echo");
+        // 재시도하면 쉼표로 이은 값, 업스트림이 없으면 "-"라 숫자가 아니라 문자열이다
+        assertThat(line.get("upstream_time").isString()).isTrue();
+        assertThat(line.get("upstream_status").isString()).isTrue();
+        assertThat(line.get("upstream_status").asString()).isEqualTo("200");
+        assertThat(shipFiles(FRONT))
+                .isNotEmpty()
+                .allMatch(name -> name.matches("access-\\d{4}-\\d\\d-\\d\\dT\\d\\d\\.log"));
+        // 모든 줄이 같은 9개 항목(다른 시험이 남긴 줄 포함)
+        assertThat(shipLines(FRONT))
+                .allSatisfy(node -> assertThat(node.propertyNames()).containsExactlyInAnyOrderElementsOf(SHIP_FIELDS));
+    }
+
+    @Test
+    void 전송용_로그에는_실제_주소_쿼리_IP_브라우저_정보가_없다() throws Exception {
+        get(
+                "/api/v1/teacher/classes/912345/students/954321?token=ship-secret-marker",
+                "CloudFront-Viewer-Address",
+                "203.0.113.99:51234",
+                "X-Forwarded-For",
+                "198.51.100.99",
+                "User-Agent",
+                "ua-ship-marker",
+                "Referer",
+                "ref-ship-marker");
+
+        shipLineFor(FRONT, "/api/v1/teacher/classes/{classId}/students/{studentId}", 200);
+        assertThat(shipContent(FRONT))
+                .doesNotContain(
+                        "912345",
+                        "954321",
+                        "ship-secret-marker",
+                        "203.0.113.99",
+                        "198.51.100.99",
+                        "ua-ship-marker",
+                        "ref-ship-marker");
+    }
+
+    @Test
+    void 바깥_감시_요청은_전송용_로그에도_남지_않는다() throws Exception {
+        get("/api/v1/me");
+        shipLineFor(FRONT, "/api/v1/me", 200);
+        int before = shipLines(FRONT).size();
+
+        get("/api/ping");
+        get("/api/health");
+        get("/api/v1/me");
+        Awaitility.await("감시 요청 뒤 전송용 로그")
+                .atMost(Duration.ofSeconds(5))
+                .until(() -> shipLines(FRONT).size() > before);
+
+        assertThat(shipLines(FRONT)).hasSize(before + 1);
+    }
+
+    // 앱이 응답하지 못해 Nginx가 502를 낸 줄도 깨지지 않아야 한다(깨지면 수집에서 버려진다)
+    @Test
+    void 앱에_닿지_못한_502도_JSON이고_업스트림_항목은_문자열이다() throws Exception {
+        try (GenericContainer<?> front = new GenericContainer<>(NGINX)
+                .withExposedPorts(80)
+                .withCommand(START_WITH_SHIP_DIR)
+                .withCopyFileToContainer(
+                        MountableFile.forHostPath(Path.of("infra/nginx/conf.d/app.conf")),
+                        "/etc/nginx/conf.d/default.conf")
+                // 연결이 바로 거부되는 주소
+                .withCopyToContainer(Transferable.of("server 127.0.0.1:9;\n"), "/etc/nginx/upstream/active.conf")) {
+            front.start();
+            HttpRequest request = HttpRequest.newBuilder(URI.create(
+                            "http://" + front.getHost() + ":" + front.getMappedPort(80) + "/api/v1/student/home"))
+                    .build();
+
+            assertThat(HTTP.send(request, HttpResponse.BodyHandlers.ofString()).statusCode())
+                    .isEqualTo(502);
+            JsonNode line = shipLineFor(front, "/api/v1/student/home", 502);
+            assertThat(line.get("upstream_status").isString()).isTrue();
+            assertThat(line.get("upstream_status").asString()).isEqualTo("502");
+            assertThat(line.get("upstream_time").isString()).isTrue();
+            assertThat(line.get("rid").asString()).isEmpty();
+        }
+    }
+
+    // 경로에 변수가 있어 시작할 때 파일을 열지 않는다. 폴더 문제로 사이트가 멈추지 않고 기록만 빠진다(감시의 "읽은 줄 0" 알림이 잡는다)
+    @Test
+    void 전송용_폴더가_없어도_nginx는_시작하고_요청에_답한다() throws Exception {
+        try (GenericContainer<?> front = new GenericContainer<>(NGINX)
+                .withExposedPorts(80)
+                .withCopyFileToContainer(
+                        MountableFile.forHostPath(Path.of("infra/nginx/conf.d/app.conf")),
+                        "/etc/nginx/conf.d/default.conf")
+                .withCopyToContainer(Transferable.of("server 127.0.0.1:9;\n"), "/etc/nginx/upstream/active.conf")) {
+            front.start();
+            HttpRequest request = HttpRequest.newBuilder(
+                            URI.create("http://" + front.getHost() + ":" + front.getMappedPort(80) + "/api/ping"))
+                    .build();
+
+            assertThat(HTTP.send(request, HttpResponse.BodyHandlers.ofString()).statusCode())
+                    .isEqualTo(200);
+            HttpRequest api = HttpRequest.newBuilder(
+                            URI.create("http://" + front.getHost() + ":" + front.getMappedPort(80) + "/api/v1/me"))
+                    .build();
+            assertThat(HTTP.send(api, HttpResponse.BodyHandlers.ofString()).statusCode())
+                    .isEqualTo(502);
+            Awaitility.await("기록 실패가 오류 로그에 남음")
+                    .atMost(Duration.ofSeconds(5))
+                    .until(() -> front.getLogs(OutputFrame.OutputType.STDERR).contains("/var/log/jg4s/access-"));
+        }
+    }
+
+    @Test
+    void 운영_compose는_전송용_폴더를_Nginx에_연결한다() throws Exception {
+        assertThat(Files.readAllLines(Path.of("infra/app/compose.yaml")))
+                .anySatisfy(line -> assertThat(line.strip()).isEqualTo("- /opt/jg4seasons/nginx/ship:" + SHIP_DIR));
+    }
+
+    /** 전송용 로그에서 이 경로 틀·상태의 줄이 나올 때까지 기다린다 */
+    private static JsonNode shipLineFor(GenericContainer<?> front, String route, int status) {
+        return Awaitility.await("전송용 로그 " + route + " " + status)
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> shipLines(front).stream()
+                                .filter(node -> node.path("route").asString().equals(route)
+                                        && node.path("status").asInt() == status)
+                                .reduce((first, second) -> second)
+                                .orElse(null),
+                        Objects::nonNull);
+    }
+
+    /** 전송용 로그의 모든 줄. 하나라도 JSON이 아니면 실패한다(수집에서 버려지는 줄) */
+    private static List<JsonNode> shipLines(GenericContainer<?> front) throws Exception {
+        return shipContent(front)
+                .lines()
+                .filter(line -> !line.isBlank())
+                .map(JSON::readTree)
+                .toList();
+    }
+
+    private static String shipContent(GenericContainer<?> front) throws Exception {
+        return front.execInContainer("sh", "-c", "cat " + SHIP_DIR + "/access-*.log 2>/dev/null")
+                .getStdout();
+    }
+
+    private static List<String> shipFiles(GenericContainer<?> front) throws Exception {
+        return front.execInContainer("sh", "-c", "ls " + SHIP_DIR)
+                .getStdout()
+                .lines()
+                .filter(name -> !name.isBlank())
+                .toList();
     }
 
     /** 그 주소의 마지막 요청 로그가 이 상태 코드가 될 때까지 기다린다. 그보다 앞선 로그는 찾지 않는다 */
