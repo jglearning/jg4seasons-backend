@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
 # 감시 컨테이너(Alloy)를 바꾼다. SSM 문서 jg4seasons-monitoring-deploy가 root로 부른다. 앱은 바꾸거나 재시작하지 않는다.
 #   deploy.sh <이미지 태그 = 커밋 SHA 40자>     이전 이미지로 되돌릴 때도 같은 명령이다
-# 순서: 잠금 → 차단·타이머 확인 → 비밀값·이미지·설정 확인 → 컨테이너 교체 → 차단·앱의 메타데이터 접근·수집·전송 확인.
+# 순서: 잠금·앱 배포 확인 → 실행 중 태그·compose.env·active.conf → 타이머·차단 확인 → 비밀값·이미지·설정 확인
+#       → 앱 배포 다시 확인 → 컨테이너 교체 → 차단·앱의 메타데이터 접근·수집·전송 확인.
 # 마지막 줄(종료 0은 deployed뿐):
 #   "deployed <SHA>"         새 이미지로 바꾸고 모두 확인했다
 #   "kept <SHA|none>: …"     바꾸지 않았거나 되돌렸다. 그 이미지가 실행 중이다(none = 실행 중인 Alloy 없음)
 #   "failed <SHA|none>: …"   서버를 직접 봐야 한다. 지금 실행 중인 이미지를 적는다
-# SHA 자리가 unknown이면 실행 중인 컨테이너를 조회하지 못한 것이다.
+# SHA 자리가 unknown이면 실행 중인 Alloy를 조회하지 못했거나, 둘 이상이거나, 태그가 커밋 SHA가 아닌 것이다.
 #
-# 되돌린 뒤에도 같은 확인을 한다. 차단을 확인하지 못하면 Alloy를 멈추고, 수집·전송만 실패하면 켜 둔 채 failed로 끝낸다
-# (앱이나 외부 저장소의 문제일 수 있다). 앱이 메타데이터를 쓰지 못하면 되돌리지 않고 Alloy를 멈춘다.
+# 되돌린 뒤에도 같은 확인을 한다. 컨테이너 상태·차단·앱의 메타데이터 접근 중 하나라도 확인하지 못하면 Alloy를 멈추고,
+# 수집·전송만 실패하면 켜 둔 채 failed로 끝낸다(앱이나 외부 저장소의 문제일 수 있다).
+# 앱이 메타데이터를 쓰지 못하면 되돌리지 않고 Alloy를 멈춘다. 이때도 태그와 비밀값 파일은 배포 전으로 돌린다
+# (손으로 다시 켤 때 실패한 새 이미지가 뜨지 않게).
 # 배포 전에 멈춰 있던 Alloy는 사람이 확인할 이유가 있을 수 있어, 배포가 실패해도 이전 이미지를 켜지 않는다.
 #
 # 출력은 공개 Actions 로그에 남는다. 비밀값은 출력하지 않고(set -x 금지), docker·aws의 오류(계정 번호, 역할 이름이 있다)는
 # state/deploy.log에, 실패한 컨테이너의 로그는 state/failed-alloy.log에 남긴다(둘 다 권한 600).
 # 앱 배포가 이 확인 직후에 시작되는 것까지는 막지 못한다(앱 잠금을 오래 잡으면 앱 배포가 실패하기 때문).
 # 강제 종료(SIGKILL)되면 정리하지 못한다. 그때도 차단 규칙은 1분마다 도는 guard-check.sh가 본다.
+# 시간: 명령마다 제한 시간이 있고(limited), 수집 대기와 되돌리기는 TIME_BUDGET 안에서만 한다. 보통 SSM 실행 제한(600초)
+# 안에 끝나지만, Docker가 멈춰 명령마다 제한 시간을 다 쓰면 넘을 수 있다. 그때 SSM이 끊으면 위와 같이 정리하지 못한다.
 # 시험(infra/monitoring/test)은 JG4S_*와 FLOW_TIMEOUT_SECONDS를 바꾼다. 운영의 SSM 문서는 넘기지 않는다.
 set -Eeuo pipefail
 umask 077
@@ -23,7 +28,8 @@ umask 077
 readonly BASE="${JG4S_MON_BASE:-/opt/jg4seasons-monitoring}"
 readonly APP_BASE="${JG4S_APP_BASE:-/opt/jg4seasons}"
 readonly MON_LOCK="${JG4S_MON_LOCK:-/run/lock/jg4seasons-monitoring-deploy}"
-readonly APP_LOCK="${JG4S_APP_LOCK:-/run/lock/jg4seasons-deploy}" # 앱의 deploy.sh와 같은 파일
+# infra/app/bin/deploy.sh의 잠금 파일과 같은 경로여야 한다. 한쪽을 바꾸면 함께 바꾼다
+readonly APP_LOCK="${JG4S_APP_LOCK:-/run/lock/jg4seasons-deploy}"
 readonly COMPOSE_ENV="$BASE/runtime/compose.env"
 readonly ALLOY_ENV="$BASE/runtime/alloy.env"
 readonly NEW_ENV="$ALLOY_ENV.new"
@@ -36,7 +42,10 @@ readonly CHECK=jg4s-imds-guard-check
 readonly MAX_CHECK_AGE=180 # 초. 확인은 1분마다 한다
 readonly METADATA=http://169.254.169.254
 readonly FLOW_TIMEOUT_SECONDS="${FLOW_TIMEOUT_SECONDS:-180}"
-readonly TIME_BUDGET=560 # 초. SSM 문서의 실행 제한(600초) 안에 되돌리기까지 끝낸다
+# 초. 수집 대기와 되돌리기를 이 시각 안에서만 한다(SSM 문서의 실행 제한 600초보다 짧게. 시험만 바꾼다)
+readonly TIME_BUDGET="${JG4S_TIME_BUDGET:-560}"
+readonly FINAL_CHECK_RESERVE=60 # 초. 수집을 기다린 뒤 차단·상태를 다시 볼 시간
+readonly ROLLBACK_NEEDS=150     # 초. 이전 이미지를 켜고 다시 확인하는 데 필요한 최소 시간(켜기 60초 + 수집 1회 이상)
 export AWS_REGION="${AWS_REGION:-ap-northeast-2}"
 
 target=""
@@ -145,7 +154,8 @@ app_deploy_running() {
 
 # 지금 요청을 받는 슬롯. 확인하는 동안 앱 배포로 바뀔 수 있어 쓸 때마다 읽는다
 active_slot() {
-	case "$(cat "$APP_BASE/nginx/upstream/active.conf" 2>/dev/null)" in
+	# || true: 파일이 없을 때 명령 치환 안에서 ERR trap이 subshell로 실행되지 않게 한다
+	case "$(cat "$APP_BASE/nginx/upstream/active.conf" 2>/dev/null || true)" in
 	"server app-blue:8080;") echo blue ;;
 	"server app-green:8080;") echo green ;;
 	*) return 1 ;;
@@ -275,7 +285,8 @@ check_app_metadata() {
 # 요청을 받는 슬롯의 수집과 외부 전송이 성공할 때까지 기다린다
 wait_flow() {
 	local limit=$FLOW_TIMEOUT_SECONDS deadline slot pid line rc
-	((limit <= TIME_BUDGET - SECONDS)) || limit=$((TIME_BUDGET - SECONDS))
+	# 기다린 뒤 다시 확인할 시간을 남긴다. 남은 시간이 없으면 한 번만 본다
+	((limit <= TIME_BUDGET - FINAL_CHECK_RESERVE - SECONDS)) || limit=$((TIME_BUDGET - FINAL_CHECK_RESERVE - SECONDS))
 	deadline=$((SECONDS + limit))
 	while true; do
 		line=""
@@ -295,6 +306,8 @@ wait_flow() {
 }
 
 # 0 = 모두 정상, 1 = 수집·전송만 실패, 2 = 컨테이너나 차단을 확인하지 못함, 3 = 앱의 메타데이터 접근 실패
+# `verify … || rc=$?`처럼 조건 안에서 불려 이 안(과 부르는 함수)에서는 set -e와 ERR trap이 돌지 않는다.
+# 그래서 모든 실패를 줄마다 직접 처리한다. 처리하지 않은 줄을 더하면 실패가 그냥 지나간다
 verify() { # <태그>
 	sleep 2
 	# 켜지자마자 차단부터 본다
@@ -323,6 +336,10 @@ rollback() {
 		kept "$reason. Alloy를 멈췄다(배포 전에도 실행 중이 아니었다)"
 	fi
 	restore_files
+	# 켜고 다시 확인할 시간이 없으면 확인하지 못할 컨테이너를 켜지 않는다
+	if ((TIME_BUDGET - SECONDS < ROLLBACK_NEEDS)); then
+		stop_and_fail "$reason. 남은 시간이 모자라 이전 이미지를 켜지 않았다(태그와 비밀값은 배포 전으로 돌렸다)"
+	fi
 	# 규칙이 없으면 이전 이미지도 켜지 않는다
 	if ! "$BASE/bin/guard-check.sh" >>"$LOG" 2>&1; then
 		stop_and_fail "$reason. 메타데이터 차단 규칙을 확인하지 못해 이전 이미지를 켜지 않았다"
@@ -393,7 +410,8 @@ main() {
 	0) echo "deployed $target" ;;
 	3)
 		save_failed_log
-		stop_and_fail "$PROBLEM. 차단 규칙과 앱은 바꾸지 않았다"
+		restore_files
+		stop_and_fail "$PROBLEM. 차단 규칙과 앱은 바꾸지 않았고, 태그와 비밀값은 배포 전으로 돌렸다"
 		;;
 	*) rollback "$PROBLEM" ;;
 	esac

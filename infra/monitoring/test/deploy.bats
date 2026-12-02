@@ -120,7 +120,14 @@ case "$*" in
 		echo "169.254.169.254 via 172.20.0.1 dev eth0 src 172.20.0.2 uid 0"
 	fi ;;
 *alloy-status.py*)
-	[[ "$*" == *" green"* ]] || { echo "WAIT: wrong slot"; exit 1; }
+	# 요청을 받는 슬롯(active.conf)을 물어야 OK를 준다
+	active="$(sed -n 's/^server app-\([a-z]*\):8080;$/\1/p' "$JG4S_APP_BASE/nginx/upstream/active.conf")"
+	[[ "$*" == *" $active" ]] || { echo "WAIT: scrape=unknown sent=0 failed=0"; exit 1; }
+	# 켠 직후처럼 처음 몇 번은 아직 수집 전이다
+	if [[ -f $FAKE/waits-left ]] && (( $(cat "$FAKE/waits-left") > 0 )); then
+		echo $(($(cat "$FAKE/waits-left") - 1)) >"$FAKE/waits-left"
+		echo "WAIT: scrape=unknown sent=0 failed=0"; exit 1
+	fi
 	[[ -f $FAKE/rejected-$running ]] && { echo "FAILED: scrape=up sent=0 failed=1890"; exit 2; }
 	[[ -f $FAKE/flow-fails-$running ]] && { echo "WAIT: scrape=down sent=15 failed=0"; exit 1; }
 	[[ -f $FAKE/rules-vanish-$running ]] && touch "$FAKE/no-rules"
@@ -136,7 +143,7 @@ case "$*" in
 *"-p Result"*) if [[ -f $FAKE/last-check-failed ]]; then echo exit-code; else echo success; fi ;;
 *ExecMainExitTimestamp*)
 	[[ -f $FAKE/never-checked ]] && { echo; exit 0; }
-	[[ -f $FAKE/old-check ]] && { echo "@$(($(date +%s) - 600))"; exit 0; }
+	[[ -f $FAKE/old-check ]] && { echo "@$(($(date +%s) - 200))"; exit 0; }
 	echo "@$(($(date +%s) - 30))" ;;
 esac
 exit 0
@@ -302,7 +309,7 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	serving_old
 	local value
 	# shellcheck disable=SC2016 # 글자 그대로 넣어야 한다
-	for value in "" " " "a b" 'a"b' "a'b" 'a$b' 'a`b' 'a\b' 'a#b'; do
+	for value in "" " " "$TOKEN b" "$TOKEN\"b" "$TOKEN'b" "$TOKEN\$b" "$TOKEN\`b" "$TOKEN\\b" "$TOKEN#b"; do
 		params "https://push.example/api" 12345 "$value"
 		deploy "$NEW"
 		[ "$status" -eq 1 ]
@@ -388,7 +395,7 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 			[[ "$(last_line)" == *"메타데이터 차단을 확인하지 못했다"* ]]
 		fi
 		# 고장을 하나씩만 넣는다. 남겨 두면 다음 고장 대신 앞의 고장을 잡는다
-		rm "$FAKE/$problem-$NEW"
+		rm "$FAKE/$problem-$NEW" "$FAKE/env-used-$OLD"
 		: >"$FAKE/calls"
 	done
 }
@@ -406,6 +413,39 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	grep -q 'route get' "$FAKE/after"
 	grep -q 'curl' "$FAKE/after"
 	grep -q 'alloy-status.py' "$FAKE/after"
+}
+
+@test "처음에는 수집 전이어도 기다렸다가 성공하면 배포한다" {
+	serving_old
+	echo 2 >"$FAKE/waits-left"
+	FLOW_TIMEOUT_SECONDS=9999 deploy "$NEW"
+	[ "$status" -eq 0 ]
+	[ "$(last_line)" = "deployed $NEW" ]
+	# WAIT 두 번 뒤 OK(처음 확인), 마지막 확인은 하지 않는다
+	[ "$(grep -c 'alloy-status.py' "$FAKE/calls")" -ge 3 ]
+	[ "$(cat "$FAKE/waits-left")" = 0 ]
+}
+
+@test "요청을 받는 슬롯이 blue면 blue의 수집을 본다" {
+	serving_old
+	echo 'server app-blue:8080;' >"$JG4S_APP_BASE/nginx/upstream/active.conf"
+	deploy "$NEW"
+	[ "$status" -eq 0 ]
+	[ "$(last_line)" = "deployed $NEW" ]
+	grep -qE 'alloy-status.py blue$' "$FAKE/calls"
+	run ! grep -qE 'alloy-status.py green$' "$FAKE/calls"
+}
+
+@test "되돌릴 시간이 모자라면 이전 이미지를 켜지 않고 태그와 비밀값만 되돌린다" {
+	serving_old
+	break_it "flow-fails-$NEW"
+	JG4S_TIME_BUDGET=100 deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "failed none: "*"시간"* ]]
+	[ -z "$(running)" ]
+	run ! grep -q "^UP $OLD$" "$FAKE/calls"
+	[ "$(tag)" = "$OLD" ]
+	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
 }
 
 @test "보낸 값이 거부되면 기다리지 않고 되돌린다" {
@@ -506,6 +546,9 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "failed none: "*"앱"* ]]
 	[ -z "$(running)" ]
+	# 손으로 다시 켜도 실패한 새 이미지가 뜨지 않게 태그와 비밀값은 배포 전으로 돌린다
+	[ "$(tag)" = "$OLD" ]
+	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
 	run ! grep -q "^UP $OLD$" "$FAKE/calls"
 	run ! grep -qE '^nft' "$FAKE/calls"
 }
@@ -564,7 +607,8 @@ EOF
 	[ "$(sed -n '/runCommand:/,$p' "$doc" | grep -c '^ *- ')" = 1 ]
 	grep -qF '"/opt/jg4seasons-monitoring/bin/deploy.sh {{ ImageTag }}"' "$doc"
 	limit="$(sed -n 's/.*timeoutSeconds: "\([0-9]*\)"/\1/p' "$doc")"
-	budget="$(sed -n 's/^readonly TIME_BUDGET=\([0-9]*\).*/\1/p' "$SCRIPT")"
+	# shellcheck disable=SC2016 # 스크립트의 글자 그대로를 찾는다
+	budget="$(sed -n 's/^readonly TIME_BUDGET="${JG4S_TIME_BUDGET:-\([0-9]*\)}".*/\1/p' "$SCRIPT")"
 	[ -n "$limit" ] && [ -n "$budget" ] && [ "$limit" -gt "$budget" ]
 }
 
