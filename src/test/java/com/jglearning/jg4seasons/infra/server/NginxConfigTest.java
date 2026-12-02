@@ -268,6 +268,10 @@ class NginxConfigTest {
         assertThat(line.get("route").asString()).isEqualTo("/api/v1/listening/flush");
         assertThat(line.get("upstream_time").asString()).isEmpty();
         assertThat(line.get("rid").asString()).isEmpty();
+        // 전송용 줄도 업스트림 항목은 "-"가 아니라 빈 값(escape=json은 값이 없는 변수를 빈 값으로 쓴다)
+        JsonNode ship = shipLineFor(FRONT, "/api/v1/listening/flush", 413);
+        assertThat(ship.get("upstream_status").asString()).isEmpty();
+        assertThat(ship.get("upstream_time").asString()).isEmpty();
         // 나중에 보낸 요청이 앱 로그에 나온 다음에 본다(늦게 써진 줄을 놓치지 않게)
         get("/api/after-body-limit");
         Awaitility.await("앱 로그")
@@ -298,7 +302,7 @@ class NginxConfigTest {
         assertThat(line.propertyNames()).containsExactlyInAnyOrderElementsOf(SHIP_FIELDS);
         assertThat(line.get("time").asString()).endsWith("+00:00");
         assertThat(line.get("rid").asString()).isEqualTo("rid-echo");
-        // 재시도하면 쉼표로 이은 값, 업스트림이 없으면 "-"라 숫자가 아니라 문자열이다
+        // Nginx가 직접 답하면 빈 값, 업스트림 서버가 둘 이상이면 쉼표로 이은 값이라 숫자가 아니라 문자열이다
         assertThat(line.get("upstream_time").isString()).isTrue();
         assertThat(line.get("upstream_status").isString()).isTrue();
         assertThat(line.get("upstream_status").asString()).isEqualTo("200");
@@ -377,7 +381,7 @@ class NginxConfigTest {
         }
     }
 
-    // 경로에 변수가 있어 시작할 때 파일을 열지 않는다. 폴더 문제로 사이트가 멈추지 않고 기록만 빠진다(감시의 "읽은 줄 0" 알림이 잡는다)
+    // 경로에 변수가 있어 시작할 때 파일을 열지 않는다. 폴더 문제로 사이트가 멈추지 않고 기록만 빠진다(감시의 4s-logs-missing 알림이 잡는다)
     @Test
     void 전송용_폴더가_없어도_nginx는_시작하고_요청에_답한다() throws Exception {
         try (GenericContainer<?> front = new GenericContainer<>(NGINX)
