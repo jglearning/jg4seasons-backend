@@ -141,7 +141,8 @@ changed_nothing() {
 	touch "$FAKE/stop-fails"
 	run bash "$SCRIPT"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"STOPPED"* ]]
+	# "NOT STOPPED"에도 STOPPED가 들어 있어 함께 본다
+	[[ "$output" == *"STOPPED: Alloy is stopped"* && "$output" != *"NOT STOPPED"* ]]
 	grep -qE "^docker kill .*$ALLOY" "$FAKE/calls"
 }
 
