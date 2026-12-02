@@ -119,9 +119,13 @@ jobs:
         env:
           INSTANCE_ID: ${{ vars.APP_INSTANCE_ID }}
         run: |
-          command_id=$(aws ssm send-command --document-name jg4seasons-monitoring-deploy --instance-ids "$INSTANCE_ID" \
+          # aws의 오류에는 계정 번호와 역할 이름이 있어 공개 로그에 싣지 않는다(이 단계의 aws 호출 모두)
+          if ! command_id=$(aws ssm send-command --document-name jg4seasons-monitoring-deploy --instance-ids "$INSTANCE_ID" \
             --parameters "ImageTag=$GITHUB_SHA" --comment "monitoring $GITHUB_SHA" --timeout-seconds 120 \
-            --query Command.CommandId --output text)
+            --query Command.CommandId --output text 2>"$RUNNER_TEMP/ssm.err"); then
+            echo "::error::배포 명령을 보내지 못했다. 감시 배포 역할의 권한과 SSM 문서를 본다."
+            exit 1
+          fi
           echo "SSM command: $command_id"
           status=Pending
           for _ in $(seq 1 150); do
@@ -132,7 +136,6 @@ jobs:
               if grep -q InvocationDoesNotExist "$RUNNER_TEMP/ssm.err"; then
                 status=Pending
               else
-                # 오류에는 계정 번호와 역할 이름이 있어 공개 로그에 싣지 않는다
                 echo "::error::배포 결과를 읽지 못했다. 감시 배포 역할의 권한과 서버의 state/deploy.log를 본다."
                 exit 1
               fi
@@ -142,13 +145,23 @@ jobs:
               *) break ;;
             esac
           done
-          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
-            --query StandardOutputContent --output text || true
+          output=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text 2>"$RUNNER_TEMP/ssm.err" || true)
+          printf '%s\n' "$output"
+          last=$(printf '%s\n' "$output" | sed '/^[[:space:]]*$/d' | tail -n 1)
           case "$status" in
-            Success) ;;
+            Success)
+              # 서버의 deploy.sh가 이 커밋을 배포했다고 말할 때만 성공이다(서버 스크립트가 옛 판이거나 출력을 읽지 못한 경우 포함)
+              if [ "$last" != "deployed $GITHUB_SHA" ]; then
+                echo "::error::SSM은 성공이지만 마지막 줄이 'deployed $GITHUB_SHA'가 아니다. 서버의 deploy.sh 판과 state/deploy.log를 본다."
+                exit 1
+              fi ;;
             Pending|InProgress|Delayed)
-              aws ssm cancel-command --command-id "$command_id" || true
+              aws ssm cancel-command --command-id "$command_id" 2>"$RUNNER_TEMP/ssm.err" || true
               echo "::error::기다리는 동안 끝나지 않아 명령을 취소했다(SSM 상태: $status). 서버에서 Alloy와 차단 상태를 직접 본다."
+              exit 1 ;;
+            TimedOut|Cancelled|Cancelling)
+              echo "::error::SSM이 배포를 끊었다(SSM 상태: $status). deploy.sh가 정리하지 못했을 수 있다: 확인하지 않은 Alloy가 켜져 있거나 compose.env가 새 태그일 수 있다. 서버에서 Alloy 상태와 태그를 바로 보고, 필요하면 멈춘다."
               exit 1 ;;
             *)
               echo "::error::감시 배포가 성공하지 못했다(SSM 상태: $status). 위 출력을 본다: kept = 바꾸지 않았거나 되돌렸다, failed = 서버를 직접 본다(state/deploy.log). 앱은 바꾸지 않았다."
