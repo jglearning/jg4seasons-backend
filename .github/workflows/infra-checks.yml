@@ -5,6 +5,12 @@ name: Infra checks
 # Nginx 설정은 ci.yml의 build에서 NginxConfigTest가 실제 nginx로 본다
 on:
   workflow_call:
+    inputs:
+      # false면 감시(Alloy 이미지·compose·promtool) 단계를 건너뛴다. 앱 릴리스(v*)만 false로 부른다:
+      # 감시 시험의 일시적 실패(Docker Hub 등)로 앱 긴급 배포가 막히지 않게(ADR 0042). PR과 main에서는 모두 실행한다
+      monitoring:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -28,20 +34,23 @@ jobs:
       - name: 스크립트 시험(bats)
         run: docker run --rm -v "$PWD:/repo" -w /repo bats/bats:1.11.0 infra/app/test infra/audio/test infra/monitoring/test
 
-      - name: 메모리 요약 시험
+      - name: 감시 스크립트 시험(Python, 메모리 요약·Alloy 상태 판정)
         run: python3 -m unittest discover -s infra/monitoring/test
 
-      # 빈 비밀값, 설정, 운영과 같은 제한으로 실행한 수집·전송과 라벨을 본다(1분마다 수집해서 1~2분 걸린다)
+      # 빈 비밀값, 설정, 운영과 같은 제한으로 실행한 수집·전송과 라벨을 본다(1분마다 수집해서 2분쯤 걸린다)
       - name: 운영 Alloy 이미지 시험
+        if: inputs.monitoring
         run: bash infra/monitoring/test/image.sh
 
-      # 문법만 본다. 실제 차단과 재부팅은 로컬에서 infra/monitoring/test/guard.sh로 확인한다.
-      # compose는 비밀값 파일(env_file)이 있어야 검사할 수 있어 컨테이너 안에 빈 파일을 만든다
-      - name: 감시 컨테이너 설정과 차단 규칙의 문법
+      # 권한·네트워크 값(check_compose.py)과 차단 규칙의 문법을 본다. 실제 차단과 재부팅은 로컬에서 test/guard.sh로 확인한다.
+      # compose는 비밀값 파일(env_file)이 있어야 읽을 수 있어 컨테이너 안에 빈 파일을 만든다
+      - name: 감시 컨테이너 설정과 차단 규칙
+        if: inputs.monitoring
         run: |
           docker run --rm -v "$PWD/infra/monitoring:/m:ro" -e ECR_REGISTRY=registry.test -e ALLOY_TAG=ci docker:28-cli sh -c '
             mkdir -p /opt/jg4seasons-monitoring/runtime && touch /opt/jg4seasons-monitoring/runtime/alloy.env &&
-            docker compose -f /m/compose.yaml config -q'
+            docker compose -f /m/compose.yaml config --format json' >"$RUNNER_TEMP/compose.json"
+          python3 infra/monitoring/test/check_compose.py "$RUNNER_TEMP/compose.json"
           docker run --rm --cap-add NET_ADMIN -v "$PWD/infra/monitoring/guard:/guard:ro" alpine:3.22 sh -c '
             apk add -q nftables && nft -c -f /guard/imds.nft'
 
@@ -52,6 +61,7 @@ jobs:
           python3 -m unittest discover -s infra/monitoring/alerts
 
       - name: 알림식 시험(promtool 3.15.0)
+        if: inputs.monitoring
         run: |
           promtool() {
             docker run --rm --network none -v "$PWD/infra/monitoring/alerts:/alerts:ro" --entrypoint promtool \

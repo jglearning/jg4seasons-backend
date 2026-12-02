@@ -66,6 +66,9 @@ jobs:
   # 서버 쪽 파일의 검사(infra-checks.yml). 감시 배포(monitoring.yml)도 같은 검사를 쓴다
   infra:
     uses: ./.github/workflows/infra-checks.yml
+    with:
+      # 앱 릴리스(v*)에서는 감시 시험을 건너뛴다. 같은 커밋은 main에 들어올 때 이미 모두 통과했다
+      monitoring: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
   # 릴리스 태그를 붙이면 이미지를 ECR에 올리고, 앱 서버에서 blue/green으로 바꿔 끼운다.
   # AWS 인증은 OIDC(장기 키 없음). 역할은 환경 production에서만 맡을 수 있고, 할 수 있는 것은
