@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # guard.sh와 deploy-e2e.sh가 함께 쓰는 격리된 시험용 서버. 직접 실행하지 않는다(저장소 최상위 폴더에서 source한다).
 #
-# 운영과 같은 Ubuntu 26.04의 systemd·Docker·Compose·nftables를 컨테이너 하나에 설치해 실행한다.
+# Ubuntu 26.04 패키지의 systemd·Docker·Compose·nftables를 컨테이너 하나에 설치해 실행한다.
 # 로컬 Docker의 다른 컨테이너와 볼륨은 쓰지 않는다. 이미지를 받은 뒤의 시험은 실제 메타데이터 서버나 저장소에 연결하지 않는다.
 # 가짜 메타데이터 서버(169.254.169.254, fd00:ec2::254)는 따로 나눈 네트워크에 두고 라우팅으로만 연결한다.
 # 서버 자신의 주소로 두면 EC2와 달리 앱 네트워크의 ARP에도 응답하기 때문이다.

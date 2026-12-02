@@ -19,7 +19,7 @@ import sys
 import urllib.request
 
 # 실제 앱을 켠 직후 수집 1회는 151개(앱 146 + 꺼진 슬롯 5, Alloy v1.22.0)이고 그 80%다.
-# 두 슬롯의 수집이 모두 실패하면 1분에 10개뿐이라 180초 안에 넘지 못한다
+# 두 슬롯의 수집이 모두 실패하면 1분에 10개뿐이라 180초 안에 넘지 못한다(deploy.sh의 FLOW_TIMEOUT_SECONDS와 함께 본다)
 MIN_SENT = 120
 METRICS = "/metrics"
 SCRAPE = "/api/v0/web/components/prometheus.scrape.app"
