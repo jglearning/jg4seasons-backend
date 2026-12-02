@@ -1,7 +1,7 @@
 {
   "uid": "jg4s-service-status",
   "title": "jg4seasons 서비스 상태",
-  "description": "운영 앱의 flush·API 오류, 응답 시간, DB 커넥션, JVM, 수집 상태(#103). 알림의 정확한 조건은 알림 규칙을 따름.",
+  "description": "운영 앱의 flush·API 오류, 응답 시간, DB 커넥션, JVM, 수집 상태(#103)와 Nginx 요청 로그·전송 상태(#105). 알림의 정확한 조건은 알림 규칙을 따름.",
   "tags": [
     "jg4seasons"
   ],
@@ -65,6 +65,29 @@
           ]
         },
         "sort": 1,
+        "hide": 0,
+        "options": []
+      },
+      {
+        "type": "datasource",
+        "name": "logs",
+        "label": "로그 데이터 소스",
+        "query": "loki",
+        "current": {},
+        "hide": 0,
+        "refresh": 1,
+        "regex": "",
+        "options": []
+      },
+      {
+        "type": "textbox",
+        "name": "rid",
+        "label": "요청 ID",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
         "hide": 0,
         "options": []
       }
@@ -2285,6 +2308,551 @@
           "mode": "multi",
           "sort": "desc"
         }
+      }
+    },
+    {
+      "type": "row",
+      "id": 29,
+      "title": "요청 로그(Nginx, 주소·IP 없음, 14일 보관)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 57
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 30,
+      "title": "5xx 건수(로그 기준, 선택 기간)",
+      "description": "Nginx 전송용 로그에서 센 5xx 줄 수. 지표의 추정값과 달리 줄을 그대로 센 값. Nginx가 낸 502·504(앱이 꺼졌거나 늦음)도 포함. 장애 뒤 다시 보낸 옛 줄은 잠시 늦게 보일 수 있음.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "expr": "sum(count_over_time({service=\"jg4seasons\",env=\"prod\",source=\"nginx\"} | json | status >= 500 [$__range]))",
+          "refId": "A",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0aac23",
+                "value": null
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "logs",
+      "id": 31,
+      "title": "요청 ID로 찾기",
+      "description": "위쪽 '요청 ID' 칸에 앱 로그나 오류 응답의 requestId를 넣으면 그 요청의 줄을 표시. 비워 두면 아무것도 표시하지 않음. 502·504처럼 앱에 닿지 못한 요청은 요청 ID가 비어 있어 시각·경로로 찾음.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 58,
+        "w": 18,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "expr": "{service=\"jg4seasons\",env=\"prod\",source=\"nginx\"} | json | rid != \"\" | rid = \"$rid\"",
+          "refId": "A",
+          "queryType": "range",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showLabels": false,
+        "showCommonLabels": false
+      }
+    },
+    {
+      "type": "logs",
+      "id": 32,
+      "title": "5xx 요청",
+      "description": "상태·업스트림 상태(앱이 낸 500과 Nginx가 낸 502·504 구분)·메서드·경로 틀·걸린 시간·요청 ID. 최근 것이 위.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 62,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "expr": "{service=\"jg4seasons\",env=\"prod\",source=\"nginx\"} | json | status >= 500 | line_format \"{{.status}} upstream={{.upstream_status}} {{.method}} {{.route}} {{.request_time}}s rid={{.rid}}\"",
+          "refId": "A",
+          "queryType": "range",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showLabels": false,
+        "showCommonLabels": false
+      }
+    },
+    {
+      "type": "logs",
+      "id": 33,
+      "title": "5초 넘게 걸린 요청",
+      "description": "Nginx가 응답을 마칠 때까지 5초를 넘은 요청. upstream_time은 앱이 걸린 시간.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 62,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "expr": "{service=\"jg4seasons\",env=\"prod\",source=\"nginx\"} | json | request_time > 5 | line_format \"{{.request_time}}s app={{.upstream_time}}s {{.status}} {{.method}} {{.route}} rid={{.rid}}\"",
+          "refId": "A",
+          "queryType": "range",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showLabels": false,
+        "showCommonLabels": false
+      }
+    },
+    {
+      "type": "row",
+      "id": 34,
+      "title": "요청 로그 전송 상태(감시 컨테이너)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 70
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 35,
+      "title": "요청 로그 줄(분당)",
+      "description": "감시 컨테이너가 전송용 파일에서 읽은 줄과 Loki로 보낸 줄(분당, rate×60). 평소 둘이 겹침. 읽은 줄이 0인데 요청이 있으면 4s-logs-missing, 보낸 줄이 읽은 줄보다 계속 적으면 전송이 밀리는 중.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 71,
+        "w": 12,
+        "h": 6
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rate(loki_source_file_read_lines_total{job=\"jg4seasons-alloy\",service=\"jg4seasons\",env=\"prod\"}[$__rate_interval])) * 60",
+          "refId": "A",
+          "legendFormat": "읽은 줄",
+          "range": true,
+          "instant": false,
+          "format": "time_series"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rate(loki_write_sent_entries_total{job=\"jg4seasons-alloy\",service=\"jg4seasons\",env=\"prod\"}[$__rate_interval])) * 60",
+          "refId": "B",
+          "legendFormat": "보낸 줄",
+          "range": true,
+          "instant": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "데이터 없음",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMin": 0,
+            "gradientMode": "none",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "읽은 줄"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "보낸 줄"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "id": 36,
+      "title": "버린 줄(감시 컨테이너 시작 뒤 누적)",
+      "description": "Loki가 거부해 감시 컨테이너가 버린 줄(4s-logs-dropped). 감시 컨테이너를 다시 시작하면 0부터. 처음 버리기 전에는 '0'.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 71,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(loki_write_dropped_entries_total{job=\"jg4seasons-alloy\",service=\"jg4seasons\",env=\"prod\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0aac23",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "id": 37,
+      "title": "깨진 줄(감시 컨테이너 시작 뒤 누적)",
+      "description": "한 줄 JSON 모양이 아니어서 버린 줄(4s-logs-malformed). 감시 컨테이너를 다시 시작하면 0부터.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 71,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(loki_process_dropped_lines_total{job=\"jg4seasons-alloy\",service=\"jg4seasons\",env=\"prod\",reason=\"malformed\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0aac23",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      }
+    },
+    {
+      "type": "stat",
+      "id": 38,
+      "title": "정상이 아닌 구성 요소",
+      "description": "감시 컨테이너 구성 요소 중 healthy가 아닌 수(4s-logs-component-unhealthy). 파일 읽기 오류로는 바뀌지 않음.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 71,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(alloy_component_controller_running_components{job=\"jg4seasons-alloy\",service=\"jg4seasons\",env=\"prod\",health_type!=\"healthy\"})",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0aac23",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       }
     }
   ]

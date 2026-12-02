@@ -74,15 +74,54 @@ class CheckTest(unittest.TestCase):
 
 
 class QueryTest(unittest.TestCase):
-    def test_five_alerts(self):
+    def test_eleven_alerts(self):
+        self.assertEqual(11, len(cases.CHANNELS))
         self.assertEqual(set(cases.CHANNELS), set(render.queries()))
 
-    def test_every_selector_is_limited_to_our_app(self):
+    def test_every_selector_is_limited_to_our_app_or_our_alloy(self):
         for name, query in render.queries().items():
             selectors = re.findall(r"\w+\{([^}]*)\}", query)
             self.assertTrue(selectors, name)
             for selector in selectors:
-                self.assertIn(cases.TARGET, selector, name)
+                self.assertTrue(cases.TARGET in selector or cases.SELF in selector, (name, selector))
+
+    def test_log_alerts_are_info(self):
+        for name in (cases.LOGS_DROPPED, cases.LOGS_MALFORMED, cases.LOGS_UNHEALTHY, cases.LOGS_MISSING,
+                     cases.LOGS_STALLED):
+            self.assertEqual("info", cases.CHANNELS[name])
+
+    def test_long_stall_goes_to_prod_after_12_hours_with_the_same_query(self):
+        queries = render.queries()
+        self.assertEqual("prod", cases.CHANNELS[cases.LOGS_STALLED_LONG])
+        self.assertEqual("12h", cases.FOR[cases.LOGS_STALLED_LONG])
+        body = lambda name: queries[name].split("\n", 2)[2]  # 설명 두 줄 뒤의 식
+        self.assertEqual(body(cases.LOGS_STALLED), body(cases.LOGS_STALLED_LONG))
+
+    def test_retry_interval_is_shorter_than_the_stall_window(self):
+        # 막힌 동안 다시 보내기가 10분 창 안에 한 번은 있어야 밤에도 알림이 유지된다
+        config = (REPO / "infra/monitoring/image/config.alloy").read_bytes().decode("utf-8")
+        self.assertIn('max_backoff_period = "5m"', config)
+        self.assertIn("[10m]", render.queries()[cases.LOGS_STALLED])
+
+    def test_component_alert_does_not_claim_read_errors(self):
+        # 파일 읽기 오류로는 구성 요소가 unhealthy가 되지 않는다(12/2 로컬 시험). 읽기 오류는 4s-logs-missing이 잡는다
+        self.assertEqual("4s-logs-component-unhealthy", cases.LOGS_UNHEALTHY)
+        self.assertNotIn("4s-logs-read-error", cases.CHANNELS)
+        queries = render.queries()
+        self.assertNotIn("읽기 오류 등", queries[cases.LOGS_UNHEALTHY])
+        self.assertIn("읽기 오류", queries[cases.LOGS_MISSING])
+
+    def test_own_metrics_are_the_ones_alloy_sends(self):
+        # image/config.alloy가 지표 경로로 보내는 자신의 지표 목록과 알림식이 쓰는 이름이 같아야 한다
+        config = (REPO / "infra/monitoring/image/config.alloy").read_bytes().decode("utf-8")
+        for metric in (cases.DROPPED_METRIC, cases.MALFORMED_METRIC, cases.READ_METRIC, cases.HEALTH_METRIC,
+                       cases.SENT_METRIC, cases.RETRIES_METRIC):
+            # 보낸 줄·버린 줄은 config.alloy의 keep 정규식에 한 덩어리로 있다
+            together = "loki_write_(sent|dropped)_entries_total"
+            together_ones = (cases.SENT_METRIC, cases.DROPPED_METRIC)
+            self.assertIn(together if metric in together_ones else metric, config)
+        self.assertIn('replacement  = "jg4seasons-alloy"', config)
+        self.assertIn('job="jg4seasons-alloy"', cases.SELF)
 
     def test_rule_is_the_query_above_zero(self):
         rules = render.outputs()["rules.yaml"]

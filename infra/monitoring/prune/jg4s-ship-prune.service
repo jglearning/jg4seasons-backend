@@ -1,0 +1,14 @@
+# 전송용 요청 로그를 72시간·300MB 기준으로 지운다(ADR 0044). 타이머가 실행한다.
+[Unit]
+Description=Prune the shipped request log files
+
+[Service]
+Type=oneshot
+ExecStart=/opt/jg4seasons-monitoring/bin/ship-prune.sh
+TimeoutStartSec=120
+# root로 돌지만 전송용 폴더 밖에는 쓸 수 없게 한다(폴더는 Nginx가 쓰는 곳이라 스크립트가 속아도 피해를 그 안으로)
+ProtectSystem=strict
+ReadWritePaths=/opt/jg4seasons/nginx/ship
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

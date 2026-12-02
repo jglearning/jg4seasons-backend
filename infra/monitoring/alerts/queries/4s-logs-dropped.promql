@@ -1,0 +1,6 @@
+# 4s-logs-dropped: 전송용 요청 로그를 Loki가 거부해(401·403·400 등) Alloy가 버렸음. 10분 안에 늘었으면 1
+# 생성 파일(render.py). Grafana 조건은 0보다 큼
+(count(
+  (sum(increase(loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+  or (sum(loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+) or vector(0))

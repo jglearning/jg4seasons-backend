@@ -1,0 +1,14 @@
+# 4s-logs-stalled-long: 4s-logs-stalled와 같은 조건이 12시간 이어짐. 72시간 안에 복구 절차를 해야 하므로 장애 채널
+# 생성 파일(render.py). Grafana 조건은 0보다 큼
+clamp_max((count(
+  (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+  or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+) or vector(0))
++ (count(
+  (sum(increase(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+  or (sum(loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_batch_retries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+) or vector(0)), 1)
+* (1 - (count(
+  (sum(increase(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+  or (sum(loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_sent_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+) or vector(0)))

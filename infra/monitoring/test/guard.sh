@@ -32,6 +32,8 @@ set -e
 umask 077
 printf 'ECR_REGISTRY=registry.test\nALLOY_TAG=guardtest\n' >$DIR/runtime/compose.env
 printf 'REMOTE_WRITE_URL=http://10.99.0.2:9090/api/v1/write\nREMOTE_WRITE_USER=user\nREMOTE_WRITE_TOKEN=$TOKEN\n' >$DIR/runtime/alloy.env
+# 요청 로그(ADR 0044)용. 하나라도 없으면 이미지가 시작하지 않는다. 받는 곳은 없어도 차단 시험에는 영향 없음
+printf 'LOKI_URL=http://10.99.0.2:3100/loki/api/v1/push\nLOKI_USER=user\nLOKI_TOKEN=$TOKEN\n' >>$DIR/runtime/alloy.env
 nft -c -f $DIR/guard/imds.nft
 systemd-analyze verify /etc/systemd/system/jg4s-imds-guard*.service /etc/systemd/system/jg4s-imds-guard-check.timer
 systemctl daemon-reload
@@ -92,9 +94,12 @@ check "권한을 모두 뺀다" equal "$(inspect '{{.HostConfig.CapDrop}} {{.Hos
 check "no-new-privileges" equal "$(inspect '{{.HostConfig.SecurityOpt}}')" "[no-new-privileges:true]"
 check "메모리 256MB" equal "$(inspect '{{.HostConfig.Memory}}')" 268435456
 check "no_published_ports" equal "$(inspect '{{json .HostConfig.PortBindings}} {{.HostConfig.NetworkMode}}' | sed 's/ jg4seasons.*//')" "{}"
-check "연결한 것은 WAL 볼륨뿐이다" equal \
-	"$(inspect '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}};{{end}}')" \
-	"volume:jg4seasons-monitoring_alloy-data:/var/lib/alloy/data;"
+# Docker가 주는 순서는 정해져 있지 않아 정렬해 본다. 서버 폴더는 전송용 로그 하나만 읽기 전용(RW=false)
+check "연결한 것은 WAL 볼륨과 읽기 전용 전송용 로그 폴더뿐이다" equal \
+	"$(inspect '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}}:{{.RW}}{{println}}{{end}}' | sed '/^$/d' | sort | tr '\n' ';')" \
+	"bind::/logs:false;volume:jg4seasons-monitoring_alloy-data:/var/lib/alloy/data:true;"
+check "전송용 로그 폴더는 서버의 Nginx 폴더다" equal \
+	"$(inspect '{{range .Mounts}}{{if eq .Destination "/logs"}}{{.Source}}{{end}}{{end}}')" "/opt/jg4seasons/nginx/ship"
 check "로그는 10MB × 3개" equal \
 	"$(inspect '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}')" \
 	"json-file 10m 3"

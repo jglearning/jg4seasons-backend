@@ -1,0 +1,10 @@
+# 1시간마다. 서버가 꺼져 있어 놓친 실행은 켜진 뒤 한 번 한다.
+[Unit]
+Description=Prune the shipped request log files every hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

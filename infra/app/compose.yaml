@@ -39,6 +39,9 @@ services:
       - /opt/jg4seasons/nginx/conf.d:/etc/nginx/conf.d:ro
       # active.conf = 지금 슬롯. 배포 스크립트가 쓴다.
       - /opt/jg4seasons/nginx/upstream:/etc/nginx/upstream:ro
+      # 전송용 요청 로그(ADR 0044). 주인은 nginx 작업 프로세스(uid 101). 감시 컨테이너가 읽기 전용으로 읽는다.
+      # 폴더가 없으면 Docker가 root 주인으로 만들어 기록만 조용히 빠진다(요청은 정상). 적용 전에 만들고 주인을 맞춘다
+      - /opt/jg4seasons/nginx/ship:/var/log/jg4s
     restart: unless-stopped
     logging: *logging-nginx
 

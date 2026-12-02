@@ -13,12 +13,32 @@ FLUSH = "4s-flush-5xx"
 IP_MISSING = "4s-client-ip-missing"
 CODE_LIMIT = "4s-code-limit"
 DOWN = "4s-metrics-down"
-CHANNELS = {API: "prod", FLUSH: "prod", IP_MISSING: "prod", CODE_LIMIT: "prod", DOWN: "info"}
+# 전송용 요청 로그(ADR 0044). 모두 정보용
+LOGS_DROPPED = "4s-logs-dropped"
+LOGS_MALFORMED = "4s-logs-malformed"
+LOGS_UNHEALTHY = "4s-logs-component-unhealthy"
+LOGS_MISSING = "4s-logs-missing"
+LOGS_STALLED = "4s-logs-stalled"
+# 같은 조건이 12시간 이어지면 장애 채널로. 재부팅·OOM은 배포 전 확인을 거치지 않아 며칠 방치를 막는다(72시간 복구 범위 안)
+LOGS_STALLED_LONG = "4s-logs-stalled-long"
+CHANNELS = {API: "prod", FLUSH: "prod", IP_MISSING: "prod", CODE_LIMIT: "prod", DOWN: "info",
+            LOGS_DROPPED: "info", LOGS_MALFORMED: "info", LOGS_UNHEALTHY: "info", LOGS_MISSING: "info",
+            LOGS_STALLED: "info", LOGS_STALLED_LONG: "prod"}
+# 이 시간 동안 계속 조건이 맞아야 알림이 온다
+FOR = {DOWN: "5m", LOGS_UNHEALTHY: "5m", LOGS_STALLED_LONG: "12h"}
 
 FLUSH_URI = "/api/v1/listening/flush"
 IP_METRIC = "jg4seasons_auth_client_ip_header_missing_total"
 CODE_METRIC = "jg4seasons_auth_code_guess_limit_reached_total"
 TARGET = 'job="jg4seasons-app",service="jg4seasons",env="prod"'
+# Alloy 자신의 지표(image/config.alloy가 job을 다시 정한다)
+SELF = 'job="jg4seasons-alloy",service="jg4seasons",env="prod"'
+DROPPED_METRIC = "loki_write_dropped_entries_total"
+MALFORMED_METRIC = "loki_process_dropped_lines_total"
+READ_METRIC = "loki_source_file_read_lines_total"
+SENT_METRIC = "loki_write_sent_entries_total"
+RETRIES_METRIC = "loki_write_batch_retries_total"
+HEALTH_METRIC = "alloy_component_controller_running_components"
 
 LONG_AGO = "-3600"  # 오래전에 시작한 앱의 시작 시각(초)
 
@@ -42,6 +62,29 @@ def counter(metric, slot, values):
 
 def up(slot, values):
     return ('up{%s,slot="%s"}' % (TARGET, slot), values)
+
+
+def own(metric, values, extra=""):
+    """Alloy 자신의 지표."""
+    return ("%s{%s%s}" % (metric, SELF, extra), values)
+
+
+def dropped(values, extra=',host="logs.example",reason="ingester_error",tenant=""'):
+    return own(DROPPED_METRIC, values, extra)
+
+
+def malformed(values):
+    return own(MALFORMED_METRIC, values, ',component_id="loki.process.nginx",component_path="/",reason="malformed"')
+
+
+def read(values, hour="08"):
+    """그 시간 파일에서 읽은 줄 수(파일마다 시계열이 따로다)."""
+    return own(READ_METRIC, values,
+               ',component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T%s.log"' % hour)
+
+
+def health(state, values):
+    return own(HEALTH_METRIC, values, ',controller_id="",controller_path="/",health_type="%s"' % state)
 
 
 OTHER = ('other_metric{env="prod"}', "1x40")  # 알림과 관계없는 값
@@ -194,8 +237,122 @@ DOWN_CASES = [
     Case("down_alloy_stopped", [up("blue", "1x10"), up("green", "0x10"), OTHER], [(14, DOWN, False), (25, DOWN, True)]),
 ]
 
+def grew_cases(alert, make):
+    """10분 안에 늘었거나 새로 생긴 값이 있으면 알린다."""
+    name = alert[3:].replace("-", "_")
+    return [
+        Case(name + "_absent_is_silent", [OTHER], [(5, alert, False), (20, alert, False)]),
+        Case(name + "_zero_is_silent", [make("0x30")], [(20, alert, False)]),
+        # 11분에 0에서 5로. 10분 범위에 0이 남아 있는 19분까지 알리고, 21분에는 그친다
+        Case(name + "_increase", [make("0x10 5x20")], [(10, alert, False), (11, alert, True), (19, alert, True),
+                                                       (21, alert, False)]),
+        # 처음 버릴 때 시계열이 생긴다(10분에 첫 값 3). 첫 값도 세고, 10분 뒤 그 값이 범위 밖으로 나가면 그친다
+        Case(name + "_new_series_first_value", [OTHER, make("_x10 3x20")], [(9, alert, False), (10, alert, True),
+                                                                             (19, alert, True), (20, alert, False)]),
+        # Alloy가 재시작해 0부터 다시 센다
+        Case(name + "_after_alloy_restart", [make("5x10 0 2x10")], [(10, alert, False), (12, alert, True)]),
+    ]
+
+
+def busy(values="0+2x30", uri="/api/v1/student/home"):
+    """앱 요청 수(누적). 기본은 1분에 2건."""
+    return req("blue", values, uri=uri, status="200")
+
+
+MISSING_CASES = [
+    Case("logs_missing_requests_without_lines", [OLD, busy()], [(12, LOGS_MISSING, True)]),
+    Case("logs_missing_lines_read_is_normal", [OLD, busy(), read("0+2x30")], [(12, LOGS_MISSING, False),
+                                                                             (25, LOGS_MISSING, False)]),
+    # 10분에 마지막으로 늘었다. 10분 범위(왼쪽 끝 제외)에 9분→10분 증가가 남은 18분까지 조용하고 19분에 알린다
+    Case("logs_missing_reading_stopped", [OLD, busy(), read("0+2x10 20x20")], [(18, LOGS_MISSING, False),
+                                                                               (19, LOGS_MISSING, True)]),
+    # 매시 새 파일: 옛 파일은 멈추고 새 파일 시계열이 생긴다
+    Case("logs_missing_new_hour_file_counts", [OLD, busy(), read("0+2x10 20x20"), read("_x10 0+2x19", "09")],
+         [(21, LOGS_MISSING, False), (25, LOGS_MISSING, False)]),
+    # 새 파일의 첫 값이 이미 있어도 센다
+    Case("logs_missing_new_file_first_value", [OLD, busy(), read("0+2x10 20x20"), read("_x15 7x14", "09")],
+         [(21, LOGS_MISSING, False)]),
+    # 삭제 타이머가 옛 파일을 지워 시계열이 사라져도 새 파일이 늘면 조용하다
+    Case("logs_missing_deleted_file_is_not_missing", [OLD, busy(), read("500x10"), read("0+2x30", "09")],
+         [(15, LOGS_MISSING, False), (25, LOGS_MISSING, False)]),
+    Case("logs_missing_quiet_night_is_silent", [OLD, busy("0x5 1x5 2x5 3x15")], [(12, LOGS_MISSING, False),
+                                                                                 (25, LOGS_MISSING, False)]),
+    # Alloy의 수집과 /api/health는 Nginx 전송용 로그에 남지 않는다
+    Case("logs_missing_actuator_only_is_silent",
+         [OLD, busy("0+5x30", "/actuator/prometheus"), busy("0+5x30", "/actuator/health/readiness")],
+         [(12, LOGS_MISSING, False)]),
+    # Alloy가 멈추면 앱 요청 수도 없다. 4s-metrics-down이 알린다
+    Case("logs_missing_alloy_stopped_is_silent", [OTHER], [(12, LOGS_MISSING, False)]),
+    # 경계: 10분 동안 요청 정확히 10건이면 알리고 9건이면 조용하다(>= 10)
+    Case("logs_missing_exactly_10_requests_fires", [OLD, busy("0+1x30")], [(12, LOGS_MISSING, True)]),
+    Case("logs_missing_9_requests_is_silent", [OLD, busy("0+0.9x30")], [(12, LOGS_MISSING, False)]),
+]
+
+
+def sent(values):
+    """Loki로 보낸 줄 수(누적). 처음 보낼 때 시계열이 생긴다."""
+    return own(SENT_METRIC, values, ',host="logs.example"')
+
+
+def retries(values):
+    """다시 보낸 묶음 수(누적). 막힌 동안은 새로 읽은 줄이 없어도 최대 5분 간격으로 는다(12/2 확인)."""
+    return own(RETRIES_METRIC, values, ',host="logs.example"')
+
+
+# Loki 전송이 막혀도(연결 오류·5xx·429) 버리지 않고 계속 다시 보내 dropped는 늘지 않는다.
+# 읽기는 약 3만 5천 줄이 쌓일 때까지 계속되어(12/2 Task 5) 지금 사용량이면 2주 넘게 4s-logs-missing도 조용하다
+STALLED_CASES = [
+    Case("logs_stalled_sending_is_silent", [read("0+2x30"), sent("0+2x30")], [(12, LOGS_STALLED, False),
+                                                                             (25, LOGS_STALLED, False)]),
+    # 10분에 보내기가 멈췄다. 9분→10분 증가가 남은 18분까지 조용하고 19분에 알린다
+    Case("logs_stalled_sending_stops", [read("0+2x30"), sent("0+2x10 20x20")], [(18, LOGS_STALLED, False),
+                                                                               (19, LOGS_STALLED, True)]),
+    # Alloy가 켜질 때부터 Loki에 닿지 않으면 보낸 줄 시계열이 아예 없다
+    Case("logs_stalled_never_sent", [read("0+2x30")], [(12, LOGS_STALLED, True)]),
+    # 요청이 없어 읽은 줄도 늘지 않으면 조용하다
+    Case("logs_stalled_quiet_is_silent", [read("20x30"), sent("20x30")], [(20, LOGS_STALLED, False)]),
+    # Alloy 재시작: 둘 다 0부터 다시 늘면 조용하다
+    Case("logs_stalled_alloy_restart_is_silent", [read("10x10 0 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30 32 34 36 38"),
+                                                  sent("10x10 0 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30 32 34 36 38")],
+         [(12, LOGS_STALLED, False), (20, LOGS_STALLED, False)]),
+    # 막힌 뒤 요청이 끊겨(밤) 읽은 줄이 늘지 않아도 다시 보내기가 늘어 알림이 유지된다
+    Case("logs_stalled_stays_when_quiet",
+         [read("0+2x10 20x30"), sent("0+2x5 10x35"), retries("0x5 1+1x35")],
+         # 보낸 줄의 마지막 증가(4→5분)가 창에 남은 13분까지 조용하고, 읽은 줄이 멈춘(10분) 뒤에도 14·25·35분에 계속 알린다
+         [(13, LOGS_STALLED, False), (14, LOGS_STALLED, True), (25, LOGS_STALLED, True), (35, LOGS_STALLED, True)]),
+    # 정상 중 가끔 429로 다시 보내도 보낸 줄이 늘면 조용하다
+    Case("logs_stalled_retry_while_sending_is_silent", [read("0+2x30"), sent("0+2x30"), retries("0+1x30")],
+         [(12, LOGS_STALLED, False), (25, LOGS_STALLED, False)]),
+    # 요청도 없고 다시 보낼 것도 없으면 조용하다(재시작으로 못 보낸 줄을 잃은 뒤도 이렇다)
+    Case("logs_stalled_nothing_pending_is_silent", [read("20x30"), sent("10x30"), retries("5x30")],
+         [(20, LOGS_STALLED, False)]),
+    # 12시간 이어지면 장애 채널: 14분부터 참 → 12시간 14분(734분)에 알림
+    Case("logs_stalled_long_after_12_hours",
+         [read("0+2x10 20x800"), sent("0+2x5 10x800"), retries("0x5 1+1x800")],
+         [(733, LOGS_STALLED_LONG, False), (734, LOGS_STALLED_LONG, True), (100, LOGS_STALLED, True)]),
+    # 11시간 막혔다가 풀리면 장애 채널로 가지 않는다
+    Case("logs_stalled_long_11_hours_then_recovers_is_silent",
+         [read("0+2x800"), sent("0+2x5 10x660 12+2x140"), retries("0x5 1+1x660 661x140")],
+         [(760, LOGS_STALLED_LONG, False)]),
+    # 매시 새 파일로 읽은 줄 시계열이 바뀌어도 보내고 있으면 조용하다
+    Case("logs_stalled_new_hour_file_is_silent",
+         [read("0+2x10 20x20"), read("_x10 0+2x19", "09"), sent("0+2x30")], [(21, LOGS_STALLED, False)]),
+]
+
+UNHEALTHY_CASES = [
+    Case("logs_unhealthy_healthy_is_silent", [health("healthy", "13x30")], [(20, LOGS_UNHEALTHY, False)]),
+    Case("logs_unhealthy_unhealthy_5_min", [health("healthy", "12x30"), health("unhealthy", "1x30")],
+         [(4, LOGS_UNHEALTHY, False), (5, LOGS_UNHEALTHY, True)]),
+    Case("logs_unhealthy_short_blip_is_silent", [health("unhealthy", "0x5 1x3 0x20")], [(10, LOGS_UNHEALTHY, False)]),
+    Case("logs_unhealthy_exited_counts", [health("exited", "1x30")], [(6, LOGS_UNHEALTHY, True)]),
+    Case("logs_unhealthy_zero_is_silent", [health("unhealthy", "0x30"), health("unknown", "0x30")],
+         [(20, LOGS_UNHEALTHY, False)]),
+]
+
 CASES = (BASE + MORE_API + FLUSH_CASES + counter_cases(IP_MISSING, IP_METRIC)
-         + counter_cases(CODE_LIMIT, CODE_METRIC) + DOWN_CASES)
+         + counter_cases(CODE_LIMIT, CODE_METRIC) + DOWN_CASES
+         + grew_cases(LOGS_DROPPED, dropped) + grew_cases(LOGS_MALFORMED, malformed)
+         + UNHEALTHY_CASES + MISSING_CASES + STALLED_CASES)
 
 
 def late_series():
@@ -220,16 +377,27 @@ def late_series():
 VALUES = [
     ("normal", [OLD, req("blue", "5x20"), req("blue", "5x20", uri=FLUSH_URI),
                 req("blue", "90x20", uri=FLUSH_URI, status="200"), counter(IP_METRIC, "blue", "5x20"),
-                counter(CODE_METRIC, "blue", "5x20"), up("blue", "1x20"), up("green", "0x20")], "1m",
-     [("12m", API, 0), ("12m", FLUSH, 0), ("12m", IP_MISSING, 0), ("12m", CODE_LIMIT, 0), ("12m", DOWN, 0)]),
+                counter(CODE_METRIC, "blue", "5x20"), up("blue", "1x20"), up("green", "0x20"),
+                dropped("0x20"), malformed("0x20"), health("healthy", "13x20"), busy("0+2x20"), read("0+2x20"), sent("0+2x20")], "1m",
+     [("12m", API, 0), ("12m", FLUSH, 0), ("12m", IP_MISSING, 0), ("12m", CODE_LIMIT, 0), ("12m", DOWN, 0),
+      ("12m", LOGS_DROPPED, 0), ("12m", LOGS_MALFORMED, 0), ("12m", LOGS_UNHEALTHY, 0), ("12m", LOGS_MISSING, 0),
+      ("12m", LOGS_STALLED, 0)]),
     ("fault", [OLD, req("blue", "5x10 8x10"), req("blue", "5x10 8x10", uri=FLUSH_URI),
                req("blue", "0x10 10x10", uri=FLUSH_URI, status="200"), counter(IP_METRIC, "blue", "0x10 1x10"),
-               counter(CODE_METRIC, "blue", "0x10 1x10"), up("blue", "0x20"), up("green", "0x20")], "1m",
-     [("12m", API, 1), ("12m", FLUSH, 1), ("12m", IP_MISSING, 1), ("12m", CODE_LIMIT, 1), ("12m", DOWN, 1)]),
+               counter(CODE_METRIC, "blue", "0x10 1x10"), up("blue", "0x20"), up("green", "0x20"),
+               dropped("0x10 4x10"), malformed("0x10 2x10"), health("unhealthy", "1x20"), busy("0+2x20")], "1m",
+     [("12m", API, 1), ("12m", FLUSH, 1), ("12m", IP_MISSING, 1), ("12m", CODE_LIMIT, 1), ("12m", DOWN, 1),
+      ("12m", LOGS_DROPPED, 1), ("12m", LOGS_MALFORMED, 1), ("12m", LOGS_UNHEALTHY, 1), ("12m", LOGS_MISSING, 1),
+      ("12m", LOGS_STALLED, 0)]),
     ("no_data", [OTHER], "1m",
-     [("12m", API, 0), ("12m", FLUSH, 0), ("12m", IP_MISSING, 0), ("12m", CODE_LIMIT, 0), ("12m", DOWN, 1)]),
+     [("12m", API, 0), ("12m", FLUSH, 0), ("12m", IP_MISSING, 0), ("12m", CODE_LIMIT, 0), ("12m", DOWN, 1),
+      ("12m", LOGS_DROPPED, 0), ("12m", LOGS_MALFORMED, 0), ("12m", LOGS_UNHEALTHY, 0), ("12m", LOGS_MISSING, 0),
+      ("12m", LOGS_STALLED, 0)]),
     ("app_running_without_requests", [OLD, up("blue", "1x40")], "1m",
      [("12m", API, 0), ("12m", FLUSH, 0), ("12m", DOWN, 0)]),
+    # 읽은 줄은 느는데 보낸 줄이 없음(Loki 막힘). fault에는 읽은 줄이 없어 따로 본다
+    ("logs_stalled", [read("0+2x20")], "1m", [("12m", LOGS_STALLED, 1), ("12m", LOGS_STALLED_LONG, 1),
+                                           ("12m", LOGS_MISSING, 0)]),
     ("late_sample_still_fires", late_series(), "2s", [("17m2s", API, 1)]),
 ]
 

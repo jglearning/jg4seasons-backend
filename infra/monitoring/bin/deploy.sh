@@ -37,7 +37,8 @@ readonly OLD_ENV="$ALLOY_ENV.previous"
 readonly LOG="$BASE/state/deploy.log"
 readonly FAILED_LOG="$BASE/state/failed-alloy.log"
 readonly PARAM_PATH=/jg4seasons/monitoring/
-readonly PARAMS=(REMOTE_WRITE_URL REMOTE_WRITE_USER REMOTE_WRITE_TOKEN)
+# 지표용 3개와 전송용 요청 로그(ADR 0044)용 3개
+readonly PARAMS=(REMOTE_WRITE_URL REMOTE_WRITE_USER REMOTE_WRITE_TOKEN LOKI_URL LOKI_USER LOKI_TOKEN)
 readonly CHECK=jg4s-imds-guard-check
 readonly MAX_CHECK_AGE=180 # 초. 확인은 1분마다 한다
 readonly METADATA=http://169.254.169.254
@@ -188,7 +189,7 @@ check_timer() {
 	fi
 }
 
-# 파라미터 3개를 검사해 NEW_ENV에 쓴다. 기존 alloy.env는 바꾸지 않는다
+# 파라미터 6개를 검사해 NEW_ENV에 쓴다. 기존 alloy.env는 바꾸지 않는다
 write_new_env() {
 	local raw name value seen=" "
 	raw="$(limited 20 aws ssm get-parameters-by-path --path "$PARAM_PATH" --recursive --with-decryption \
@@ -206,8 +207,8 @@ write_new_env() {
 		# env 파일은 이 글자들을 다르게 읽는다. 조용히 바뀌지 않게 거부한다
 		[[ ! $value =~ [[:space:]\$\"\'\`\\#] ]] || kept "파라미터 ${name}의 값에 env 파일로 넣을 수 없는 글자가 있다"
 		# 토큰을 암호화하지 않고 보내지 않는다
-		if [[ $name == REMOTE_WRITE_URL && $value != https://* && -z ${JG4S_TEST_ALLOW_HTTP:-} ]]; then
-			kept "파라미터 REMOTE_WRITE_URL은 https로 시작해야 한다"
+		if [[ $name == *_URL && $value != https://* && -z ${JG4S_TEST_ALLOW_HTTP:-} ]]; then
+			kept "파라미터 ${name}은 https로 시작해야 한다"
 		fi
 		printf '%s=%s\n' "$name" "$value" >>"$NEW_ENV"
 	done <<<"$raw"
@@ -282,7 +283,7 @@ check_app_metadata() {
 	return 1
 }
 
-# 요청을 받는 슬롯의 수집과 외부 전송이 성공할 때까지 기다린다
+# 요청을 받는 슬롯의 수집과 외부 전송이 성공하고 요청 로그 구성 요소가 정상일 때까지 기다린다
 wait_flow() {
 	local limit=$FLOW_TIMEOUT_SECONDS deadline slot pid line rc
 	# 기다린 뒤 다시 확인할 시간을 남긴다. 남은 시간이 없으면 한 번만 본다
@@ -296,9 +297,9 @@ wait_flow() {
 			line="$(in_net "$pid" 15 python3 "$BASE/bin/alloy-status.py" "$slot")" || rc=$?
 		fi
 		# 정해진 모양일 때만 출력에 쓴다
-		[[ $line =~ ^(OK|WAIT|FAILED):\ scrape=[a-z]+\ sent=[a-z0-9]+\ failed=[a-z0-9]+$ ]] || line="상태를 읽지 못했다"
+		[[ $line =~ ^(OK|WAIT|FAILED):\ scrape=[a-z]+\ sent=[a-z0-9]+\ failed=[a-z0-9]+\ logs=[a-z]+$ ]] || line="상태를 읽지 못했다"
 		[[ $rc == 0 && $line == OK:* ]] && return 0
-		PROBLEM="수집이나 전송을 확인하지 못했다($line)"
+		PROBLEM="수집·전송·요청 로그 구성 요소를 확인하지 못했다($line)"
 		[[ $rc == 2 ]] && return 1
 		((SECONDS < deadline)) || return 1
 		sleep 5

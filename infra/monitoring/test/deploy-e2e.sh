@@ -65,7 +65,11 @@ cat >/usr/local/bin/aws <<'EOF'
 printf '/jg4seasons/monitoring/REMOTE_WRITE_URL\thttp://10.99.0.2:9090/api/v1/write\n'
 printf '/jg4seasons/monitoring/REMOTE_WRITE_USER\tuser\n'
 printf '/jg4seasons/monitoring/REMOTE_WRITE_TOKEN\t$TOKEN\n'
+printf '/jg4seasons/monitoring/LOKI_URL\thttp://10.99.0.2:3100/loki/api/v1/push\n'
+printf '/jg4seasons/monitoring/LOKI_USER\tuser\n'
+printf '/jg4seasons/monitoring/LOKI_TOKEN\t$TOKEN\n'
 EOF
+# 전송용 로그 폴더(/opt/jg4seasons/nginx/ship)는 만들지 않는다. 없어도 Alloy가 켜지고 지표 배포가 성공해야 한다
 chmod 755 /usr/local/bin/aws
 systemctl daemon-reload
 systemctl enable -q --now jg4s-imds-guard.service jg4s-imds-guard-check.timer
@@ -135,7 +139,7 @@ check "컨테이너가 그대로다" equal "$(alloy_state)" "$before"
 check "태그가 그대로다" equal "$(file_tag)" "$GOOD"
 
 echo "== 4. 새 이미지가 앱을 수집하지 못하면 이전 이미지로 되돌린다"
-deploy "수집 실패" $NO_SCRAPE "kept $GOOD: 수집이나 전송을 확인하지 못했다(WAIT: scrape=down" FLOW_TIMEOUT_SECONDS=100
+deploy "수집 실패" $NO_SCRAPE "kept $GOOD: 수집·전송·요청 로그 구성 요소를 확인하지 못했다(WAIT: scrape=down" FLOW_TIMEOUT_SECONDS=100
 check "이전 이미지가 실행 중이다" equal "$(alloy_tag) $(file_tag)" "$GOOD $GOOD"
 check "실패한 컨테이너의 로그를 권한 600으로 남긴다" equal \
 	"$(on sh -c "stat -c %a $DIR/state/failed-alloy.log; test -s $DIR/state/failed-alloy.log && echo saved" | paste -sd' ' -)" "600 saved"
