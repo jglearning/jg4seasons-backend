@@ -1,11 +1,11 @@
 #!/bin/sh
-# 비밀값 3개가 모두 있을 때만 Alloy를 시작한다. 값이 비어도 Alloy는 켜지고 전송만 실패하기 때문이다.
+# 비밀값 6개(지표 3개, 로그 3개)가 모두 있을 때만 Alloy를 시작한다. 값이 비어도 Alloy는 켜지고 전송만 실패하기 때문이다.
 # 값은 출력하지 않고 빠진 이름만 알린다.
 set -eu
 
 missing=0
 value=""
-for name in REMOTE_WRITE_URL REMOTE_WRITE_USER REMOTE_WRITE_TOKEN; do
+for name in REMOTE_WRITE_URL REMOTE_WRITE_USER REMOTE_WRITE_TOKEN LOKI_URL LOKI_USER LOKI_TOKEN; do
 	eval "value=\${$name:-}"
 	case "$value" in
 	*[![:space:]]*) ;;
