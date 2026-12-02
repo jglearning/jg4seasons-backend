@@ -100,5 +100,12 @@ class QueryTest(unittest.TestCase):
         self.assertIn("max by (%s)" % ", ".join(render.GROUP_LABELS), render.queries()[cases.API])
 
 
+    def test_flush_uri_matches_the_controller(self):
+        # 경로가 바뀌면 flush 오류가 다른 API 알림(3건 기준, 비율 없음)으로 넘어간다
+        path = REPO / "src/main/java/com/jglearning/jg4seasons/listening/web/FlushController.java"
+        source = path.read_bytes().decode("utf-8")
+        self.assertTrue('value = "%s"' % cases.FLUSH_URI in source, "FlushController에 %s 경로가 없다" % cases.FLUSH_URI)
+
+
 if __name__ == "__main__":
     unittest.main()

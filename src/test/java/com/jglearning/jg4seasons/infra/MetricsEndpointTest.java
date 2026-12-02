@@ -115,6 +115,14 @@ class MetricsEndpointTest {
                         "jg4seasons_auth_code_guess_limit_reached_total <값>");
     }
 
+    // 5xx·카운터 알림식은 앱 시작 시각으로 재시작 전후를 나눈다. 이 지표가 빠지면 알림 4개가 늘 0이 된다
+    // (infra/monitoring/alerts/cases.py의 no_start_time_metric_counts_nothing)
+    @Test
+    void 앱_시작_시각이_라벨_없이_나온다() throws Exception {
+        assertThat(scrape().lines())
+                .anyMatch(line -> line.matches("process_start_time_seconds [0-9][0-9.]*(E[0-9]+)?"));
+    }
+
     @Test
     void 지표는_GET만_열린다() {
         // CSRF에서 먼저 막히면(403) 접근 규칙을 확인하지 못하므로 맞는 값을 보낸다

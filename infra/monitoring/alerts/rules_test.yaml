@@ -21,6 +21,13 @@ tests:
         alertname: 4s-api-5xx
         exp_alerts:
           - exp_labels: {channel: prod}
+      - eval_time: 16m
+        alertname: 4s-api-5xx
+        exp_alerts:
+          - exp_labels: {channel: prod}
+      - eval_time: 17m
+        alertname: 4s-api-5xx
+        exp_alerts: []
       - eval_time: 18m
         alertname: 4s-api-5xx
         exp_alerts: []
@@ -485,6 +492,116 @@ tests:
         alertname: 4s-api-5xx
         exp_alerts: []
       - eval_time: 24m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: three_errors_6_min_apart_never_fire
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '5x9 6x2 7x2 8x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 23m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+  - name: no_start_time_metric_counts_nothing
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/a",status="500",outcome="SERVER_ERROR",exception="none",error="none"}'
+        values: '0x10 5x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 23m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: 4s-api-5xx
+        exp_alerts: []
+      - eval_time: 25m
         alertname: 4s-api-5xx
         exp_alerts: []
   - name: flush_3_of_60_fires

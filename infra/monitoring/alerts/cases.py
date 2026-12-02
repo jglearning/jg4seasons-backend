@@ -73,7 +73,9 @@ def gap(mark, missed):
 
 # 사전 시험에서 확인한 20개 상황(A~T)
 BASE = [
-    api("A_first_sample_already_3", [OLD, req("blue", "_x10 3x20")], [(10, False), (11, True), (15, True), (18, False)]),
+    # 10분의 3건은 16분까지 세고 17분부터 뺀다. 계산 범위(1분 전까지 6분)의 양쪽 끝을 모두 고정한다
+    api("A_first_sample_already_3", [OLD, req("blue", "_x10 3x20")],
+        [(10, False), (11, True), (15, True), (16, True), (17, False), (18, False)]),
     api("B_new_series_2_errors", [OLD, req("blue", "_x10 2x20")], [(11, False), (15, False)]),
     api("C_new_series_1_2_3", [OLD, req("blue", "_x10 1 2 3x18")], [(11, False), (12, False), (13, True)]),
     api("D_three_new_series_1_each",
@@ -136,6 +138,13 @@ MORE_API = [
     api("gap_5_with_marker_not_counted", gap("stale", 5), [(18, False), (20, False)]),
     api("gap_8_without_marker_counts", gap("_", 8), [(21, True)]),
     api("gap_9_without_marker_not_counted", gap("_", 9), [(22, False), (24, False)]),
+    # 10·13·16분의 3건: 처음과 끝이 6분 떨어져 5분 안에 들지 않는다. 계산 범위가 7분으로 늘면 알림이 생긴다
+    api("three_errors_6_min_apart_never_fire", [OLD, req("blue", "5x9 6x2 7x2 8x15")],
+        [(minute, False) for minute in range(10, 26)]),
+    # 앱의 시작 시각 지표가 없으면 오류를 세지 않는다(식이 시작 시각으로 재시작을 나누기 때문).
+    # 이 지표가 앱에서 빠지지 않는지는 MetricsEndpointTest가 본다
+    api("no_start_time_metric_counts_nothing", [req("blue", "0x10 5x15")],
+        [(minute, False) for minute in range(10, 26)]),
 ]
 
 
