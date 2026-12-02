@@ -22,11 +22,16 @@ setup() {
 	SCRIPT="$BATS_TEST_DIRNAME/../bin/deploy.sh"
 }
 
-# 파라미터 저장소의 응답(이름<TAB>값)
+# 파라미터 저장소의 응답(이름<TAB>값). 지표용 3개 + 로그용 3개(ADR 0044, 넷째부터 주지 않으면 정상 값)
 params() {
-	printf '/jg4seasons/monitoring/REMOTE_WRITE_URL\t%s\n' "$1" >"$FAKE/params"
-	printf '/jg4seasons/monitoring/REMOTE_WRITE_USER\t%s\n' "$2" >>"$FAKE/params"
-	printf '/jg4seasons/monitoring/REMOTE_WRITE_TOKEN\t%s\n' "$3" >>"$FAKE/params"
+	{
+		printf '/jg4seasons/monitoring/REMOTE_WRITE_URL\t%s\n' "$1"
+		printf '/jg4seasons/monitoring/REMOTE_WRITE_USER\t%s\n' "$2"
+		printf '/jg4seasons/monitoring/REMOTE_WRITE_TOKEN\t%s\n' "$3"
+		printf '/jg4seasons/monitoring/LOKI_URL\t%s\n' "${4-https://logs.example/push}"
+		printf '/jg4seasons/monitoring/LOKI_USER\t%s\n' "${5-67890}"
+		printf '/jg4seasons/monitoring/LOKI_TOKEN\t%s\n' "${6-$TOKEN}"
+	} >"$FAKE/params"
 }
 
 # 이전 이미지가 실행 중인 상태
@@ -122,16 +127,17 @@ case "$*" in
 *alloy-status.py*)
 	# 요청을 받는 슬롯(active.conf)을 물어야 OK를 준다
 	active="$(sed -n 's/^server app-\([a-z]*\):8080;$/\1/p' "$JG4S_APP_BASE/nginx/upstream/active.conf")"
-	[[ "$*" == *" $active" ]] || { echo "WAIT: scrape=unknown sent=0 failed=0"; exit 1; }
+	[[ "$*" == *" $active" ]] || { echo "WAIT: scrape=unknown sent=0 failed=0 logs=healthy"; exit 1; }
 	# 켠 직후처럼 처음 몇 번은 아직 수집 전이다
 	if [[ -f $FAKE/waits-left ]] && (( $(cat "$FAKE/waits-left") > 0 )); then
 		echo $(($(cat "$FAKE/waits-left") - 1)) >"$FAKE/waits-left"
-		echo "WAIT: scrape=unknown sent=0 failed=0"; exit 1
+		echo "WAIT: scrape=unknown sent=0 failed=0 logs=healthy"; exit 1
 	fi
-	[[ -f $FAKE/rejected-$running ]] && { echo "FAILED: scrape=up sent=0 failed=1890"; exit 2; }
-	[[ -f $FAKE/flow-fails-$running ]] && { echo "WAIT: scrape=down sent=15 failed=0"; exit 1; }
+	[[ -f $FAKE/rejected-$running ]] && { echo "FAILED: scrape=up sent=0 failed=1890 logs=healthy"; exit 2; }
+	[[ -f $FAKE/flow-fails-$running ]] && { echo "WAIT: scrape=down sent=15 failed=0 logs=healthy"; exit 1; }
+	[[ -f $FAKE/logs-fail-$running ]] && { echo "WAIT: scrape=up sent=151 failed=0 logs=unhealthy"; exit 1; }
 	[[ -f $FAKE/rules-vanish-$running ]] && touch "$FAKE/no-rules"
-	echo "OK: scrape=up sent=151 failed=0" ;;
+	echo "OK: scrape=up sent=151 failed=0 logs=healthy" ;;
 esac
 exit 0
 EOF
@@ -192,7 +198,8 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	[ "$(tag)" = "$NEW" ]
 	[ "$(stat -c %a "$JG4S_MON_BASE/runtime/alloy.env")" = 600 ]
 	grep -qx "REMOTE_WRITE_TOKEN=$TOKEN" "$JG4S_MON_BASE/runtime/alloy.env"
-	[ "$(wc -l <"$JG4S_MON_BASE/runtime/alloy.env")" -eq 3 ]
+	grep -qx "LOKI_TOKEN=$TOKEN" "$JG4S_MON_BASE/runtime/alloy.env"
+	[ "$(wc -l <"$JG4S_MON_BASE/runtime/alloy.env")" -eq 6 ]
 	grep -q '^ECR_REGISTRY=registry.example$' "$JG4S_MON_BASE/runtime/compose.env"
 }
 
@@ -323,6 +330,27 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	old_is_kept
 }
 
+@test "로그용 파라미터가 빠졌거나 비었거나 쓸 수 없는 글자가 있으면 기존 alloy.env를 유지한다" {
+	serving_old
+	local name
+	for name in LOKI_URL LOKI_USER LOKI_TOKEN; do
+		params "https://push.example/api" 12345 "$TOKEN"
+		sed -i "/\/$name\t/d" "$FAKE/params"
+		deploy "$NEW"
+		[ "$status" -eq 1 ]
+		[[ "$(last_line)" == "kept $OLD: "*"$name"* ]]
+	done
+	params "https://push.example/api" 12345 "$TOKEN" https://logs.example/push 67890 ""
+	deploy "$NEW"
+	[[ "$(last_line)" == "kept $OLD: "*LOKI_TOKEN* ]]
+	params "https://push.example/api" 12345 "$TOKEN" https://logs.example/push 67890 "$TOKEN#b"
+	deploy "$NEW"
+	[[ "$(last_line)" == "kept $OLD: "*LOKI_TOKEN* ]]
+	[[ "$output" != *"$TOKEN"* ]]
+	not_swapped
+	old_is_kept
+}
+
 @test "파라미터의 줄바꿈, 모르는 이름, 겹친 이름은 거부하고 값을 출력하지 않는다" {
 	serving_old
 	printf '%s\n' "$TOKEN" >>"$FAKE/params"
@@ -347,6 +375,10 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	deploy "$NEW"
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "kept $OLD: "*REMOTE_WRITE_URL* ]]
+	params "https://push.example/api" 12345 "$TOKEN" http://logs.example/push
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "kept $OLD: "*LOKI_URL* ]]
 	old_is_kept
 }
 
@@ -413,6 +445,15 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	grep -q 'route get' "$FAKE/after"
 	grep -q 'curl' "$FAKE/after"
 	grep -q 'alloy-status.py' "$FAKE/after"
+}
+
+@test "로그 구성 요소가 정상이 아니면 이전 이미지로 되돌린다" {
+	serving_old
+	break_it "logs-fail-$NEW"
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "kept $OLD: "*"logs=unhealthy"* ]]
+	old_is_kept
 }
 
 @test "처음에는 수집 전이어도 기다렸다가 성공하면 배포한다" {

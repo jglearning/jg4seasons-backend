@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Alloy가 요청을 받는 슬롯의 지표를 수집하고 외부로 보냈는지 본다. 읽기만 한다.
+"""Alloy가 요청을 받는 슬롯의 지표를 수집하고 외부로 보냈는지, 요청 로그 구성 요소가 정상인지 본다. 읽기만 한다.
 
 alloy-status.py <blue|green> [관리 화면 주소]
 
@@ -12,6 +12,8 @@ alloy-status.py <blue|green> [관리 화면 주소]
 - 전송: in_total - pending - failed_total이 MIN_SENT 이상이고 failed_total이 0.
   samples_total은 재시도까지 세어, 모두 실패해도 늘어나므로 쓰지 않는다
 - 수집이 실패해도 up 같은 값은 전송되므로 둘을 따로 본다
+- 요청 로그(ADR 0044): 읽기·거르기·보내기 구성 요소 3개의 health가 모두 healthy. 실제로 보냈는지는 보지 않는다
+  (배포 순간 요청이 없을 수 있고, Loki에 닿지 않아도 healthy다. 전송 실패는 로그 알림이 잡는다)
 """
 import json
 import re
@@ -23,6 +25,7 @@ import urllib.request
 MIN_SENT = 120
 METRICS = "/metrics"
 SCRAPE = "/api/v0/web/components/prometheus.scrape.app"
+LOG_COMPONENTS = ("loki.source.file.nginx", "loki.process.nginx", "loki.write.logs")
 LINE = re.compile(r"^prometheus_remote_storage_samples_(in_total|pending|failed_total)(?:\{.*\})? (\S+)$")
 
 
@@ -63,6 +66,20 @@ def read_health(text, slot):
     return found[0] if len(found) == 1 and found[0] in ("up", "down") else "unknown"
 
 
+def read_logs(base):
+    """healthy, unhealthy(하나라도 정상이 아님), unknown(하나라도 읽지 못함). 응답에는 전송 주소가 있어 값만 본다"""
+    states = []
+    for name in LOG_COMPONENTS:
+        try:
+            state = json.loads(get(base, "/api/v0/web/components/" + name))["health"]["state"]
+        except Exception:
+            return "unknown"
+        if not isinstance(state, str):
+            return "unknown"
+        states.append(state)
+    return "healthy" if all(state == "healthy" for state in states) else "unhealthy"
+
+
 def main(args):
     if len(args) not in (1, 2) or args[0] not in ("blue", "green"):
         print("usage: alloy-status.py <blue|green> [address]")
@@ -77,15 +94,16 @@ def main(args):
         health = read_health(get(base, SCRAPE), args[0])
     except Exception:
         health = "unknown"
+    logs = read_logs(base)
 
     if failed:
         word, code = "FAILED", 2
-    elif health == "up" and sent is not None and sent >= MIN_SENT:
+    elif health == "up" and sent is not None and sent >= MIN_SENT and logs == "healthy":
         word, code = "OK", 0
     else:
         word, code = "WAIT", 1
-    print("%s: scrape=%s sent=%s failed=%s" % (
-        word, health, "unknown" if sent is None else sent, "unknown" if failed is None else failed))
+    print("%s: scrape=%s sent=%s failed=%s logs=%s" % (
+        word, health, "unknown" if sent is None else sent, "unknown" if failed is None else failed, logs))
     return code
 
 

@@ -65,7 +65,11 @@ cat >/usr/local/bin/aws <<'EOF'
 printf '/jg4seasons/monitoring/REMOTE_WRITE_URL\thttp://10.99.0.2:9090/api/v1/write\n'
 printf '/jg4seasons/monitoring/REMOTE_WRITE_USER\tuser\n'
 printf '/jg4seasons/monitoring/REMOTE_WRITE_TOKEN\t$TOKEN\n'
+printf '/jg4seasons/monitoring/LOKI_URL\thttp://10.99.0.2:3100/loki/api/v1/push\n'
+printf '/jg4seasons/monitoring/LOKI_USER\tuser\n'
+printf '/jg4seasons/monitoring/LOKI_TOKEN\t$TOKEN\n'
 EOF
+# 전송용 로그 폴더(/opt/jg4seasons/nginx/ship)는 만들지 않는다. 없어도 Alloy가 켜지고 지표 배포가 성공해야 한다
 chmod 755 /usr/local/bin/aws
 systemctl daemon-reload
 systemctl enable -q --now jg4s-imds-guard.service jg4s-imds-guard-check.timer

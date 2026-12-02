@@ -41,9 +41,24 @@ def component(blue="up", green="down"):
     return json.dumps({"name": "prometheus.scrape", "debugInfo": [target("blue", blue), target("green", green)]})
 
 
+# 전송용 요청 로그(ADR 0044)를 읽고·거르고·보내는 구성 요소
+LOG_COMPONENTS = ("loki.source.file.nginx", "loki.process.nginx", "loki.write.logs")
+
+
+def log_component(state):
+    """실제 응답처럼 arguments에 전송 주소가 있다. None이면 그 구성 요소가 없다(500)"""
+    if state is None:
+        return None
+    return json.dumps({"localID": "x", "arguments": [{"name": "url", "value": "https://%s/push" % SECRET}],
+                       "health": {"state": state, "message": SECRET, "updatedTime": "2026-12-02T09:03:00Z"}})
+
+
 class AlloyStatusTest(unittest.TestCase):
-    def run_tool(self, metrics_body, component_body, slot="blue"):
+    def run_tool(self, metrics_body, component_body, slot="blue", logs=None):
+        """logs: {구성 요소: 응답}. 주지 않은 구성 요소는 healthy"""
         answers = {"/metrics": metrics_body, "/api/v0/web/components/prometheus.scrape.app": component_body}
+        for name in LOG_COMPONENTS:
+            answers["/api/v0/web/components/" + name] = (logs or {}).get(name, log_component("healthy"))
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
@@ -72,36 +87,36 @@ class AlloyStatusTest(unittest.TestCase):
 
     def test_scraped_and_sent(self):
         # 실제 앱을 켠 직후의 값: 수집 1회 151개(앱 146 + 꺼진 슬롯 5)
-        self.assertEqual((0, "OK: scrape=up sent=151 failed=0"), self.run_tool(metrics("151"), component()))
+        self.assertEqual((0, "OK: scrape=up sent=151 failed=0 logs=healthy"), self.run_tool(metrics("151"), component()))
 
     def test_only_the_active_slot_matters(self):
         self.assertEqual(0, self.run_tool(metrics(), component("down", "up"), "green")[0])
-        self.assertEqual((1, "WAIT: scrape=down sent=302 failed=0"), self.run_tool(metrics(), component("down", "up"), "blue"))
+        self.assertEqual((1, "WAIT: scrape=down sent=302 failed=0 logs=healthy"), self.run_tool(metrics(), component("down", "up"), "blue"))
 
     def test_not_scraped_yet(self):
-        self.assertEqual((1, "WAIT: scrape=unknown sent=302 failed=0"), self.run_tool(metrics(), component("unknown", "unknown")))
+        self.assertEqual((1, "WAIT: scrape=unknown sent=302 failed=0 logs=healthy"), self.run_tool(metrics(), component("unknown", "unknown")))
 
     def test_scrape_fail_send_ok_is_not_success(self):
         # 실제 값: 약 80초 동안 up 같은 값만 15개를 보냈다
-        self.assertEqual((1, "WAIT: scrape=down sent=15 failed=0"), self.run_tool(metrics("15"), component("down")))
+        self.assertEqual((1, "WAIT: scrape=down sent=15 failed=0 logs=healthy"), self.run_tool(metrics("15"), component("down")))
 
     def test_scrape_up_with_too_few_samples_is_not_success(self):
         self.assertEqual(1, self.run_tool(metrics("119"), component())[0])
         self.assertEqual(0, self.run_tool(metrics("120"), component())[0])
 
     def test_scrape_and_send_503_is_not_success(self):
-        self.assertEqual((1, "WAIT: scrape=down sent=0 failed=0"), self.run_tool(metrics("15", "15"), component("down")))
+        self.assertEqual((1, "WAIT: scrape=down sent=0 failed=0 logs=healthy"), self.run_tool(metrics("15", "15"), component("down")))
 
     def test_send_503_is_not_success(self):
         # 실제 값: 115개가 모두 대기 중이고, 재시도는 samples_total에만 더해진다
-        self.assertEqual((1, "WAIT: scrape=up sent=0 failed=0"), self.run_tool(metrics("115", "115"), component()))
+        self.assertEqual((1, "WAIT: scrape=up sent=0 failed=0 logs=healthy"), self.run_tool(metrics("115", "115"), component()))
 
     def test_send_400_is_not_success(self):
         # 거부된 값은 다시 보내지 않으므로 더 기다리지 않는다
-        self.assertEqual((2, "FAILED: scrape=up sent=0 failed=1890"), self.run_tool(metrics("1890", "0", "1890"), component()))
+        self.assertEqual((2, "FAILED: scrape=up sent=0 failed=1890 logs=healthy"), self.run_tool(metrics("1890", "0", "1890"), component()))
 
     def test_one_rejected_sample_is_a_failure(self):
-        self.assertEqual((2, "FAILED: scrape=up sent=499 failed=1"), self.run_tool(metrics("500", "0", "1"), component()))
+        self.assertEqual((2, "FAILED: scrape=up sent=499 failed=1 logs=healthy"), self.run_tool(metrics("500", "0", "1"), component()))
 
     def test_missing_or_bad_metric_is_unknown(self):
         for body in (metrics(None), metrics(pending=None), metrics(failed=None), metrics("NaN"), metrics("+Inf"), metrics("x"),
@@ -122,8 +137,25 @@ class AlloyStatusTest(unittest.TestCase):
             self.assertEqual(1, code, out)
             self.assertIn("scrape=unknown", out)
 
+    def test_log_component_not_healthy_is_not_success(self):
+        # 수집·전송이 성공해도 로그 구성 요소 하나가 정상이 아니면 기다린다(기다려도 안 되면 deploy.sh가 되돌린다)
+        for name in LOG_COMPONENTS:
+            for state in ("unhealthy", "exited", "unknown"):
+                self.assertEqual((1, "WAIT: scrape=up sent=302 failed=0 logs=unhealthy"),
+                                 self.run_tool(metrics(), component(), logs={name: log_component(state)}), (name, state))
+
+    def test_bad_log_component_answer_is_unknown(self):
+        for body in (None, "", "<html>", "[]", "{}", json.dumps({"health": None}), json.dumps({"health": {"state": 1}})):
+            code, out = self.run_tool(metrics(), component(), logs={"loki.write.logs": body})
+            self.assertEqual(1, code, out)
+            self.assertIn("logs=unknown", out)
+
+    def test_rejected_metrics_still_fail_when_logs_are_unknown(self):
+        self.assertEqual((2, "FAILED: scrape=up sent=0 failed=1890 logs=unknown"),
+                         self.run_tool(metrics("1890", "0", "1890"), component(), logs={"loki.write.logs": None}))
+
     def test_alloy_is_not_listening(self):
-        self.assertEqual((1, "WAIT: scrape=unknown sent=unknown failed=unknown"), self.run_url("http://127.0.0.1:1"))
+        self.assertEqual((1, "WAIT: scrape=unknown sent=unknown failed=unknown logs=unknown"), self.run_url("http://127.0.0.1:1"))
 
     def test_bad_arguments(self):
         for args in ([], ["red"], ["blue", "http://127.0.0.1:1", "x"]):
