@@ -84,6 +84,26 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("peak_mb=unknown->unknown swap_max_mb=unknown oom_kill=unknown->unknown", out)
         self.assertIn("no_app: rows=1", out)
 
+    def test_no_app_container_at_all_is_a_warning(self):
+        # cgroup 경로가 달라 컨테이너를 하나도 못 찾으면 "배포가 없던 기간"처럼 보인다
+        text = HEADER + "\n2026-12-02T01:00:00Z,800,0,1,1,0,0.00,\n2026-12-02T01:00:05Z,800,0,1,1,0,0.00,\n"
+        code, out = self.run_tool(text)
+        self.assertEqual(0, code, out)
+        self.assertIn("no_app: rows=2", out)
+        self.assertIn("WARNING: no app container (jg4seasons-app-blue-1/green-1) was seen", out)
+
+    def test_app_seen_means_no_container_warning(self):
+        code, out = self.run_tool(self.deploy())
+        self.assertNotIn("no app container", out)
+        self.assertNotIn("WARNING", out)
+
+    def test_partly_missing_container_values_are_reported(self):
+        text = self.deploy().replace(app("green", 600, 640, 10, 1), "jg4seasons-app-green-1=//10485760/1")
+        code, out = self.run_tool(text)
+        self.assertEqual(0, code, out)
+        self.assertIn("WARNING: jg4seasons-app-green-1 current is missing in 1 of 3 rows", out)
+        self.assertIn("WARNING: jg4seasons-app-green-1 peak is missing in 1 of 3 rows", out)
+
     def test_partly_missing_values_are_reported(self):
         text = self.deploy().replace("01:00:15Z,256000", "01:00:15Z,")
         code, out = self.run_tool(text)

@@ -5,7 +5,8 @@
 mem-summary.py <csv>
 
 - all: 전체, one_app·two_apps·no_app: 앱 컨테이너(blue·green)가 1개·2개·0개인 동안. two_apps가 배포 중이다
-- 값이 없으면 unknown이다. 0으로 바꾸지 않는다. 일부만 없으면 WARNING으로 몇 줄인지 알린다
+- 값이 없으면 unknown이다. 0으로 바꾸지 않는다. 일부만 없으면 WARNING으로 몇 줄인지 알린다(컨테이너 값 포함)
+- 앱 컨테이너를 한 번도 보지 못하면 WARNING이다(측정 실패가 배포 없음처럼 보이지 않게)
 - 서버 누적값(pswpin·pswpout·oom_kill)은 처음과 마지막의 차이다. 중간에 줄었으면(재부팅) unknown이다
 - 컨테이너의 peak_mb와 oom_kill은 처음 본 값->마지막 값이다
 - current·peak에는 파일 캐시가 들어 있다. anon_max_mb는 프로세스가 쓴 메모리의 최댓값이다(파일 캐시, 공유 메모리·tmpfs, 스왑은 들어 있지 않다). anon이 없는 첫 측정 파일은 unknown이다
@@ -129,6 +130,11 @@ def container(name, rows, warnings):
     known = [v for v in peak if v is not None]
     if any(b < a for a, b in zip(known, known[1:])):
         warnings.append("the peak of %s went down, the container was probably created again" % name)
+    # anon은 첫 측정 형식에 없어 빠져도 알리지 않는다(값은 unknown으로 나온다)
+    for field, values in (("current", current), ("peak", peak), ("swap", swap), ("oom_kill", oom)):
+        missing = sum(1 for v in values if v is None)
+        if missing:
+            warnings.append("%s %s is missing in %d of %d rows" % (name, field, missing, len(seen)))
     first, last = ends(peak)
     kills = ends(oom)
     print("%s: rows=%d from=%s to=%s current_max_mb=%s peak_mb=%s->%s swap_max_mb=%s oom_kill=%s->%s anon_max_mb=%s" % (
@@ -161,6 +167,9 @@ def summarize(rows, cut):
         print("two_apps: from=%s to=%s" % (span[0]["time"], span[-1]["time"]))
     for name in sorted({name for r in rows for name in r["containers"]}):
         container(name, rows, warnings)
+    # 컨테이너를 하나도 못 찾으면(cgroup 경로가 다른 서버 등) 측정 실패가 "배포 없음"처럼 보인다
+    if not any(app_count(r) for r in rows):
+        warnings.append("no app container (jg4seasons-app-blue-1/green-1) was seen")
     for text in warnings:
         print("WARNING: " + text)
 
