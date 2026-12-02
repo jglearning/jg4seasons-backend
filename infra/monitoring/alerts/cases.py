@@ -16,12 +16,12 @@ DOWN = "4s-metrics-down"
 # 전송용 요청 로그(ADR 0044). 모두 정보용
 LOGS_DROPPED = "4s-logs-dropped"
 LOGS_MALFORMED = "4s-logs-malformed"
-LOGS_READ_ERROR = "4s-logs-read-error"
+LOGS_UNHEALTHY = "4s-logs-component-unhealthy"
 LOGS_MISSING = "4s-logs-missing"
 CHANNELS = {API: "prod", FLUSH: "prod", IP_MISSING: "prod", CODE_LIMIT: "prod", DOWN: "info",
-            LOGS_DROPPED: "info", LOGS_MALFORMED: "info", LOGS_READ_ERROR: "info", LOGS_MISSING: "info"}
+            LOGS_DROPPED: "info", LOGS_MALFORMED: "info", LOGS_UNHEALTHY: "info", LOGS_MISSING: "info"}
 # 이 시간 동안 계속 조건이 맞아야 알림이 온다
-FOR = {DOWN: "5m", LOGS_READ_ERROR: "5m"}
+FOR = {DOWN: "5m", LOGS_UNHEALTHY: "5m"}
 
 FLUSH_URI = "/api/v1/listening/flush"
 IP_METRIC = "jg4seasons_auth_client_ip_header_missing_total"
@@ -279,20 +279,20 @@ MISSING_CASES = [
     Case("logs_missing_alloy_stopped_is_silent", [OTHER], [(12, LOGS_MISSING, False)]),
 ]
 
-READ_ERROR_CASES = [
-    Case("logs_read_error_healthy_is_silent", [health("healthy", "13x30")], [(20, LOGS_READ_ERROR, False)]),
-    Case("logs_read_error_unhealthy_5_min", [health("healthy", "12x30"), health("unhealthy", "1x30")],
-         [(4, LOGS_READ_ERROR, False), (5, LOGS_READ_ERROR, True)]),
-    Case("logs_read_error_short_blip_is_silent", [health("unhealthy", "0x5 1x3 0x20")], [(10, LOGS_READ_ERROR, False)]),
-    Case("logs_read_error_exited_counts", [health("exited", "1x30")], [(6, LOGS_READ_ERROR, True)]),
-    Case("logs_read_error_zero_is_silent", [health("unhealthy", "0x30"), health("unknown", "0x30")],
-         [(20, LOGS_READ_ERROR, False)]),
+UNHEALTHY_CASES = [
+    Case("logs_unhealthy_healthy_is_silent", [health("healthy", "13x30")], [(20, LOGS_UNHEALTHY, False)]),
+    Case("logs_unhealthy_unhealthy_5_min", [health("healthy", "12x30"), health("unhealthy", "1x30")],
+         [(4, LOGS_UNHEALTHY, False), (5, LOGS_UNHEALTHY, True)]),
+    Case("logs_unhealthy_short_blip_is_silent", [health("unhealthy", "0x5 1x3 0x20")], [(10, LOGS_UNHEALTHY, False)]),
+    Case("logs_unhealthy_exited_counts", [health("exited", "1x30")], [(6, LOGS_UNHEALTHY, True)]),
+    Case("logs_unhealthy_zero_is_silent", [health("unhealthy", "0x30"), health("unknown", "0x30")],
+         [(20, LOGS_UNHEALTHY, False)]),
 ]
 
 CASES = (BASE + MORE_API + FLUSH_CASES + counter_cases(IP_MISSING, IP_METRIC)
          + counter_cases(CODE_LIMIT, CODE_METRIC) + DOWN_CASES
          + grew_cases(LOGS_DROPPED, dropped) + grew_cases(LOGS_MALFORMED, malformed)
-         + READ_ERROR_CASES + MISSING_CASES)
+         + UNHEALTHY_CASES + MISSING_CASES)
 
 
 def late_series():
@@ -320,16 +320,16 @@ VALUES = [
                 counter(CODE_METRIC, "blue", "5x20"), up("blue", "1x20"), up("green", "0x20"),
                 dropped("0x20"), malformed("0x20"), health("healthy", "13x20"), busy("0+2x20"), read("0+2x20")], "1m",
      [("12m", API, 0), ("12m", FLUSH, 0), ("12m", IP_MISSING, 0), ("12m", CODE_LIMIT, 0), ("12m", DOWN, 0),
-      ("12m", LOGS_DROPPED, 0), ("12m", LOGS_MALFORMED, 0), ("12m", LOGS_READ_ERROR, 0), ("12m", LOGS_MISSING, 0)]),
+      ("12m", LOGS_DROPPED, 0), ("12m", LOGS_MALFORMED, 0), ("12m", LOGS_UNHEALTHY, 0), ("12m", LOGS_MISSING, 0)]),
     ("fault", [OLD, req("blue", "5x10 8x10"), req("blue", "5x10 8x10", uri=FLUSH_URI),
                req("blue", "0x10 10x10", uri=FLUSH_URI, status="200"), counter(IP_METRIC, "blue", "0x10 1x10"),
                counter(CODE_METRIC, "blue", "0x10 1x10"), up("blue", "0x20"), up("green", "0x20"),
                dropped("0x10 4x10"), malformed("0x10 2x10"), health("unhealthy", "1x20"), busy("0+2x20")], "1m",
      [("12m", API, 1), ("12m", FLUSH, 1), ("12m", IP_MISSING, 1), ("12m", CODE_LIMIT, 1), ("12m", DOWN, 1),
-      ("12m", LOGS_DROPPED, 1), ("12m", LOGS_MALFORMED, 1), ("12m", LOGS_READ_ERROR, 1), ("12m", LOGS_MISSING, 1)]),
+      ("12m", LOGS_DROPPED, 1), ("12m", LOGS_MALFORMED, 1), ("12m", LOGS_UNHEALTHY, 1), ("12m", LOGS_MISSING, 1)]),
     ("no_data", [OTHER], "1m",
      [("12m", API, 0), ("12m", FLUSH, 0), ("12m", IP_MISSING, 0), ("12m", CODE_LIMIT, 0), ("12m", DOWN, 1),
-      ("12m", LOGS_DROPPED, 0), ("12m", LOGS_MALFORMED, 0), ("12m", LOGS_READ_ERROR, 0), ("12m", LOGS_MISSING, 0)]),
+      ("12m", LOGS_DROPPED, 0), ("12m", LOGS_MALFORMED, 0), ("12m", LOGS_UNHEALTHY, 0), ("12m", LOGS_MISSING, 0)]),
     ("app_running_without_requests", [OLD, up("blue", "1x40")], "1m",
      [("12m", API, 0), ("12m", FLUSH, 0), ("12m", DOWN, 0)]),
     ("late_sample_still_fires", late_series(), "2s", [("17m2s", API, 1)]),

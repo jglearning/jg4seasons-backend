@@ -97,11 +97,13 @@ def queries():
                              grew(own(cases.DROPPED_METRIC))),
         cases.LOGS_MALFORMED: ("전송용 요청 로그에 한 줄 JSON 모양이 아닌 줄(잘린 줄 등)이 있어 버렸음. 10분 안에 늘었으면 1",
                                grew(own(cases.MALFORMED_METRIC, 'reason="malformed"'))),
-        cases.LOGS_READ_ERROR: ("Alloy 구성 요소 중 정상(healthy)이 아닌 것이 있음(파일 읽기 오류 등). 5분 넘게 이어지면 알림",
+        # 파일 읽기 오류(권한 등)로는 unhealthy가 되지 않는다(12/2 로컬 시험). 그 경우는 4s-logs-missing이 잡는다
+        cases.LOGS_UNHEALTHY: ("Alloy 구성 요소 중 정상(healthy)이 아닌 것이 있음(설정 값 오류 등으로 구성 요소가 멈춤). "
+                               "5분 넘게 이어지면 알림",
                                 "(max(%s > 0) or vector(0)) > bool 0" % own(cases.HEALTH_METRIC, 'health_type!="healthy"')),
         # Alloy가 멈추면 앱 요청 수도 없어 0이다(4s-metrics-down이 알린다)
-        cases.LOGS_MISSING: ("10분 동안 앱 요청(/actuator 제외, Nginx를 거치지 않음)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. "
-                             "폴더 연결·권한·Nginx 설정 문제. 읽은 줄 지표가 없어도 1",
+        cases.LOGS_MISSING: ("10분 동안 앱 요청(Nginx를 거치지 않는 /actuator 제외)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. "
+                             "폴더 연결·권한·Nginx 설정 문제나 파일 읽기 오류. 읽은 줄 지표가 없어도 1",
                              "((sum(increase(%s[10m])) or vector(0)) >= bool 10)\n* (1 - %s)"
                              % (requests('uri!~"/actuator.*"'), grew(own(cases.READ_METRIC)))),
     }

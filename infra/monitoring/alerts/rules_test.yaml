@@ -1068,16 +1068,16 @@ tests:
         alertname: 4s-logs-malformed
         exp_alerts:
           - exp_labels: {channel: info}
-  - name: logs_read_error_healthy_is_silent
+  - name: logs_unhealthy_healthy_is_silent
     interval: 1m
     input_series:
       - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="healthy"}'
         values: '13x30'
     alert_rule_test:
       - eval_time: 20m
-        alertname: 4s-logs-read-error
+        alertname: 4s-logs-component-unhealthy
         exp_alerts: []
-  - name: logs_read_error_unhealthy_5_min
+  - name: logs_unhealthy_unhealthy_5_min
     interval: 1m
     input_series:
       - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="healthy"}'
@@ -1086,32 +1086,32 @@ tests:
         values: '1x30'
     alert_rule_test:
       - eval_time: 4m
-        alertname: 4s-logs-read-error
+        alertname: 4s-logs-component-unhealthy
         exp_alerts: []
       - eval_time: 5m
-        alertname: 4s-logs-read-error
+        alertname: 4s-logs-component-unhealthy
         exp_alerts:
           - exp_labels: {channel: info}
-  - name: logs_read_error_short_blip_is_silent
+  - name: logs_unhealthy_short_blip_is_silent
     interval: 1m
     input_series:
       - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="unhealthy"}'
         values: '0x5 1x3 0x20'
     alert_rule_test:
       - eval_time: 10m
-        alertname: 4s-logs-read-error
+        alertname: 4s-logs-component-unhealthy
         exp_alerts: []
-  - name: logs_read_error_exited_counts
+  - name: logs_unhealthy_exited_counts
     interval: 1m
     input_series:
       - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="exited"}'
         values: '1x30'
     alert_rule_test:
       - eval_time: 6m
-        alertname: 4s-logs-read-error
+        alertname: 4s-logs-component-unhealthy
         exp_alerts:
           - exp_labels: {channel: info}
-  - name: logs_read_error_zero_is_silent
+  - name: logs_unhealthy_zero_is_silent
     interval: 1m
     input_series:
       - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="unhealthy"}'
@@ -1120,7 +1120,7 @@ tests:
         values: '0x30'
     alert_rule_test:
       - eval_time: 20m
-        alertname: 4s-logs-read-error
+        alertname: 4s-logs-component-unhealthy
         exp_alerts: []
   - name: logs_missing_requests_without_lines
     interval: 1m

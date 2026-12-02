@@ -86,8 +86,16 @@ class QueryTest(unittest.TestCase):
                 self.assertTrue(cases.TARGET in selector or cases.SELF in selector, (name, selector))
 
     def test_log_alerts_are_info(self):
-        for name in (cases.LOGS_DROPPED, cases.LOGS_MALFORMED, cases.LOGS_READ_ERROR, cases.LOGS_MISSING):
+        for name in (cases.LOGS_DROPPED, cases.LOGS_MALFORMED, cases.LOGS_UNHEALTHY, cases.LOGS_MISSING):
             self.assertEqual("info", cases.CHANNELS[name])
+
+    def test_component_alert_does_not_claim_read_errors(self):
+        # 파일 읽기 오류로는 구성 요소가 unhealthy가 되지 않는다(12/2 로컬 시험). 읽기 오류는 4s-logs-missing이 잡는다
+        self.assertEqual("4s-logs-component-unhealthy", cases.LOGS_UNHEALTHY)
+        self.assertNotIn("4s-logs-read-error", cases.CHANNELS)
+        queries = render.queries()
+        self.assertNotIn("읽기 오류 등", queries[cases.LOGS_UNHEALTHY])
+        self.assertIn("읽기 오류", queries[cases.LOGS_MISSING])
 
     def test_own_metrics_are_the_ones_alloy_sends(self):
         # image/config.alloy가 지표 경로로 보내는 자신의 지표 목록과 알림식이 쓰는 이름이 같아야 한다
