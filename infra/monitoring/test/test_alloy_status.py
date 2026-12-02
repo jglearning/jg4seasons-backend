@@ -4,6 +4,7 @@
 실행(저장소 최상위 폴더): python3 -m unittest discover -s infra/monitoring/test
 """
 import http.server
+import importlib.util
 import json
 import os
 import subprocess
@@ -41,8 +42,12 @@ def component(blue="up", green="down"):
     return json.dumps({"name": "prometheus.scrape", "debugInfo": [target("blue", blue), target("green", green)]})
 
 
-# 전송용 요청 로그(ADR 0044)를 읽고·거르고·보내는 구성 요소
-LOG_COMPONENTS = ("loki.source.file.nginx", "loki.process.nginx", "loki.write.logs")
+# 전송용 요청 로그(ADR 0044)를 읽고·거르고·보내는 구성 요소. 스크립트의 목록을 그대로 쓴다
+_SPEC = importlib.util.spec_from_file_location("alloy_status", SCRIPT)
+ALLOY_STATUS = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(ALLOY_STATUS)
+LOG_COMPONENTS = ALLOY_STATUS.LOG_COMPONENTS
+CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "image", "config.alloy")
 NOT_FOUND = object()  # 응답 404
 
 
@@ -155,6 +160,15 @@ class AlloyStatusTest(unittest.TestCase):
             code, out = self.run_tool(metrics(), component(), logs={"loki.write.logs": body})
             self.assertEqual(1, code, out)
             self.assertIn("logs=unknown", out)
+
+    def test_log_component_names_match_image_config(self):
+        # 설정에서 이름을 바꾸면 셋 다 404가 되어 absent(이전 이미지)로 조용히 통과한다. 이름이 설정에 있는지 묶어 둔다
+        with open(CONFIG, encoding="utf-8") as f:
+            config = f.read()
+        self.assertEqual(3, len(LOG_COMPONENTS))
+        for name in LOG_COMPONENTS:
+            kind, label = name.rsplit(".", 1)
+            self.assertIn('\n%s "%s" {' % (kind, label), config, name)
 
     def test_image_without_log_components_is_absent_and_ok(self):
         # #105 이전 이미지로 되돌릴 때: 세 구성 요소 모두 404(실제 Alloy v1.22.0 응답)면 로그 확인을 건너뛴다

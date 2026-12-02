@@ -299,7 +299,7 @@ wait_flow() {
 		# 정해진 모양일 때만 출력에 쓴다
 		[[ $line =~ ^(OK|WAIT|FAILED):\ scrape=[a-z]+\ sent=[a-z0-9]+\ failed=[a-z0-9]+\ logs=[a-z]+$ ]] || line="상태를 읽지 못했다"
 		[[ $rc == 0 && $line == OK:* ]] && return 0
-		PROBLEM="수집이나 전송을 확인하지 못했다($line)"
+		PROBLEM="수집·전송·요청 로그 구성 요소를 확인하지 못했다($line)"
 		[[ $rc == 2 ]] && return 1
 		((SECONDS < deadline)) || return 1
 		sleep 5

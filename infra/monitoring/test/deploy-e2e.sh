@@ -139,7 +139,7 @@ check "컨테이너가 그대로다" equal "$(alloy_state)" "$before"
 check "태그가 그대로다" equal "$(file_tag)" "$GOOD"
 
 echo "== 4. 새 이미지가 앱을 수집하지 못하면 이전 이미지로 되돌린다"
-deploy "수집 실패" $NO_SCRAPE "kept $GOOD: 수집이나 전송을 확인하지 못했다(WAIT: scrape=down" FLOW_TIMEOUT_SECONDS=100
+deploy "수집 실패" $NO_SCRAPE "kept $GOOD: 수집·전송·요청 로그 구성 요소를 확인하지 못했다(WAIT: scrape=down" FLOW_TIMEOUT_SECONDS=100
 check "이전 이미지가 실행 중이다" equal "$(alloy_tag) $(file_tag)" "$GOOD $GOOD"
 check "실패한 컨테이너의 로그를 권한 600으로 남긴다" equal \
 	"$(on sh -c "stat -c %a $DIR/state/failed-alloy.log; test -s $DIR/state/failed-alloy.log && echo saved" | paste -sd' ' -)" "600 saved"
