@@ -4,7 +4,7 @@
 # 1) 수정 시각이 72시간 넘은 access-*.log 삭제  2) 합계가 300MB를 넘으면 오래된 것부터 삭제
 # 최근 2시간 안에 바뀐 파일은 지우지 않는다(지금 쓰는 파일). 판단은 이름이 아니라 수정 시각: 서버(KST)와 Nginx 컨테이너(UTC)의 시간대가 달라도 맞게
 # 아직 Loki로 보내지 못한 파일도 지울 수 있다. 목표는 "72시간 또는 300MB 중 먼저 닿는 쪽까지 다시 보냄"
-# 마지막 줄: "pruned age=<수> size=<수> kept=<수> total_mb=<수>"(상한을 못 맞추면 끝에 " over_limit"), 실패하면 "FAILED: …"와 종료 1
+# 마지막 줄: "pruned age=<수> size=<수> kept=<수> total_mb=<수>"(상한을 못 맞추면 끝에 " over_limit"와 종료 3), 실패하면 "FAILED: …"와 종료 1
 set -uo pipefail
 
 readonly DIR="${1:-/opt/jg4seasons/nginx/ship}"
@@ -64,5 +64,9 @@ for entry in "${kept[@]}"; do
 done
 
 line="pruned age=$by_age size=$by_size kept=${#left[@]} total_mb=$((total / 1048576))"
-((total > MAX_BYTES)) && line+=" over_limit"
+if ((total > MAX_BYTES)); then
+	# 최근 2시간 파일만으로 상한을 넘음(요청 급증). 유닛이 실패로 보이게 3으로 끝낸다
+	echo "$line over_limit"
+	exit 3
+fi
 echo "$line"

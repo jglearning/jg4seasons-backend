@@ -28,23 +28,32 @@ make() {
 }
 
 @test "합계가 상한을 넘으면 오래된 파일부터 지워 상한 아래로 맞춘다" {
-	make access-a.log 400 600
+	# 이름 순서와 수정 시각 순서를 반대로: 이름이 아니라 수정 시각으로 고르는지 본다
+	make access-c.log 400 600
 	make access-b.log 400 500
-	make access-c.log 400 400
+	make access-a.log 400 400
 	run bash "$SCRIPT" "$DIR"
 	[ "$status" -eq 0 ]
-	[ ! -e "$DIR/access-a.log" ]
+	[ ! -e "$DIR/access-c.log" ]
 	[ -e "$DIR/access-b.log" ]
-	[ -e "$DIR/access-c.log" ]
+	[ -e "$DIR/access-a.log" ]
 	[[ "$output" == "pruned age=0 size=1 kept=2 "* ]]
 }
 
-@test "최근 2시간 안에 바뀐 파일은 상한을 넘어도 남기고 넘은 것을 알린다" {
+# 설치 순서상 타이머의 첫 실행은 Nginx 적용 전 빈 폴더에서 돈다
+@test "빈 폴더면 아무것도 지우지 않고 0으로 끝낸다" {
+	run bash "$SCRIPT" "$DIR"
+	[ "$status" -eq 0 ]
+	[ "$output" = "pruned age=0 size=0 kept=0 total_mb=0" ]
+}
+
+@test "최근 2시간 안에 바뀐 파일은 상한을 넘어도 남기고 넘은 것을 종료 코드 3으로 알린다" {
 	make access-old.log 600 300
 	# 최근 파일 하나만으로도 상한(1000)을 넘는다
 	make access-now.log 1200 30
 	run bash "$SCRIPT" "$DIR"
-	[ "$status" -eq 0 ]
+	# systemd 유닛이 실패로 보이게(주 1회 확인에서 드러남)
+	[ "$status" -eq 3 ]
 	[ ! -e "$DIR/access-old.log" ]
 	[ -e "$DIR/access-now.log" ]
 	[[ "$output" == *" over_limit" ]]
