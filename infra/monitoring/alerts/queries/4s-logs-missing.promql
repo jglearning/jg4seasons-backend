@@ -1,0 +1,7 @@
+# 4s-logs-missing: 10분 동안 앱 요청(/actuator 제외, Nginx를 거치지 않음)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. 폴더 연결·권한·Nginx 설정 문제. 읽은 줄 지표가 없어도 1
+# 생성 파일(render.py). Grafana 조건은 0보다 큼
+((sum(increase(http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",uri!~"/actuator.*"}[10m])) or vector(0)) >= bool 10)
+* (1 - (count(
+  (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+  or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+) or vector(0)))

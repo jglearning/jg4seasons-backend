@@ -54,6 +54,26 @@ def count(counter):
     return "(sum_over_time((sum(\n%s\n))[6m:1m] offset 1m) or vector(0))" % added
 
 
+def own(name, *conditions):
+    """Alloy 자신의 지표."""
+    return "%s{%s}" % (name, ",".join((cases.SELF,) + conditions))
+
+
+def grew(counter):
+    """10분 안에 늘었거나 새로 생긴 값이 있으면 1, 아니면 0.
+
+    increase()는 재시작으로 0부터 다시 센 값도 맞게 보지만 새 시계열의 첫 값은 세지 않는다.
+    처음 버릴 때·매시 새 파일이 생길 때 시계열이 생기므로 10분 전에 없던 시계열의 값도 본다.
+    사라진 시계열(지운 파일)은 어느 쪽에도 들어가지 않는다.
+    """
+    return "\n".join([
+        "(count(",
+        "  (sum(increase(%s[10m])) > 0)" % counter,
+        "  or (sum(%s unless %s offset 10m) > 0)" % (counter, counter),
+        ") or vector(0))",
+    ])
+
+
 def queries():
     """{알림 이름: 식}. 모든 식은 늘 값 하나(0이나 1)를 반환한다."""
     flush = 'uri="%s"' % cases.FLUSH_URI
@@ -73,6 +93,17 @@ def queries():
                            count(metric(cases.CODE_METRIC)) + " > bool 0"),
         cases.DOWN: ("두 슬롯 모두 앱 지표를 수집하지 못했거나 수집 상태가 없음. 정상 0, 장애와 데이터 없음 1",
                      "1 - (max(%s) or vector(0))" % metric("up")),
+        cases.LOGS_DROPPED: ("전송용 요청 로그를 Loki가 거부해(401·403·400 등) Alloy가 버렸음. 10분 안에 늘었으면 1",
+                             grew(own(cases.DROPPED_METRIC))),
+        cases.LOGS_MALFORMED: ("전송용 요청 로그에 한 줄 JSON 모양이 아닌 줄(잘린 줄 등)이 있어 버렸음. 10분 안에 늘었으면 1",
+                               grew(own(cases.MALFORMED_METRIC, 'reason="malformed"'))),
+        cases.LOGS_READ_ERROR: ("Alloy 구성 요소 중 정상(healthy)이 아닌 것이 있음(파일 읽기 오류 등). 5분 넘게 이어지면 알림",
+                                "(max(%s > 0) or vector(0)) > bool 0" % own(cases.HEALTH_METRIC, 'health_type!="healthy"')),
+        # Alloy가 멈추면 앱 요청 수도 없어 0이다(4s-metrics-down이 알린다)
+        cases.LOGS_MISSING: ("10분 동안 앱 요청(/actuator 제외, Nginx를 거치지 않음)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. "
+                             "폴더 연결·권한·Nginx 설정 문제. 읽은 줄 지표가 없어도 1",
+                             "((sum(increase(%s[10m])) or vector(0)) >= bool 10)\n* (1 - %s)"
+                             % (requests('uri!~"/actuator.*"'), grew(own(cases.READ_METRIC)))),
     }
     return {name: "# %s: %s\n# 생성 파일(render.py). Grafana 조건은 0보다 큼\n%s\n" % (name, note, body)
             for name, (note, body) in texts.items()}
@@ -85,8 +116,8 @@ def rules_yaml(all_queries):
         lines += ["      - alert: " + name, "        expr: |", "          ("]
         lines += ["            " + line for line in query.rstrip("\n").split("\n")]
         lines.append("          ) > 0")
-        if name == cases.DOWN:
-            lines.append("        for: 5m")
+        if name in cases.FOR:
+            lines.append("        for: " + cases.FOR[name])
         lines.append("        labels: {channel: %s}" % cases.CHANNELS[name])
     return "\n".join(lines) + "\n"
 

@@ -65,3 +65,46 @@ groups:
           ) > 0
         for: 5m
         labels: {channel: info}
+      - alert: 4s-logs-dropped
+        expr: |
+          (
+            # 4s-logs-dropped: 전송용 요청 로그를 Loki가 거부해(401·403·400 등) Alloy가 버렸음. 10분 안에 늘었으면 1
+            # 생성 파일(render.py). Grafana 조건은 0보다 큼
+            (count(
+              (sum(increase(loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+              or (sum(loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+            ) or vector(0))
+          ) > 0
+        labels: {channel: info}
+      - alert: 4s-logs-malformed
+        expr: |
+          (
+            # 4s-logs-malformed: 전송용 요청 로그에 한 줄 JSON 모양이 아닌 줄(잘린 줄 등)이 있어 버렸음. 10분 안에 늘었으면 1
+            # 생성 파일(render.py). Grafana 조건은 0보다 큼
+            (count(
+              (sum(increase(loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",reason="malformed"}[10m])) > 0)
+              or (sum(loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",reason="malformed"} unless loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",reason="malformed"} offset 10m) > 0)
+            ) or vector(0))
+          ) > 0
+        labels: {channel: info}
+      - alert: 4s-logs-read-error
+        expr: |
+          (
+            # 4s-logs-read-error: Alloy 구성 요소 중 정상(healthy)이 아닌 것이 있음(파일 읽기 오류 등). 5분 넘게 이어지면 알림
+            # 생성 파일(render.py). Grafana 조건은 0보다 큼
+            (max(alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",health_type!="healthy"} > 0) or vector(0)) > bool 0
+          ) > 0
+        for: 5m
+        labels: {channel: info}
+      - alert: 4s-logs-missing
+        expr: |
+          (
+            # 4s-logs-missing: 10분 동안 앱 요청(/actuator 제외, Nginx를 거치지 않음)이 10건 이상인데 Alloy가 읽은 줄이 늘지 않음. 폴더 연결·권한·Nginx 설정 문제. 읽은 줄 지표가 없어도 1
+            # 생성 파일(render.py). Grafana 조건은 0보다 큼
+            ((sum(increase(http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",uri!~"/actuator.*"}[10m])) or vector(0)) >= bool 10)
+            * (1 - (count(
+              (sum(increase(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"}[10m])) > 0)
+              or (sum(loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} unless loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod"} offset 10m) > 0)
+            ) or vector(0)))
+          ) > 0
+        labels: {channel: info}

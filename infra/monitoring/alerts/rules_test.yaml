@@ -916,3 +916,341 @@ tests:
         alertname: 4s-metrics-down
         exp_alerts:
           - exp_labels: {channel: info}
+  - name: logs_dropped_absent_is_silent
+    interval: 1m
+    input_series:
+      - series: 'other_metric{env="prod"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: 4s-logs-dropped
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-logs-dropped
+        exp_alerts: []
+  - name: logs_dropped_zero_is_silent
+    interval: 1m
+    input_series:
+      - series: 'loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",host="logs.example",reason="ingester_error",tenant=""}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: 4s-logs-dropped
+        exp_alerts: []
+  - name: logs_dropped_increase
+    interval: 1m
+    input_series:
+      - series: 'loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",host="logs.example",reason="ingester_error",tenant=""}'
+        values: '0x10 5x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-logs-dropped
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: 4s-logs-dropped
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 19m
+        alertname: 4s-logs-dropped
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 21m
+        alertname: 4s-logs-dropped
+        exp_alerts: []
+  - name: logs_dropped_new_series_first_value
+    interval: 1m
+    input_series:
+      - series: 'other_metric{env="prod"}'
+        values: '1x40'
+      - series: 'loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",host="logs.example",reason="ingester_error",tenant=""}'
+        values: '_x10 3x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: 4s-logs-dropped
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: 4s-logs-dropped
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 19m
+        alertname: 4s-logs-dropped
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 20m
+        alertname: 4s-logs-dropped
+        exp_alerts: []
+  - name: logs_dropped_after_alloy_restart
+    interval: 1m
+    input_series:
+      - series: 'loki_write_dropped_entries_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",host="logs.example",reason="ingester_error",tenant=""}'
+        values: '5x10 0 2x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-logs-dropped
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-logs-dropped
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: logs_malformed_absent_is_silent
+    interval: 1m
+    input_series:
+      - series: 'other_metric{env="prod"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: 4s-logs-malformed
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-logs-malformed
+        exp_alerts: []
+  - name: logs_malformed_zero_is_silent
+    interval: 1m
+    input_series:
+      - series: 'loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.process.nginx",component_path="/",reason="malformed"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: 4s-logs-malformed
+        exp_alerts: []
+  - name: logs_malformed_increase
+    interval: 1m
+    input_series:
+      - series: 'loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.process.nginx",component_path="/",reason="malformed"}'
+        values: '0x10 5x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-logs-malformed
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: 4s-logs-malformed
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 19m
+        alertname: 4s-logs-malformed
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 21m
+        alertname: 4s-logs-malformed
+        exp_alerts: []
+  - name: logs_malformed_new_series_first_value
+    interval: 1m
+    input_series:
+      - series: 'other_metric{env="prod"}'
+        values: '1x40'
+      - series: 'loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.process.nginx",component_path="/",reason="malformed"}'
+        values: '_x10 3x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: 4s-logs-malformed
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: 4s-logs-malformed
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 19m
+        alertname: 4s-logs-malformed
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 20m
+        alertname: 4s-logs-malformed
+        exp_alerts: []
+  - name: logs_malformed_after_alloy_restart
+    interval: 1m
+    input_series:
+      - series: 'loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.process.nginx",component_path="/",reason="malformed"}'
+        values: '5x10 0 2x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-logs-malformed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-logs-malformed
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: logs_read_error_healthy_is_silent
+    interval: 1m
+    input_series:
+      - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="healthy"}'
+        values: '13x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: 4s-logs-read-error
+        exp_alerts: []
+  - name: logs_read_error_unhealthy_5_min
+    interval: 1m
+    input_series:
+      - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="healthy"}'
+        values: '12x30'
+      - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="unhealthy"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: 4s-logs-read-error
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: 4s-logs-read-error
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: logs_read_error_short_blip_is_silent
+    interval: 1m
+    input_series:
+      - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="unhealthy"}'
+        values: '0x5 1x3 0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-logs-read-error
+        exp_alerts: []
+  - name: logs_read_error_exited_counts
+    interval: 1m
+    input_series:
+      - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="exited"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: 4s-logs-read-error
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: logs_read_error_zero_is_silent
+    interval: 1m
+    input_series:
+      - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="unhealthy"}'
+        values: '0x30'
+      - series: 'alloy_component_controller_running_components{job="jg4seasons-alloy",service="jg4seasons",env="prod",controller_id="",controller_path="/",health_type="unknown"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: 4s-logs-read-error
+        exp_alerts: []
+  - name: logs_missing_requests_without_lines
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/student/home",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-logs-missing
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: logs_missing_lines_read_is_normal
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/student/home",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0+2x30'
+      - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T08.log"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+  - name: logs_missing_reading_stopped
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/student/home",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0+2x30'
+      - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T08.log"}'
+        values: '0+2x10 20x20'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: 4s-logs-missing
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: logs_missing_new_hour_file_counts
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/student/home",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0+2x30'
+      - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T08.log"}'
+        values: '0+2x10 20x20'
+      - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T09.log"}'
+        values: '_x10 0+2x19'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+  - name: logs_missing_new_file_first_value
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/student/home",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0+2x30'
+      - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T08.log"}'
+        values: '0+2x10 20x20'
+      - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T09.log"}'
+        values: '_x15 7x14'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+  - name: logs_missing_deleted_file_is_not_missing
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/student/home",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0+2x30'
+      - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T08.log"}'
+        values: '500x10'
+      - series: 'loki_source_file_read_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",component_id="loki.source.file.nginx",component_path="/",path="/logs/access-2026-12-02T09.log"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+  - name: logs_missing_quiet_night_is_silent
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/api/v1/student/home",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0x5 1x5 2x5 3x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+  - name: logs_missing_actuator_only_is_silent
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue"}'
+        values: '-3600x40'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/actuator/prometheus",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0+5x30'
+      - series: 'http_server_requests_seconds_count{job="jg4seasons-app",service="jg4seasons",env="prod",slot="blue",method="POST",uri="/actuator/health/readiness",status="200",outcome="SUCCESS",exception="none",error="none"}'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-logs-missing
+        exp_alerts: []
+  - name: logs_missing_alloy_stopped_is_silent
+    interval: 1m
+    input_series:
+      - series: 'other_metric{env="prod"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-logs-missing
+        exp_alerts: []

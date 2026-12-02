@@ -1,0 +1,6 @@
+# 4s-logs-malformed: 전송용 요청 로그에 한 줄 JSON 모양이 아닌 줄(잘린 줄 등)이 있어 버렸음. 10분 안에 늘었으면 1
+# 생성 파일(render.py). Grafana 조건은 0보다 큼
+(count(
+  (sum(increase(loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",reason="malformed"}[10m])) > 0)
+  or (sum(loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",reason="malformed"} unless loki_process_dropped_lines_total{job="jg4seasons-alloy",service="jg4seasons",env="prod",reason="malformed"} offset 10m) > 0)
+) or vector(0))

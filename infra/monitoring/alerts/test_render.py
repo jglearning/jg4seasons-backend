@@ -74,15 +74,29 @@ class CheckTest(unittest.TestCase):
 
 
 class QueryTest(unittest.TestCase):
-    def test_five_alerts(self):
+    def test_nine_alerts(self):
+        self.assertEqual(9, len(cases.CHANNELS))
         self.assertEqual(set(cases.CHANNELS), set(render.queries()))
 
-    def test_every_selector_is_limited_to_our_app(self):
+    def test_every_selector_is_limited_to_our_app_or_our_alloy(self):
         for name, query in render.queries().items():
             selectors = re.findall(r"\w+\{([^}]*)\}", query)
             self.assertTrue(selectors, name)
             for selector in selectors:
-                self.assertIn(cases.TARGET, selector, name)
+                self.assertTrue(cases.TARGET in selector or cases.SELF in selector, (name, selector))
+
+    def test_log_alerts_are_info(self):
+        for name in (cases.LOGS_DROPPED, cases.LOGS_MALFORMED, cases.LOGS_READ_ERROR, cases.LOGS_MISSING):
+            self.assertEqual("info", cases.CHANNELS[name])
+
+    def test_own_metrics_are_the_ones_alloy_sends(self):
+        # image/config.alloy가 지표 경로로 보내는 자신의 지표 목록과 알림식이 쓰는 이름이 같아야 한다
+        config = (REPO / "infra/monitoring/image/config.alloy").read_bytes().decode("utf-8")
+        for metric in (cases.DROPPED_METRIC, cases.MALFORMED_METRIC, cases.READ_METRIC, cases.HEALTH_METRIC):
+            self.assertIn(metric.replace("loki_write_dropped_entries_total", "loki_write_(sent|dropped)_entries_total"),
+                          config)
+        self.assertIn('replacement  = "jg4seasons-alloy"', config)
+        self.assertIn('job="jg4seasons-alloy"', cases.SELF)
 
     def test_rule_is_the_query_above_zero(self):
         rules = render.outputs()["rules.yaml"]
