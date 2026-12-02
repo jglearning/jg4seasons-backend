@@ -11,6 +11,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Nginx가 쓰는 전송용 로그 폴더(infra/app/compose.yaml)와 Alloy가 읽는 위치(image/config.alloy)
+LOGS_SOURCE = "/opt/jg4seasons/nginx/ship"
+LOGS_TARGET = "/logs"
 
 
 def bridge_names(path):
@@ -35,8 +38,17 @@ def problems(config):
     need(not alloy.get("ports"), "ports must not exist")
     for key in ("privileged", "network_mode", "pid", "cap_add", "devices"):
         need(not alloy.get(key), "%s must not be set" % key)
+    # 서버 폴더는 전송용 로그(ADR 0044) 하나만, 읽기 전용으로. docker.sock 같은 다른 경로는 안 된다
+    binds = []
     for volume in alloy.get("volumes") or []:
+        if volume.get("type") == "bind" and volume.get("target") == LOGS_TARGET:
+            binds.append(volume)
+            continue
         need(volume.get("type") == "volume", "only named volumes (no host paths or docker.sock): %s" % volume.get("source"))
+    need(len(binds) == 1, "%s must be mounted exactly once: %d" % (LOGS_TARGET, len(binds)))
+    for bind in binds:
+        need(bind.get("source") == LOGS_SOURCE and bind.get("read_only") is True,
+             "%s must be %s read only" % (LOGS_TARGET, LOGS_SOURCE))
 
     nets = alloy.get("networks") or {}
     need(set(nets) == {"app", "egress"}, "networks must be app and egress: %s" % sorted(nets))
