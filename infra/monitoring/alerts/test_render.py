@@ -1,0 +1,111 @@
+# -*- coding: utf-8 -*-
+"""render.py 시험. 실행: python -m unittest discover -s infra/monitoring/alerts"""
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+sys.path.insert(0, str(HERE))
+
+import cases  # noqa: E402
+import render  # noqa: E402
+
+
+class CheckTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.tmp))
+        self.dir = self.tmp / "alerts"
+        shutil.copytree(str(HERE), str(self.dir), ignore=shutil.ignore_patterns("__pycache__"))
+
+    def run_render(self, *args):
+        result = subprocess.run([sys.executable, str(self.dir / "render.py")] + list(args),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return result.returncode, result.stdout.decode("utf-8")
+
+    def test_committed_files_are_current(self):
+        code, out = self.run_render("--check")
+        self.assertEqual(0, code, out)
+
+    def test_changed_query_fails_and_is_named(self):
+        path = self.dir / "queries" / "4s-api-5xx.promql"
+        path.write_bytes(path.read_bytes().replace(b">= bool 3", b">= bool 1"))
+        code, out = self.run_render("--check")
+        self.assertEqual(1, code)
+        self.assertIn("4s-api-5xx.promql", out)
+
+    def test_missing_file_fails(self):
+        (self.dir / "rules.yaml").unlink()
+        code, out = self.run_render("--check")
+        self.assertEqual(1, code)
+        self.assertIn("rules.yaml", out)
+
+    def test_leftover_query_fails(self):
+        (self.dir / "queries" / "4s-old.promql").write_bytes(b"1\n")
+        code, out = self.run_render("--check")
+        self.assertEqual(1, code)
+        self.assertIn("4s-old.promql", out)
+
+    def test_crlf_file_fails(self):
+        path = self.dir / "rules.yaml"
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        self.assertEqual(1, self.run_render("--check")[0])
+
+    def test_check_writes_nothing(self):
+        path = self.dir / "rules.yaml"
+        path.write_bytes(b"changed\n")
+        self.run_render("--check")
+        self.assertEqual(b"changed\n", path.read_bytes())
+
+    def test_render_restores_files_with_lf(self):
+        shutil.rmtree(str(self.dir / "queries"))
+        (self.dir / "rules.yaml").unlink()
+        self.assertEqual(0, self.run_render()[0])
+        self.assertNotIn(b"\r", (self.dir / "rules.yaml").read_bytes())
+        self.assertEqual(0, self.run_render("--check")[0])
+
+    def test_unknown_option_fails(self):
+        self.assertEqual(2, self.run_render("--chekc")[0])
+
+
+class QueryTest(unittest.TestCase):
+    def test_five_alerts(self):
+        self.assertEqual(set(cases.CHANNELS), set(render.queries()))
+
+    def test_every_selector_is_limited_to_our_app(self):
+        for name, query in render.queries().items():
+            selectors = re.findall(r"\w+\{([^}]*)\}", query)
+            self.assertTrue(selectors, name)
+            for selector in selectors:
+                self.assertIn(cases.TARGET, selector, name)
+
+    def test_rule_is_the_query_above_zero(self):
+        rules = render.outputs()["rules.yaml"]
+        for name, query in render.queries().items():
+            body = "".join("            " + line + "\n" for line in query.rstrip("\n").split("\n"))
+            self.assertIn("      - alert: %s\n        expr: |\n          (\n%s          ) > 0\n" % (name, body), rules)
+
+    def test_grouping_labels_match_the_app_metric_test(self):
+        # 앱 지표에 라벨이 생기면 MetricsEndpointTest가 실패하고, 그 목록을 고치면 이 테스트가 알림식도 고치게 한다
+        path = REPO / "src/test/java/com/jglearning/jg4seasons/infra/MetricsEndpointTest.java"
+        source = path.read_bytes().decode("utf-8")
+        method = source[source.index("요청_수_지표의_라벨은_정해진_6개뿐이다"):]
+        listed = re.search(r"containsExactlyInAnyOrder\(([^)]*)\)", method).group(1)
+        self.assertEqual(set(re.findall(r'"(\w+)"', listed)) | {"slot"}, set(render.GROUP_LABELS))
+        self.assertIn("max by (%s)" % ", ".join(render.GROUP_LABELS), render.queries()[cases.API])
+
+
+    def test_flush_uri_matches_the_controller(self):
+        # 경로가 바뀌면 flush 오류가 다른 API 알림(3건 기준, 비율 없음)으로 넘어간다
+        path = REPO / "src/main/java/com/jglearning/jg4seasons/listening/web/FlushController.java"
+        source = path.read_bytes().decode("utf-8")
+        self.assertTrue('value = "%s"' % cases.FLUSH_URI in source, "FlushController에 %s 경로가 없다" % cases.FLUSH_URI)
+
+
+if __name__ == "__main__":
+    unittest.main()

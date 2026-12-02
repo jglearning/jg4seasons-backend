@@ -1,0 +1,67 @@
+// 운영 앱의 지표를 1분마다 읽어 관리형 저장소로 보낸다.
+// 전송 주소·사용자·토큰은 환경 변수로만 받는다(비어 있으면 entrypoint.sh가 시작하지 않는다).
+// 두 슬롯을 늘 모두 읽는다. 배포할 때가 아니면 한 슬롯은 꺼져 있어 up이 0인 것이 정상이다.
+// 알림식은 job·service·env·slot 라벨을 쓴다. 바꾸면 알림식(infra/monitoring/alerts)도 함께 바꾼다.
+prometheus.scrape "app" {
+	targets = [
+		{
+			"__address__" = "app-blue:8080",
+			"service"     = "jg4seasons",
+			"env"         = "prod",
+			"slot"        = "blue",
+		},
+		{
+			"__address__" = "app-green:8080",
+			"service"     = "jg4seasons",
+			"env"         = "prod",
+			"slot"        = "green",
+		},
+	]
+	job_name        = "jg4seasons-app"
+	metrics_path    = "/actuator/prometheus"
+	scrape_interval = "60s"
+	scrape_timeout  = "10s"
+	forward_to      = [prometheus.relabel.app.receiver]
+}
+
+// 시계열은 앱이 아니라 여기서 줄인다. 앱에서 일부 요청에만 응답 시간 구간을 넣으면 /actuator/prometheus 전체를 읽지 못한다.
+prometheus.relabel "app" {
+	// 4xx는 응답 시간 구간(_bucket)만 뺀다. 요청 수·합계·최댓값(_count·_sum·_max)은 보낸다. 여러 라벨은 ;로 이어서 비교한다
+	rule {
+		source_labels = ["__name__", "outcome"]
+		regex         = "http_server_requests_seconds_bucket;CLIENT_ERROR"
+		action        = "drop"
+	}
+
+	// 쓰지 않는 Spring 내부 지표
+	rule {
+		source_labels = ["__name__"]
+		regex         = "spring_(data_repository|security)_.*"
+		action        = "drop"
+	}
+
+	// path 라벨에 앱을 실행한 폴더의 전체 경로가 들어 있다
+	rule {
+		source_labels = ["__name__"]
+		regex         = "disk_(free|total)_bytes"
+		action        = "drop"
+	}
+
+	forward_to = [prometheus.remote_write.metrics.receiver]
+}
+
+prometheus.remote_write "metrics" {
+	endpoint {
+		url = sys.env("REMOTE_WRITE_URL")
+
+		basic_auth {
+			username = sys.env("REMOTE_WRITE_USER")
+			password = sys.env("REMOTE_WRITE_TOKEN")
+		}
+	}
+
+	// 전송이 끊기면 디스크(WAL)에 두었다가 다시 보낸다. 최대 8시간(기본값과 같지만 명시한다)
+	wal {
+		max_keepalive_time = "8h"
+	}
+}

@@ -1,0 +1,135 @@
+# -*- coding: utf-8 -*-
+"""alloy-status.py의 판단. 가짜 Alloy 관리 화면에 실제 Alloy v1.22.0과 같은 모양의 응답을 넣는다.
+
+실행(저장소 최상위 폴더): python3 -m unittest discover -s infra/monitoring/test
+"""
+import http.server
+import json
+import os
+import subprocess
+import sys
+import threading
+import unittest
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "alloy-status.py")
+SECRET = "SECRET-IN-ERROR"
+
+
+def metrics(in_total="302", pending="0", failed="0"):
+    """None이면 그 지표가 없다."""
+    label = '{component_id="prometheus.remote_write.metrics",component_path="/",remote_name="x",url="https://%s/push"}' % SECRET
+    lines = ["# HELP prometheus_remote_storage_samples_total x",
+             "prometheus_remote_storage_samples_total%s 99999" % label]
+    for name, value in (("in_total", in_total), ("pending", pending), ("failed_total", failed)):
+        if value is not None:
+            # in_total에는 전송 주소 라벨이 없다
+            lines.append("prometheus_remote_storage_samples_%s%s %s" % (name, "" if name == "in_total" else label, value))
+    return "\n".join(lines) + "\n"
+
+
+def target(slot, health):
+    def attr(name, value):
+        return {"name": name, "type": "attr", "value": {"type": "string", "value": value}}
+    labels = [{"key": k, "value": {"type": "string", "value": v}} for k, v in (("env", "prod"), ("slot", slot))]
+    return {"name": "target", "type": "block", "body": [
+        attr("job", "jg4seasons-app"), attr("url", "http://app-%s:8080/actuator/prometheus" % slot), attr("health", health),
+        {"name": "labels", "type": "attr", "value": {"type": "object", "value": labels}},
+        attr("last_error", SECRET)]}
+
+
+def component(blue="up", green="down"):
+    return json.dumps({"name": "prometheus.scrape", "debugInfo": [target("blue", blue), target("green", green)]})
+
+
+class AlloyStatusTest(unittest.TestCase):
+    def run_tool(self, metrics_body, component_body, slot="blue"):
+        answers = {"/metrics": metrics_body, "/api/v0/web/components/prometheus.scrape.app": component_body}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = answers.get(self.path)
+                self.send_response(200 if body is not None else 500)
+                self.end_headers()
+                self.wfile.write((body or SECRET).encode("utf-8"))
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        try:
+            return self.run_url("http://127.0.0.1:%d" % server.server_port, slot)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def run_url(self, url, slot="blue"):
+        result = subprocess.run([sys.executable, SCRIPT, slot, url], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+        out = result.stdout.decode("utf-8")
+        self.assertNotIn(SECRET, out)  # 전송 주소와 오류 내용은 공개 로그에 남을 수 있다
+        self.assertNotIn("Traceback", out)
+        return result.returncode, out.strip()
+
+    def test_scraped_and_sent(self):
+        # 실제 앱을 켠 직후의 값: 수집 1회 151개(앱 146 + 꺼진 슬롯 5)
+        self.assertEqual((0, "OK: scrape=up sent=151 failed=0"), self.run_tool(metrics("151"), component()))
+
+    def test_only_the_active_slot_matters(self):
+        self.assertEqual(0, self.run_tool(metrics(), component("down", "up"), "green")[0])
+        self.assertEqual((1, "WAIT: scrape=down sent=302 failed=0"), self.run_tool(metrics(), component("down", "up"), "blue"))
+
+    def test_not_scraped_yet(self):
+        self.assertEqual((1, "WAIT: scrape=unknown sent=302 failed=0"), self.run_tool(metrics(), component("unknown", "unknown")))
+
+    def test_scrape_fail_send_ok_is_not_success(self):
+        # 실제 값: 약 80초 동안 up 같은 값만 15개를 보냈다
+        self.assertEqual((1, "WAIT: scrape=down sent=15 failed=0"), self.run_tool(metrics("15"), component("down")))
+
+    def test_scrape_up_with_too_few_samples_is_not_success(self):
+        self.assertEqual(1, self.run_tool(metrics("119"), component())[0])
+        self.assertEqual(0, self.run_tool(metrics("120"), component())[0])
+
+    def test_scrape_and_send_503_is_not_success(self):
+        self.assertEqual((1, "WAIT: scrape=down sent=0 failed=0"), self.run_tool(metrics("15", "15"), component("down")))
+
+    def test_send_503_is_not_success(self):
+        # 실제 값: 115개가 모두 대기 중이고, 재시도는 samples_total에만 더해진다
+        self.assertEqual((1, "WAIT: scrape=up sent=0 failed=0"), self.run_tool(metrics("115", "115"), component()))
+
+    def test_send_400_is_not_success(self):
+        # 거부된 값은 다시 보내지 않으므로 더 기다리지 않는다
+        self.assertEqual((2, "FAILED: scrape=up sent=0 failed=1890"), self.run_tool(metrics("1890", "0", "1890"), component()))
+
+    def test_one_rejected_sample_is_a_failure(self):
+        self.assertEqual((2, "FAILED: scrape=up sent=499 failed=1"), self.run_tool(metrics("500", "0", "1"), component()))
+
+    def test_missing_or_bad_metric_is_unknown(self):
+        for body in (metrics(None), metrics(pending=None), metrics(failed=None), metrics("NaN"), metrics("+Inf"), metrics("x"),
+                     metrics("-5"), metrics("10", "20"), ""):
+            code, out = self.run_tool(body, component())
+            self.assertEqual(1, code, out)
+            self.assertIn("sent=unknown", out)
+
+    def test_more_than_one_queue_is_unknown(self):
+        # 전송 대상이 둘이면 어느 쪽이 성공했는지 알 수 없다
+        self.assertIn("sent=unknown", self.run_tool(metrics() + metrics(), component())[1])
+
+    def test_bad_component_answer_is_unknown(self):
+        duplicate = json.dumps({"debugInfo": [target("blue", "up"), target("blue", "up")]})
+        for body in ("", "<html>", "[]", "{}", json.dumps({"debugInfo": None}), json.dumps({"debugInfo": [{"body": 1}]}),
+                     json.dumps({"debugInfo": [target("green", "up")]}), duplicate, None):
+            code, out = self.run_tool(metrics(), body)
+            self.assertEqual(1, code, out)
+            self.assertIn("scrape=unknown", out)
+
+    def test_alloy_is_not_listening(self):
+        self.assertEqual((1, "WAIT: scrape=unknown sent=unknown failed=unknown"), self.run_url("http://127.0.0.1:1"))
+
+    def test_bad_arguments(self):
+        for args in ([], ["red"], ["blue", "http://127.0.0.1:1", "x"]):
+            result = subprocess.run([sys.executable, SCRIPT] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+            self.assertEqual(3, result.returncode)
+
+
+if __name__ == "__main__":
+    unittest.main()

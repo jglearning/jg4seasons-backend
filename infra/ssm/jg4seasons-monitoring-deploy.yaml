@@ -1,0 +1,17 @@
+# SSM 문서 jg4seasons-monitoring-deploy (명령 문서). 감시 배포 역할은 이 문서만 보낼 수 있다(AWS-RunShellScript와 앱 배포 문서는 못 보낸다).
+# 받는 값은 이미지 태그(커밋 SHA) 하나뿐이라, 서버에서 할 수 있는 일은 "감시 이미지로 배포" 하나다. 앱은 바꾸지 않는다.
+# 실행 제한(600초)은 deploy.sh의 TIME_BUDGET(560초)보다 길어야 한다. 짧으면 되돌리는 도중에 끊길 수 있다.
+schemaVersion: "2.2"
+description: "Deploy the monitoring container (Alloy) only. Takes one image tag (commit SHA) only."
+parameters:
+  ImageTag:
+    type: String
+    description: "Image tag to deploy (40-char commit SHA)"
+    allowedPattern: "^[0-9a-f]{40}$"
+mainSteps:
+  - action: aws:runShellScript
+    name: deploy
+    inputs:
+      timeoutSeconds: "600"
+      runCommand:
+        - "/opt/jg4seasons-monitoring/bin/deploy.sh {{ ImageTag }}"

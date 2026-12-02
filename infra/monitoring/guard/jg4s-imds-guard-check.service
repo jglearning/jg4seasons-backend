@@ -1,0 +1,11 @@
+# 차단 규칙을 확인하고 없으면 Alloy만 멈춘다. 타이머가 실행한다.
+[Unit]
+Description=Check the metadata block and stop Alloy when it is missing
+# 부팅할 때는 Docker가 켜진 뒤에 확인한다. Docker를 켜지는 않는다
+After=jg4s-imds-guard.service docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/jg4seasons-monitoring/bin/guard-check.sh
+# 명령마다 제한 시간이 있다(guard-check.sh). 모두 더한 시간보다 길게
+TimeoutStartSec=120

@@ -1,0 +1,47 @@
+# 운영 감시 컨테이너(Alloy). 서버에서는 /opt/jg4seasons-monitoring/compose.yaml이다. 앱의 compose와 따로 배포한다(ADR 0042).
+# 언제나 이렇게 부른다:
+#   docker compose -p jg4seasons-monitoring -f /opt/jg4seasons-monitoring/compose.yaml --env-file /opt/jg4seasons-monitoring/runtime/compose.env …
+# 켜기 전에 메타데이터 차단 규칙(guard/imds.nft)이 있어야 한다. 없으면 1분 안팎에 guard-check.sh가 멈춘다.
+name: jg4seasons-monitoring
+
+services:
+  alloy:
+    image: ${ECR_REGISTRY:?compose.env에 ECR_REGISTRY가 없다}/jg4seasons-monitoring-alloy:${ALLOY_TAG:?compose.env에 ALLOY_TAG가 없다}
+    # 전송 주소·사용자·토큰(권한 600). 하나라도 비면 이미지의 entrypoint.sh가 시작하지 않는다
+    env_file: /opt/jg4seasons-monitoring/runtime/alloy.env
+    user: "473:473"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    # Docker 소켓과 서버의 폴더는 연결하지 않는다
+    volumes:
+      - alloy-data:/var/lib/alloy/data
+    # 외부로 여는 포트(ports)는 없다
+    networks:
+      # 앱의 지표를 읽는 데만 쓴다
+      app:
+        gw_priority: 0
+      # 기본 경로. 값이 바뀌어 앱 네트워크로 나가면 메타데이터 차단을 지나치므로 바꾸지 않는다(test/guard.sh가 확인한다)
+      egress:
+        gw_priority: 1
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  alloy-data:
+
+networks:
+  # 앱의 compose가 만든 네트워크
+  app:
+    name: jg4seasons_default
+    external: true
+  # 차단 규칙이 이 브리지 이름을 기준으로 막는다(guard/imds.nft)
+  egress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-jg4smon
