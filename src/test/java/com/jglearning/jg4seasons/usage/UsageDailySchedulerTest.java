@@ -3,6 +3,7 @@ package com.jglearning.jg4seasons.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jglearning.jg4seasons.MutableClock;
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -12,9 +13,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.task.TaskSchedulingAutoConfiguration;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -70,11 +74,14 @@ class UsageDailySchedulerTest {
     }
 
     @Test
-    void 채점_워커를_꺼도_사용량_예약은_남는다() {
-        runner.withPropertyValues("jg4seasons.word-test.worker.scheduled=false").run(context -> {
-            assertThat(context).hasSingleBean(UsageDailyScheduler.class);
-            assertThat(context).hasSingleBean(ScheduledAnnotationBeanPostProcessor.class);
-        });
+    void 운영_설정은_예약_스레드_2개와_사용량_예약_켜짐() throws IOException {
+        // 아래 스레드 테스트는 값을 스스로 넣는다 — 운영 파일에서 이 줄이 빠지면 스레드 1개로 채점 워커와 줄을 서므로 파일 값을 따로 본다
+        PropertySource<?> yaml = new YamlPropertySourceLoader()
+                .load("application", new ClassPathResource("application.yaml"))
+                .getFirst();
+
+        assertThat(yaml.getProperty("spring.task.scheduling.pool.size")).hasToString("2");
+        assertThat(yaml.getProperty("jg4seasons.usage.daily.scheduled")).hasToString("true");
     }
 
     @Test

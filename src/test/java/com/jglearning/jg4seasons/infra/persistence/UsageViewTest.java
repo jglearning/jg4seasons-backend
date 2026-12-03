@@ -170,6 +170,23 @@ class UsageViewTest {
     }
 
     @Test
+    void 다른_학원의_저장_날짜는_섞이지_않는다() {
+        // 섞이면 저장이 멈춘 학원도 다른 학원의 최신 날짜로 보여 저장 지연 알림이 울리지 않는다
+        jdbc.update(
+                "update academy set created_at = ? where id = ?",
+                LocalDateTime.of(2026, 11, 20, 16, 0),
+                otherAcademyId);
+        jdbc.update(
+                "insert into usage_daily (academy_id, usage_date, listened_students, listened_tracks, completed_lessons)"
+                        + " values (?, ?, 0, 0, 0)",
+                academyId,
+                LocalDate.of(2026, 12, 1));
+
+        assertThat(latest(academyId)).isEqualTo(1796050800L);
+        assertThat(latest(otherAcademyId)).isEqualTo(1795100400L);
+    }
+
+    @Test
     void DB_세션_시간대는_UTC다() {
         // 구간·학원의 created_at은 DB 기본값(CURRENT_TIMESTAMP)이라 세션 시간대가 UTC가 아니면 날짜가 밀린다
         assertThat(jdbc.queryForObject("select timestampdiff(second, utc_timestamp(), now())", Long.class))

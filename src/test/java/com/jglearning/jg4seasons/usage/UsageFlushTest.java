@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 실제 flush와 사용량(이슈 #100 완료 조건): 새 구간이 저장되면 오늘 뷰와 일별 계산이 함께 늘고 서로 같다. 같은 요청 재전송·전부 버려진 요청은 둘 다 그대로. 뷰는 DB 시각,
+ * 실제 flush와 사용량(이슈 #100 완료 조건): 새 구간이 저장되면 오늘 뷰와 일별 계산이 함께 늘고 서로 같다. 전부 버려진 요청과 어제 받은 구간의 재전송은 둘 다 그대로. 뷰는 DB 시각,
  * 구간 created_at도 DB 시각이라 테스트 시계를 DB 지금 시각에 맞춘다. 한국 자정 60초 전이면 건너뛴다.
  */
 @IntegrationTest
@@ -112,7 +112,7 @@ class UsageFlushTest {
     }
 
     @Test
-    void 새_구간은_뷰와_일별_계산을_함께_늘리고_재전송과_버려진_요청은_그대로() {
+    void 새_구간은_뷰와_일별_계산을_함께_늘리고_버려진_요청은_그대로() {
         long stays = enrolledStudent("남는 학생");
         long inactive = enrolledStudent("비활성 될 학생");
         long leaving = enrolledStudent("나갈 학생");
@@ -126,10 +126,41 @@ class UsageFlushTest {
         flush(stays, session, "p1:us_w", 0, 1000);
         assertThat(counts()).as("새 구간").containsExactly(3, 3, 3, 3);
 
-        flush(stays, session, "p1:us_w", 0, 1000);
-        assertThat(counts()).as("같은 요청 재전송").containsExactly(3, 3, 3, 3);
-
         flush(stays, UUID.randomUUID().toString(), "p1:us_m", -5, 100);
         assertThat(counts()).as("전부 버려진 요청").containsExactly(3, 3, 3, 3);
+    }
+
+    @Test
+    void 어제_받은_구간을_오늘_다시_보내도_오늘_값과_구간_행이_그대로() {
+        // 같은 날 재전송은 이미 세어진 쌍이라 값이 변할 수 없다 — 날을 넘겨야 중복 저장이 오늘 값으로 드러난다
+        long student = enrolledStudent("어제 들은 학생");
+        String session = UUID.randomUUID().toString();
+        flush(student, session, "p1:us_w", 0, 1000);
+        jdbc.update(
+                "update listening_segment g join listening_session s on s.id = g.listening_session_id"
+                        + " set g.created_at = g.created_at - interval 1 day where s.client_session_id = ?",
+                session);
+        jdbc.update(
+                "update listening_session set created_at = created_at - interval 1 day,"
+                        + " last_seen_at = last_seen_at - interval 1 day where client_session_id = ?",
+                session);
+        jdbc.update(
+                "update track_progress set last_played_at = last_played_at - interval 1 day where student_id = ?",
+                student);
+        assertThat(counts()).as("어제로 옮긴 뒤").containsExactly(0, 0, 0, 0);
+        Integer before = segmentRows(session);
+
+        flush(student, session, "p1:us_w", 0, 1000);
+
+        assertThat(counts()).as("어제 받은 구간 재전송").containsExactly(0, 0, 0, 0);
+        assertThat(segmentRows(session)).isEqualTo(before);
+    }
+
+    private Integer segmentRows(String session) {
+        return jdbc.queryForObject(
+                "select count(*) from listening_segment g join listening_session s on s.id = g.listening_session_id"
+                        + " where s.client_session_id = ?",
+                Integer.class,
+                session);
     }
 }

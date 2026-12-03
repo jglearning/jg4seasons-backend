@@ -89,6 +89,10 @@ class UsageDailyJobTest {
         UsageFixtures.heard(jdbc, one, tracks.get("p1:us_w"), kst(YESTERDAY, 11));
         UsageFixtures.heard(jdbc, two, tracks.get("p1:us_m"), kst(YESTERDAY, 23));
         UsageFixtures.completed(jdbc, two, data.lessonId("L2-B1-05"), kst(YESTERDAY, 0));
+        // 다른 학원 학생의 같은 날 기록은 섞이지 않아야 한다(학생 범위는 auth가 만든 이 학원 묶음)
+        long stranger = data.student(otherAcademyId, "다른 학원 학생");
+        UsageFixtures.heard(jdbc, stranger, tracks.get("p1:us_w"), kst(YESTERDAY, 10));
+        UsageFixtures.completed(jdbc, stranger, data.lessonId("L2-B1-05"), kst(YESTERDAY, 9));
 
         job.runOnce();
 

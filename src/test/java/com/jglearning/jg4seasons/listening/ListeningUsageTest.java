@@ -121,6 +121,24 @@ class ListeningUsageTest {
     }
 
     @Test
+    void 전날_시작한_세션에_오늘_들어온_구간을_세고_전날_구간은_섞지_않는다() {
+        // 앱을 켜 둔 채 자정을 넘기거나 쌓아 둔 구간을 다음 날 보낸 장면. 세션 시작 시각으로 좁히면 놓친다
+        long a = data.student(academyId, "가");
+        heard(a, "p1:us_w", FROM.minusSeconds(82_800)); // 전날 01:00 KST, 세션도 전날
+        Instant today = FROM.plusSeconds(3_600);
+        jdbc.update(
+                "insert into listening_segment (listening_session_id, start_ms, end_ms, recorded_at, created_at)"
+                        + " select id, 1000, 2000, ?, ? from listening_session where student_id = ?",
+                utc(today),
+                utc(today),
+                a);
+        jdbc.update("update listening_session set last_seen_at = ? where student_id = ?", utc(today), a);
+
+        assertThat(usage.dayOf(students(a), FROM, TO)).isEqualTo(new ListeningDay(1, 1, 0));
+        assertThat(usage.dayOf(students(a), FROM.minusSeconds(86_400), FROM)).isEqualTo(new ListeningDay(1, 1, 0));
+    }
+
+    @Test
     void 자정_직전에_세션을_갱신하고_직후에_저장된_구간도_센다() {
         // flush가 last_seen_at을 앱 시각으로 고친 뒤 구간을 넣는다. 그 사이 자정을 넘거나 앱 시계가 DB보다 늦으면
         // 세션의 last_seen_at이 그날 시작보다 앞선다(여유 1시간 안)
