@@ -11,6 +11,8 @@ public interface ListeningUsage {
     /**
      * [from, to) 사이에 DB에 저장된 구간(listening_segment.created_at)과 처음 완료한 시각(lesson_progress.completed_at)으로 센다. 원본 구간은 읽기만
      * 한다(ADR-06). 빈 묶음이면 쿼리 없이 0
+     *
+     * @throws IllegalArgumentException from이 to보다 앞이 아니면(같아도 거부)
      */
     ListeningDay dayOf(AcademyStudents students, Instant from, Instant to);
 }
