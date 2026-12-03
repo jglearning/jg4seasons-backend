@@ -1,6 +1,11 @@
 spring:
   application:
     name: jg4seasons-backend
+  task:
+    scheduling:
+      pool:
+        # 예약 작업 스레드. 1초마다 도는 채점 워커와 매시간 사용량 저장이 서로 기다리지 않게 2개
+        size: 2
   lifecycle:
     # 종료 신호를 받으면 처리 중인 요청을 이만큼 기다린다(graceful 종료는 기본값). 컨테이너 정지 대기(30초)보다 짧게
     timeout-per-shutdown-phase: 20s
@@ -97,6 +102,10 @@ jg4seasons:
       api-key: ${JG4SEASONS_LLM_API_KEY:}
     # 채점 워커 1초 스케줄(테스트는 끄고 runOnce를 직접)
     worker:
+      scheduled: true
+  # 일별 사용량 저장, 매시간 10분 한국 시각(ADR 0041). 테스트는 끄고 runOnce를 직접
+  usage:
+    daily:
       scheduled: true
   # 음원 서명 쿠키(ADR 0028). 기본 꺼짐. 켜면 칸이 비었거나 개인 키를 못 읽을 때 서버가 뜨지 않는다
   audio:
