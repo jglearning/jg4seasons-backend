@@ -26,9 +26,14 @@ class UsageDailyScheduler {
 
     @Scheduled(cron = "0 10 * * * *", zone = "Asia/Seoul")
     void tick() {
-        int inserted = job.runOnce();
-        if (inserted > 0) {
-            log.info("일별 사용량 저장 rows={}", inserted);
+        try {
+            int inserted = job.runOnce();
+            if (inserted > 0) {
+                log.info("일별 사용량 저장 rows={}", inserted);
+            }
+        } catch (RuntimeException e) {
+            // 학원 목록 읽기·DB 시간대 확인처럼 학원별 처리 밖의 실패. Spring 기본 문구(채점 워커와 같음) 대신 사용량 문구로 남긴다
+            log.error("일별 사용량 실행 실패, 다음 실행에서 빠진 날을 채움", e);
         }
     }
 }

@@ -53,19 +53,23 @@ public class UsageDailyJob {
         LocalDate yesterday = today.minusDays(1);
         int inserted = 0;
         for (AcademyOpening academy : openings.get()) {
-            LocalDate createdOn = LocalDate.ofInstant(academy.createdAt(), SEOUL);
-            List<LocalDate> days = UsageDays.toSave(
-                    today, createdOn, rows.savedDates(academy.id(), today.minusDays(UsageDays.WINDOW_DAYS), yesterday));
-            for (LocalDate day : days) {
-                try {
+            // 학원 하나의 처리 전체를 감싼다 — 저장한 날 조회에서 실패해도 다음 학원은 계속. 날짜를 정하기 전에 실패하면 date=null
+            LocalDate day = null;
+            try {
+                LocalDate createdOn = LocalDate.ofInstant(academy.createdAt(), SEOUL);
+                List<LocalDate> days = UsageDays.toSave(
+                        today,
+                        createdOn,
+                        rows.savedDates(academy.id(), today.minusDays(UsageDays.WINDOW_DAYS), yesterday));
+                for (LocalDate next : days) {
+                    day = next;
                     UsageCounts counts = counter.count(academy.id(), day, day.equals(yesterday));
                     if (rows.insertIfAbsent(academy.id(), day, counts)) {
                         inserted++;
                     }
-                } catch (RuntimeException e) {
-                    log.error("일별 사용량 저장 실패, 이 학원은 다음 실행에서 이어감 academyId={} date={}", academy.id(), day, e);
-                    break;
                 }
+            } catch (RuntimeException e) {
+                log.error("일별 사용량 저장 실패, 이 학원은 다음 실행에서 이어감 academyId={} date={}", academy.id(), day, e);
             }
         }
         return inserted;

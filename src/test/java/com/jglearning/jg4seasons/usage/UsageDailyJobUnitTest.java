@@ -47,9 +47,13 @@ class UsageDailyJobUnitTest {
         final Set<String> existing = new HashSet<>();
         long offset;
         boolean hideSaved;
+        Long failSavedDatesFor;
 
         @Override
         public Set<LocalDate> savedDates(long academyId, LocalDate from, LocalDate to) {
+            if (Long.valueOf(academyId).equals(failSavedDatesFor)) {
+                throw new IllegalStateException("조회 실패");
+            }
             Set<LocalDate> dates = new HashSet<>();
             if (hideSaved) {
                 return dates;
@@ -141,6 +145,23 @@ class UsageDailyJobUnitTest {
                 .singleElement()
                 .asString()
                 .contains("academyId=1", "date=2026-12-02");
+    }
+
+    @Test
+    void 저장한_날_조회가_실패해도_다른_학원은_저장한다(CapturedOutput output) {
+        rows.failSavedDatesFor = 1L;
+
+        assertThat(job().runOnce()).isEqualTo(2);
+
+        assertThat(rows.saved)
+                .extracting(Saved::academyId, Saved::day)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(2L, LocalDate.of(2026, 12, 2)),
+                        org.assertj.core.groups.Tuple.tuple(2L, YESTERDAY));
+        assertThat(output.getOut().lines().filter(l -> l.contains("ERROR") && l.contains("일별 사용량 저장 실패")))
+                .singleElement()
+                .asString()
+                .contains("academyId=1");
     }
 
     @Test

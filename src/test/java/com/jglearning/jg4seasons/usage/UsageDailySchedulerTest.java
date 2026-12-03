@@ -9,9 +9,12 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.task.TaskSchedulingAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -20,28 +23,30 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
  * 매시간 10분(한국 시각)에 저장 작업을 돌린다. 채점 워커와 따로 켜고 끈다(채점을 꺼도 사용량은 돈다). 스레드 2개 — 1초마다 도는 채점 워커와 줄 서지 않게. 테스트 프로파일은 끄고
  * runOnce를 직접 부른다.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class UsageDailySchedulerTest {
 
-    static final UsageDailyJob JOB = new UsageDailyJob(
-            new MutableClock(Instant.parse("2026-12-03T16:10:00Z")),
-            List::of,
-            (id, day, enrolled) -> null,
-            new DailyRows() {
-                @Override
-                public Set<LocalDate> savedDates(long academyId, LocalDate from, LocalDate to) {
-                    return Set.of();
-                }
+    static final Instant NOW = Instant.parse("2026-12-03T16:10:00Z");
 
-                @Override
-                public boolean insertIfAbsent(long academyId, LocalDate day, UsageCounts counts) {
-                    return false;
-                }
+    static final DailyRows ROWS = new DailyRows() {
+        @Override
+        public Set<LocalDate> savedDates(long academyId, LocalDate from, LocalDate to) {
+            return Set.of();
+        }
 
-                @Override
-                public long dbUtcOffsetSeconds() {
-                    return 0;
-                }
-            });
+        @Override
+        public boolean insertIfAbsent(long academyId, LocalDate day, UsageCounts counts) {
+            return false;
+        }
+
+        @Override
+        public long dbUtcOffsetSeconds() {
+            return 0;
+        }
+    };
+
+    static final UsageDailyJob JOB =
+            new UsageDailyJob(new MutableClock(NOW), List::of, (id, day, enrolled) -> null, ROWS);
 
     final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(TaskSchedulingAutoConfiguration.class))
@@ -79,6 +84,22 @@ class UsageDailySchedulerTest {
                                 .getScheduledThreadPoolExecutor()
                                 .getCorePoolSize())
                         .isEqualTo(2));
+    }
+
+    @Test
+    void 작업이_예외를_던지면_사용량_문구로_ERROR를_남기고_밖으로_던지지_않는다(CapturedOutput output) {
+        UsageDailyJob failing = new UsageDailyJob(
+                new MutableClock(NOW),
+                () -> {
+                    throw new IllegalStateException("학원 목록 실패");
+                },
+                (id, day, enrolled) -> null,
+                ROWS);
+
+        new UsageDailyScheduler(failing).tick();
+
+        assertThat(output.getOut().lines().filter(l -> l.contains("ERROR") && l.contains("일별 사용량 실행 실패")))
+                .hasSize(1);
     }
 
     @Test
