@@ -1,6 +1,10 @@
 package com.jglearning.jg4seasons;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -14,6 +18,36 @@ public final class UsageFixtures {
     public static final int ENROLLED = 2;
 
     private UsageFixtures() {}
+
+    /** 세션 하나와 그 세션의 구간 하나를 저장 시각(UTC)을 정해 넣는다. 세션은 1분 전에 시작, last_seen_at = 구간 저장 시각(flush와 같은 순서) */
+    public static void heard(JdbcTemplate jdbc, long studentId, long trackId, Instant savedAt) {
+        LocalDateTime saved = LocalDateTime.ofInstant(savedAt, ZoneOffset.UTC);
+        String clientSessionId = UUID.randomUUID().toString();
+        jdbc.update(
+                "insert into listening_session (client_session_id, student_id, track_id, started_at, last_seen_at,"
+                        + " created_at) values (?, ?, ?, ?, ?, ?)",
+                clientSessionId,
+                studentId,
+                trackId,
+                saved.minusMinutes(1),
+                saved,
+                saved.minusMinutes(1));
+        jdbc.update(
+                "insert into listening_segment (listening_session_id, start_ms, end_ms, recorded_at, created_at)"
+                        + " select id, 0, 1000, ?, ? from listening_session where client_session_id = ?",
+                saved,
+                saved,
+                clientSessionId);
+    }
+
+    /** 처음 완료한 시각을 정해 회차 완료 행을 넣는다 */
+    public static void completed(JdbcTemplate jdbc, long studentId, long lessonId, Instant at) {
+        jdbc.update(
+                "insert into lesson_progress (student_id, lesson_id, status, completed_at) values (?, ?, 'completed', ?)",
+                studentId,
+                lessonId,
+                LocalDateTime.ofInstant(at, ZoneOffset.UTC));
+    }
 
     /**
      * @param academyId 집계할 학원
