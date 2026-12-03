@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.academy;
 
+import com.jglearning.jg4seasons.academy.api.AcademyOpening;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,11 @@ interface AcademyRepository extends Repository<Academy, Long> {
 
     /** 운영자 학원 목록 */
     List<Academy> findAllByOrderByIdAsc();
+
+    /** 일별 사용량 저장: 모든 학원(정지 포함)과 만든 시각. 값은 DB에서 바로 읽는다(영속성 컨텍스트의 엔티티를 거치지 않음) */
+    @Query(
+            "select new com.jglearning.jg4seasons.academy.api.AcademyOpening(a.id, a.createdAt) from Academy a order by a.id")
+    List<AcademyOpening> findOpenings();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a.id from Academy a where a.id = :id")
