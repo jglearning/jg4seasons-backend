@@ -191,7 +191,7 @@ class UsageDailyJobUnitTest {
     }
 
     @Test
-    void 다른_앱이_먼저_저장한_날은_세지_않는다() {
+    void 다른_앱이_먼저_저장한_날은_세지_않는다(CapturedOutput output) {
         // savedDates에는 없었는데 넣을 때 이미 있음 — 다른 앱이 조회와 저장 사이에 넣은 장면
         rows.hideSaved = true;
         rows.existing.add("2:" + YESTERDAY);
@@ -200,5 +200,35 @@ class UsageDailyJobUnitTest {
         assertThat(rows.saved)
                 .extracting(Saved::academyId, Saved::day)
                 .doesNotContain(org.assertj.core.groups.Tuple.tuple(2L, YESTERDAY));
+        assertThat(summaryLines(output)).singleElement().asString().contains("inserted=4", "existing=1");
+    }
+
+    @Test
+    void 실행마다_요약_INFO_한_줄을_남긴다_저장할_것이_없어도(CapturedOutput output) {
+        job().runOnce();
+        job().runOnce();
+
+        assertThat(summaryLines(output))
+                .hasSize(2)
+                .satisfiesExactly(
+                        first -> assertThat(first)
+                                .contains("academies=2", "inserted=5", "existing=0", "failedAcademies=0", "ms="),
+                        second -> assertThat(second).contains("academies=2", "inserted=0", "existing=0"));
+    }
+
+    @Test
+    void 실패한_학원_수를_요약에_센다(CapturedOutput output) {
+        rows.failSavedDatesFor = 1L;
+
+        job().runOnce();
+
+        assertThat(summaryLines(output)).singleElement().asString().contains("inserted=2", "failedAcademies=1");
+    }
+
+    static List<String> summaryLines(CapturedOutput output) {
+        return output.getOut()
+                .lines()
+                .filter(l -> l.contains("INFO") && l.contains("일별 사용량 실행"))
+                .toList();
     }
 }

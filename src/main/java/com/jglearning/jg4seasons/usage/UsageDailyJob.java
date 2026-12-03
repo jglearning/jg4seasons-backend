@@ -49,10 +49,14 @@ public class UsageDailyJob {
             log.error("일별 사용량 저장 중단: DB 세션 시간대가 UTC가 아님 offsetSeconds={}", offset);
             return 0;
         }
+        long started = System.nanoTime(); // 걸린 시간만 잰다(시각이 아니라 Clock 대상 아님)
         LocalDate today = LocalDate.ofInstant(clock.instant(), SEOUL);
         LocalDate yesterday = today.minusDays(1);
+        List<AcademyOpening> academies = openings.get();
         int inserted = 0;
-        for (AcademyOpening academy : openings.get()) {
+        int existing = 0;
+        int failedAcademies = 0;
+        for (AcademyOpening academy : academies) {
             // 학원 하나의 처리 전체를 감싼다 — 저장한 날 조회에서 실패해도 다음 학원은 계속. 날짜를 정하기 전에 실패하면 date=null
             LocalDate day = null;
             try {
@@ -64,12 +68,23 @@ public class UsageDailyJob {
                     UsageCounts counts = counter.count(academy.id(), day, day.equals(yesterday));
                     if (rows.insertIfAbsent(academy.id(), day, counts)) {
                         inserted++;
+                    } else {
+                        existing++;
                     }
                 }
             } catch (RuntimeException e) {
+                failedAcademies++;
                 log.error("일별 사용량 저장 실패, 이 학원은 다음 실행에서 이어감 academyId={} date={}", academy.id(), day, e);
             }
         }
+        // 저장할 것이 없어도 남긴다 — 줄이 없으면 예약이 돌지 않은 것. existing이 매번 크면 저장한 날 조회가 어긋난 것
+        log.info(
+                "일별 사용량 실행 academies={} inserted={} existing={} failedAcademies={} ms={}",
+                academies.size(),
+                inserted,
+                existing,
+                failedAcademies,
+                (System.nanoTime() - started) / 1_000_000);
         return inserted;
     }
 }
