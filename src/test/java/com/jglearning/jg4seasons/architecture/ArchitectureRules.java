@@ -71,6 +71,7 @@ final class ArchitectureRules {
             "teacher",
             "admin",
             "system",
+            "usage",
             "infra");
 
     private static final String SHARED_MODULE = "infra";
