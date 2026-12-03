@@ -58,9 +58,7 @@ public class UsageDailyJob {
             try {
                 LocalDate createdOn = LocalDate.ofInstant(academy.createdAt(), SEOUL);
                 List<LocalDate> days = UsageDays.toSave(
-                        today,
-                        createdOn,
-                        rows.savedDates(academy.id(), today.minusDays(UsageDays.WINDOW_DAYS), yesterday));
+                        today, createdOn, rows.savedDates(academy.id(), UsageDays.windowStart(today), yesterday));
                 for (LocalDate next : days) {
                     day = next;
                     UsageCounts counts = counter.count(academy.id(), day, day.equals(yesterday));

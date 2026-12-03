@@ -129,6 +129,21 @@ class UsageDailyJobUnitTest {
     }
 
     @Test
+    void 오래된_학원도_두_번째_실행은_다시_계산하지_않는다() {
+        // 창의 첫날까지 저장한 날 조회 범위에 들어야 한다 — 범위가 하루 좁으면 첫날을 매시간 다시 계산
+        UsageDailyJob old = new UsageDailyJob(
+                new MutableClock(NOW),
+                () -> List.of(new AcademyOpening(3, Instant.parse("2025-01-01T00:00:00Z"))),
+                counter,
+                rows);
+        assertThat(old.runOnce()).isEqualTo(UsageDays.WINDOW_DAYS);
+        int calls = counter.calls.size();
+
+        assertThat(old.runOnce()).isZero();
+        assertThat(counter.calls).hasSize(calls);
+    }
+
+    @Test
     void 한_학원의_집계가_실패하면_그_학원만_멈추고_ERROR_한_줄(CapturedOutput output) {
         counter.failOn = new Call(1, LocalDate.of(2026, 12, 2), false);
 

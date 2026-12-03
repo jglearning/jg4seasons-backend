@@ -22,6 +22,12 @@ class UsageDaysTest {
     }
 
     @Test
+    void 창_시작은_오늘_31일_전이고_저장할_날의_첫날과_같다() {
+        assertThat(UsageDays.windowStart(TODAY)).isEqualTo(LocalDate.of(2026, 11, 3));
+        assertThat(UsageDays.toSave(TODAY, LONG_AGO, Set.of())).first().isEqualTo(UsageDays.windowStart(TODAY));
+    }
+
+    @Test
     void 생성일이_창_안이면_생성일부터() {
         assertThat(UsageDays.toSave(TODAY, LocalDate.of(2026, 12, 1), Set.of()))
                 .containsExactly(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 3));
