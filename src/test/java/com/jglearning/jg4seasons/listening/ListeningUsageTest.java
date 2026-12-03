@@ -121,6 +121,18 @@ class ListeningUsageTest {
     }
 
     @Test
+    void 자정_직전에_세션을_갱신하고_직후에_저장된_구간도_센다() {
+        // flush가 last_seen_at을 앱 시각으로 고친 뒤 구간을 넣는다. 그 사이 자정을 넘거나 앱 시계가 DB보다 늦으면
+        // 세션의 last_seen_at이 그날 시작보다 앞선다(여유 1시간 안)
+        long a = data.student(academyId, "가");
+        heard(a, "p1:us_w", FROM.plusMillis(100));
+        jdbc.update(
+                "update listening_session set last_seen_at = ? where student_id = ?", utc(FROM.minusSeconds(3_000)), a);
+
+        assertThat(usage.dayOf(students(a), FROM, TO)).isEqualTo(new ListeningDay(1, 1, 0));
+    }
+
+    @Test
     void 다음_날_같은_음원을_다시_들어도_그날_값은_그대로() {
         long a = data.student(academyId, "가");
         heard(a, "p1:us_w", FROM.plusSeconds(3_600));

@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.listening.persistence;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -22,15 +23,25 @@ public class UsageDayStore {
         this.jdbc = jdbc;
     }
 
-    /** 그날 저장된 구간이 있는 학생 수와 학생·음원 쌍의 수. 세션은 구간보다 먼저 생기므로 created_at &lt; to로 범위를 줄인다 */
+    /**
+     * 세션 last_seen_at 여유. flush는 last_seen_at을 앱 시각으로 고친 뒤 구간을 넣고(created_at = DB 시각), last_seen_at은 줄지 않는다. 그 사이 자정을
+     * 넘거나 앱 시계가 DB보다 늦어도 놓치지 않도록 그날 시작보다 이만큼 앞선 세션까지 본다
+     */
+    static final Duration LAST_SEEN_MARGIN = Duration.ofHours(1);
+
+    /**
+     * 그날 저장된 구간이 있는 학생 수와 학생·음원 쌍의 수. 세션 조건(created_at &lt; to, last_seen_at ≥ from − 여유)은 결과를 바꾸지 않고 지난 세션의 구간 조회를
+     * 줄인다(365일 시험에서 학원·하루 약 5초 → 1~2초, 실험 2026-12-04-usage-perf)
+     */
     public Listened listened(Collection<Long> studentIds, Instant from, Instant to) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "select count(distinct s.student_id), count(distinct s.student_id, s.track_id)"
                         + " from listening_session s"
                         + " join listening_segment g on g.listening_session_id = s.id"
-                        + " where s.student_id in (:ids) and s.created_at < :to"
+                        + " where s.student_id in (:ids) and s.created_at < :to and s.last_seen_at >= :seenFrom"
                         + " and g.created_at >= :from and g.created_at < :to",
-                params(studentIds, from, to),
+                params(studentIds, from, to)
+                        .addValue("seenFrom", LocalDateTime.ofInstant(from.minus(LAST_SEEN_MARGIN), ZoneOffset.UTC)),
                 (rs, row) -> new Listened(rs.getInt(1), rs.getInt(2))));
     }
 
