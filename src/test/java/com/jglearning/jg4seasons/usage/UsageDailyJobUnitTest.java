@@ -225,6 +225,36 @@ class UsageDailyJobUnitTest {
         assertThat(summaryLines(output)).singleElement().asString().contains("inserted=2", "failedAcademies=1");
     }
 
+    @Test
+    void 창_첫날을_저장하지_못하면_내일_빠진다고_WARN(CapturedOutput output) {
+        LocalDate first = LocalDate.of(2026, 11, 3);
+        counter.failOn = new Call(3, first, false);
+
+        oldAcademyJob().runOnce();
+
+        assertThat(output.getOut().lines().filter(l -> l.contains("WARN") && l.contains("창 밖으로")))
+                .singleElement()
+                .asString()
+                .contains("academyId=3", "date=2026-11-03");
+    }
+
+    @Test
+    void 창_첫날이_아닌_날에서_실패하면_WARN_없음(CapturedOutput output) {
+        counter.failOn = new Call(3, LocalDate.of(2026, 11, 4), false);
+
+        oldAcademyJob().runOnce();
+
+        assertThat(output.getOut()).doesNotContain("창 밖으로");
+    }
+
+    UsageDailyJob oldAcademyJob() {
+        return new UsageDailyJob(
+                new MutableClock(NOW),
+                () -> List.of(new AcademyOpening(3, Instant.parse("2025-01-01T00:00:00Z"))),
+                counter,
+                rows);
+    }
+
     static List<String> summaryLines(CapturedOutput output) {
         return output.getOut()
                 .lines()

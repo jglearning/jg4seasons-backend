@@ -75,6 +75,10 @@ public class UsageDailyJob {
             } catch (RuntimeException e) {
                 failedAcademies++;
                 log.error("일별 사용량 저장 실패, 이 학원은 다음 실행에서 이어감 academyId={} date={}", academy.id(), day, e);
+                if (UsageDays.windowStart(today).equals(day)) {
+                    // 창 첫날은 내일이면 저장 대상에서 빠져 다시 채우지 않는다. 최신 날짜 알림에도 잡히지 않는 구멍이라 따로 남긴다
+                    log.warn("일별 사용량: 내일이면 31일 창 밖으로 빠지는 날을 저장하지 못함 academyId={} date={}", academy.id(), day);
+                }
             }
         }
         // 저장할 것이 없어도 남긴다 — 줄이 없으면 예약이 돌지 않은 것. existing이 매번 크면 저장한 날 조회가 어긋난 것
