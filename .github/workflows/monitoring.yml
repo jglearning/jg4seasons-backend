@@ -94,6 +94,11 @@ jobs:
             if curl -fsS -m 10 http://127.0.0.1:19399/metrics >"$RUNNER_TEMP/usage-metrics" 2>/dev/null; then ok=1; break; fi
             sleep 2
           done
+          # 실패하면 지우기 전에 상태와 로그를 남긴다(시험용 가짜 DSN이라 비밀값이 없다)
+          if [ -z "$ok" ]; then
+            docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}}' usage-check || true
+            docker logs --tail 50 usage-check 2>&1 || true
+          fi
           docker rm -f usage-check >/dev/null
           test -n "$ok" || { echo "::error::exporter의 지표 주소가 열리지 않았다"; exit 1; }
           grep -E '^up\{.*target="usage".*\} 0$' "$RUNNER_TEMP/usage-metrics"
