@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# 감시 컨테이너(Alloy)를 바꾼다. SSM 문서 jg4seasons-monitoring-deploy가 root로 부른다. 앱은 바꾸거나 재시작하지 않는다.
+# 감시 컨테이너(Alloy와 사용량 exporter)를 바꾼다. SSM 문서 jg4seasons-monitoring-deploy가 root로 부른다.
+# 앱은 바꾸거나 재시작하지 않는다.
 #   deploy.sh <이미지 태그 = 커밋 SHA 40자>     이전 이미지로 되돌릴 때도 같은 명령이다
 # 순서: 잠금·앱 배포 확인 → 실행 중 태그·compose.env·active.conf → 타이머·차단 확인 → 비밀값·이미지·설정 확인
-#       → 앱 배포 다시 확인 → 컨테이너 교체 → 차단·앱의 메타데이터 접근·수집·전송 확인.
+#       → 앱 배포 다시 확인 → 컨테이너 교체 → 차단·앱의 메타데이터 접근·사용량 지표·수집·전송 확인.
+# 사용량 exporter(#107): 두 이미지는 같은 SHA로 함께 바꾸고 함께 되돌린다. 그 SHA에 exporter가 있는지는 Alloy 이미지의
+# 라벨 org.jg4seasons.usage-exporter=1로 본다. 라벨이 없는 이미지(#105 이전)로 배포하면 exporter와 그 비밀값 파일을 지운다.
+# 아래 설명의 "Alloy를 멈춘다"는 exporter도 함께 멈추는 것이다(둘 다 외부 통신 네트워크에 붙는다).
 # 마지막 줄(종료 0은 deployed뿐):
 #   "deployed <SHA>"         새 이미지로 바꾸고 모두 확인했다
 #   "kept <SHA|none>: …"     바꾸지 않았거나 되돌렸다. 그 이미지가 실행 중이다(none = 실행 중인 Alloy 없음)
@@ -34,11 +38,21 @@ readonly COMPOSE_ENV="$BASE/runtime/compose.env"
 readonly ALLOY_ENV="$BASE/runtime/alloy.env"
 readonly NEW_ENV="$ALLOY_ENV.new"
 readonly OLD_ENV="$ALLOY_ENV.previous"
+# exporter의 DB 접속 정보. compose.yaml의 env_file과 같은 경로여야 한다(Alloy의 파일에는 넣지 않는다)
+readonly USAGE_ENV="$BASE/runtime/usage-exporter.env"
+readonly USAGE_NEW="$USAGE_ENV.new"
+readonly USAGE_OLD="$USAGE_ENV.previous"
+readonly USAGE_LABEL=org.jg4seasons.usage-exporter
+# exporter 설정(sql-exporter/sql_exporter.yml)의 지표. DB에 닿지 못하거나 권한이 없으면 빠진다
+readonly USAGE_METRICS=(enrolled_students today_listened_students today_listened_tracks today_completed_lessons
+	daily_latest_date_timestamp_seconds)
 readonly LOG="$BASE/state/deploy.log"
 readonly FAILED_LOG="$BASE/state/failed-alloy.log"
 readonly PARAM_PATH=/jg4seasons/monitoring/
-# 지표용 3개와 전송용 요청 로그(ADR 0044)용 3개
+# Alloy용: 지표용 3개와 전송용 요청 로그(ADR 0044)용 3개
 readonly PARAMS=(REMOTE_WRITE_URL REMOTE_WRITE_USER REMOTE_WRITE_TOKEN LOKI_URL LOKI_USER LOKI_TOKEN)
+# exporter용(#107). 대상 이미지에 exporter가 있을 때만 필요하다
+readonly USAGE_PARAM=USAGE_DB_DSN
 readonly CHECK=jg4s-imds-guard-check
 readonly MAX_CHECK_AGE=180 # 초. 확인은 1분마다 한다
 readonly METADATA=http://169.254.169.254
@@ -46,13 +60,17 @@ readonly FLOW_TIMEOUT_SECONDS="${FLOW_TIMEOUT_SECONDS:-180}"
 # 초. 수집 대기와 되돌리기를 이 시각 안에서만 한다(SSM 문서의 실행 제한 600초보다 짧게. 시험만 바꾼다)
 readonly TIME_BUDGET="${JG4S_TIME_BUDGET:-560}"
 readonly FINAL_CHECK_RESERVE=60 # 초. 수집을 기다린 뒤 차단·상태를 다시 볼 시간
-readonly ROLLBACK_NEEDS=150     # 초. 이전 이미지를 켜고 다시 확인하는 데 필요한 최소 시간(켜기 60초 + 수집 1회 이상)
+# 초. 이전 이미지를 켜고 다시 확인하는 데 필요한 최소 시간(켜기 60초 + 사용량 지표 최대 75초 + 수집 1회 이상)
+readonly ROLLBACK_NEEDS=225
 export AWS_REGION="${AWS_REGION:-ap-northeast-2}"
 
 target=""
 current=none      # 배포 전에 실행 중이던 이미지의 태그
 previous_tag=""   # 배포 전 compose.env의 태그(멈춰 있어도 남아 있다)
 had_env=""        # 배포 전에 alloy.env가 있었는지
+had_usage_env=""  # 배포 전에 usage-exporter.env가 있었는지
+usage=""          # 지금 켜려는 이미지에 사용량 exporter가 있는지(1이면 있다). 되돌릴 때는 배포 전 상태로 바꾼다
+usage_before=none # 배포 전에 실행 중이던 exporter의 태그
 changing=""       # 파일이나 컨테이너를 바꾸기 시작했는지
 PROBLEM=""        # 확인이 실패한 이유(출력해도 되는 문구만)
 
@@ -76,19 +94,20 @@ compose() { # <초> <인자...>
 		>>"$LOG" 2>&1
 }
 
-# 켜져 있는 Alloy의 id. compose.env가 잘못돼도 찾을 수 있게 라벨로 찾는다. 조회하지 못하면 1
-alloy_ids() {
+# 켜져 있는 감시 서비스(alloy, usage-exporter)의 id. compose.env가 잘못돼도 찾을 수 있게 라벨로 찾는다. 조회하지 못하면 1
+service_ids() { # <서비스>
 	limited 10 docker ps -q --filter status=running --filter status=restarting --filter status=paused \
 		--filter label=com.docker.compose.project=jg4seasons-monitoring \
-		--filter label=com.docker.compose.service=alloy 2>>"$LOG"
+		--filter "label=com.docker.compose.service=$1" 2>>"$LOG"
 }
+alloy_ids() { service_ids alloy; }
 
 inspect() { limited 10 docker inspect -f "$1" "$2" 2>>"$LOG"; } # <형식> <id>
 
-# 실행 중인 이미지의 태그. 없으면 none, 알 수 없으면 unknown
+# 실행 중인 이미지의 태그. 없으면 none, 알 수 없으면 unknown: running_tag [서비스, 기본 alloy]
 running_tag() {
 	local ids image
-	if ! ids="$(alloy_ids)"; then
+	if ! ids="$(service_ids "${1:-alloy}")"; then
 		echo unknown
 	elif [[ -z $ids ]]; then
 		echo none
@@ -99,14 +118,25 @@ running_tag() {
 	fi
 }
 
-# 멈춘 뒤 실제로 꺼졌는지 본다. 명령의 성공만 믿지 않는다
+# Alloy와 exporter를 멈추고 실제로 꺼졌는지 본다. 명령의 성공만 믿지 않는다
 stop_alloy() {
-	local id ids
-	ids="$(alloy_ids)" || return 1
-	for id in $ids; do
+	local id ids more
+	ids="$(alloy_ids)" && more="$(service_ids usage-exporter)" || return 1
+	for id in $ids $more; do
 		limited 15 docker stop -t 5 "$id" >>"$LOG" 2>&1 || limited 15 docker kill "$id" >>"$LOG" 2>&1 || true
 	done
-	ids="$(alloy_ids)" && [[ -z $ids ]]
+	ids="$(alloy_ids)" && more="$(service_ids usage-exporter)" && [[ -z $ids$more ]]
+}
+
+# exporter가 없는 이미지로 바꿀 때 exporter 컨테이너를 지우고 실제로 없는지 본다
+remove_usage() {
+	local id ids
+	ids="$(limited 10 docker ps -aq --filter label=com.docker.compose.project=jg4seasons-monitoring \
+		--filter label=com.docker.compose.service=usage-exporter 2>>"$LOG")" || return 1
+	for id in $ids; do
+		limited 30 docker rm -f "$id" >>"$LOG" 2>&1 || true
+	done
+	ids="$(service_ids usage-exporter)" && [[ -z $ids ]]
 }
 
 # Alloy를 멈추고 이유를 알린다: stop_and_fail <이유>
@@ -120,13 +150,27 @@ set_tag() {
 	mv -f "$COMPOSE_ENV.new" "$COMPOSE_ENV"
 }
 
-# 태그와 비밀값을 배포 전으로 되돌린다
+# 태그와 비밀값(Alloy·exporter)을 배포 전으로 되돌린다
 restore_files() {
 	set_tag "$previous_tag"
 	if [[ -z $had_env ]]; then
 		rm -f "$ALLOY_ENV"
 	elif [[ -f $OLD_ENV ]]; then
 		mv -f "$OLD_ENV" "$ALLOY_ENV"
+	fi
+	if [[ -z $had_usage_env ]]; then
+		rm -f "$USAGE_ENV"
+	elif [[ -f $USAGE_OLD ]]; then
+		mv -f "$USAGE_OLD" "$USAGE_ENV"
+	fi
+}
+
+# compose.env의 태그로 켠다. 그 이미지에 exporter가 없으면 exporter를 지우고 Alloy만 켠다
+start_containers() {
+	if [[ -n $usage ]]; then
+		compose 60 up -d --no-deps --force-recreate alloy usage-exporter
+	else
+		remove_usage && compose 60 up -d --no-deps --force-recreate alloy
 	fi
 }
 
@@ -146,7 +190,7 @@ interrupted() {
 }
 trap 'interrupted "예상하지 못한 오류(줄 $LINENO)"' ERR
 trap 'interrupted "배포 도중 종료 신호를 받았다"' HUP INT TERM
-trap 'rm -f "$NEW_ENV" "$OLD_ENV" "$COMPOSE_ENV.new"' EXIT
+trap 'rm -f "$NEW_ENV" "$OLD_ENV" "$COMPOSE_ENV.new" "$USAGE_NEW" "$USAGE_OLD"' EXIT
 
 app_deploy_running() {
 	# 잡자마자 놓는다
@@ -189,18 +233,19 @@ check_timer() {
 	fi
 }
 
-# 파라미터 6개를 검사해 NEW_ENV에 쓴다. 기존 alloy.env는 바꾸지 않는다
+# 파라미터를 검사해 Alloy용 6개는 NEW_ENV에, exporter용(있으면)은 USAGE_NEW에 쓴다. 기존 파일은 바꾸지 않는다
 write_new_env() {
-	local raw name value seen=" "
+	local raw name value seen=" " tls='[?&]tls=custom(&|$)'
 	raw="$(limited 20 aws ssm get-parameters-by-path --path "$PARAM_PATH" --recursive --with-decryption \
 		--query 'Parameters[].[Name,Value]' --output text 2>>"$LOG")" || kept "Parameter Store를 읽지 못했다(state/deploy.log)"
 	: >"$NEW_ENV"
+	rm -f "$USAGE_NEW"
 	while IFS=$'\t' read -r name value; do
 		[[ -z $name ]] && continue
 		# 값에 줄바꿈이 있으면 다음 줄이 이름처럼 읽힌다. 비밀값의 일부라 출력하지 않는다
 		[[ $name == "$PARAM_PATH"* ]] || kept "파라미터 값에 줄바꿈이 있다(어느 값인지와 내용은 출력하지 않는다)"
 		name="${name#"$PARAM_PATH"}"
-		[[ " ${PARAMS[*]} " == *" $name "* ]] || kept "쓰지 않는 파라미터가 있다: ${name:0:80}"
+		[[ " ${PARAMS[*]} $USAGE_PARAM " == *" $name "* ]] || kept "쓰지 않는 파라미터가 있다: ${name:0:80}"
 		[[ $seen != *" $name "* ]] || kept "파라미터가 겹친다: $name"
 		seen+="$name "
 		[[ -n $value ]] || kept "파라미터 ${name}의 값이 비었다"
@@ -209,6 +254,15 @@ write_new_env() {
 		# 토큰을 암호화하지 않고 보내지 않는다
 		if [[ $name == *_URL && $value != https://* && -z ${JG4S_TEST_ALLOW_HTTP:-} ]]; then
 			kept "파라미터 ${name}은 https로 시작해야 한다"
+		fi
+		if [[ $name == "$USAGE_PARAM" ]]; then
+			# DB 비밀번호를 암호화하지 않고 보내지 않는다. 서버 인증서도 확인한다(tls=custom + 이미지의 RDS CA 묶음).
+			# skip-verify·preferred는 중간에서 가로챌 수 있다
+			[[ $value == mysql://* ]] || kept "파라미터 ${name}은 mysql://로 시작해야 한다"
+			[[ $value =~ $tls ]] || kept "파라미터 ${name}에 tls=custom이 없다(서버 인증서를 확인해야 한다)"
+			# exporter는 이 이름의 환경 변수만 읽는다(sql-exporter/Dockerfile)
+			printf 'SQLEXPORTER_TARGET_DSN=%s\n' "$value" >"$USAGE_NEW"
+			continue
 		fi
 		printf '%s=%s\n' "$name" "$value" >>"$NEW_ENV"
 	done <<<"$raw"
@@ -225,44 +279,89 @@ in_net() {
 	limited "$seconds" nsenter -t "$pid" -n "$@" 2>>"$LOG"
 }
 
-alloy_pid() {
+pid_of() { # <서비스>
 	local ids
-	ids="$(alloy_ids)" && [[ -n $ids && $ids != *$'\n'* ]] && inspect '{{.State.Pid}}' "$ids"
+	ids="$(service_ids "$1")" && [[ -n $ids && $ids != *$'\n'* ]] && inspect '{{.State.Pid}}' "$ids"
+}
+alloy_pid() { pid_of alloy; }
+
+egress_ip() { # <서비스>
+	local ids
+	ids="$(service_ids "$1")" && [[ -n $ids && $ids != *$'\n'* ]] &&
+		inspect '{{(index .NetworkSettings.Networks "jg4seasons-monitoring_egress").IPAddress}}' "$ids"
 }
 
-# 기대한 이미지가 재시작 없이 실행 중인지 본다: check_state <태그>
+# 기대한 이미지가 재시작 없이 실행 중인지 본다: check_state <태그> [서비스 이름]
 check_state() {
-	local ids
-	if [[ $(running_tag) != "$1" ]] || ! ids="$(alloy_ids)" ||
+	local ids service="${2:-alloy}"
+	if [[ $(running_tag "$service") != "$1" ]] || ! ids="$(service_ids "$service")" ||
 		[[ $(inspect '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' "$ids") != "true false 0" ]]; then
 		PROBLEM="컨테이너가 켜지지 않았거나 다시 시작했다"
+		[[ $service == alloy ]] || PROBLEM="사용량 exporter가 켜지지 않았거나 다시 시작했다"
+		return 1
+	fi
+}
+
+# 한 컨테이너의 네트워크에서 기본 경로와 실제 연결을 본다: check_net <서비스> <출력할 이름>
+check_net() {
+	local pid ip route out rc=0
+	if ! pid="$(pid_of "$1")" || ! ip="$(egress_ip "$1")"; then
+		PROBLEM="${2}의 차단을 확인할 컨테이너를 찾지 못했다"
+		return 1
+	fi
+	route="$(in_net "$pid" 5 ip -4 route get "${METADATA#http://}" || true)"
+	if [[ -z $ip || " $route " != *" src $ip "* ]]; then
+		PROBLEM="${2}의 기본 경로가 외부 통신 네트워크가 아니다"
+		return 1
+	fi
+	# 응답이 없고 TCP 연결도 되지 않아야 한다. 명령을 실행하지 못한 것은 차단으로 보지 않는다
+	out="$(in_net "$pid" 8 curl -s -o /dev/null -w '%{http_code} %{time_connect}' --noproxy '*' --max-time 3 "$METADATA/")" || rc=$?
+	if [[ $out != "000 0.000000" || ($rc != 7 && $rc != 28) ]]; then
+		PROBLEM="${2}의 메타데이터 차단을 확인하지 못했다(응답 코드와 연결 시간: ${out:-없음}, curl 종료 코드 $rc)"
 		return 1
 	fi
 }
 
 # 규칙, 실제 기본 경로, 실제 연결을 모두 본다. 규칙만으로는 앱 네트워크로 나가는 요청을 막지 못한다
 check_block() {
-	local pid ids ip route out rc=0
 	if ! "$BASE/bin/guard-check.sh" >>"$LOG" 2>&1; then
 		PROBLEM="메타데이터 차단 규칙을 확인하지 못했다"
 		return 1
 	fi
-	if ! pid="$(alloy_pid)" || ! ids="$(alloy_ids)"; then
-		PROBLEM="차단을 확인할 컨테이너를 찾지 못했다"
+	check_net alloy "감시 컨테이너"
+}
+
+# exporter가 있는 이미지면 상태와 차단을, 없는 이미지면 exporter가 남아 있지 않은지 본다: check_usage_state <태그>
+check_usage_state() {
+	local ids
+	if [[ -z $usage ]]; then
+		ids="$(service_ids usage-exporter)" && [[ -z $ids ]] && return 0
+		PROBLEM="exporter가 없는 이미지인데 사용량 exporter가 켜져 있다"
 		return 1
 	fi
-	ip="$(inspect '{{(index .NetworkSettings.Networks "jg4seasons-monitoring_egress").IPAddress}}' "$ids" || true)"
-	route="$(in_net "$pid" 5 ip -4 route get "${METADATA#http://}" || true)"
-	if [[ -z $ip || " $route " != *" src $ip "* ]]; then
-		PROBLEM="기본 경로가 외부 통신 네트워크가 아니다"
-		return 1
-	fi
-	# 응답이 없고 TCP 연결도 되지 않아야 한다. 명령을 실행하지 못한 것은 차단으로 보지 않는다
-	out="$(in_net "$pid" 8 curl -s -o /dev/null -w '%{http_code} %{time_connect}' --noproxy '*' --max-time 3 "$METADATA/")" || rc=$?
-	if [[ $out != "000 0.000000" || ($rc != 7 && $rc != 28) ]]; then
-		PROBLEM="감시 컨테이너의 메타데이터 차단을 확인하지 못했다(응답 코드와 연결 시간: ${out:-없음}, curl 종료 코드 $rc)"
-		return 1
-	fi
+	check_state "$1" usage-exporter && check_net usage-exporter "사용량 exporter"
+}
+
+# exporter의 지표를 Alloy의 네트워크에서 직접 읽어 지표 이름 5개가 모두 있는지 본다(DB 접속 정보·계정·TLS가 맞는지).
+# Alloy의 사용량 수집은 5분 간격이라 첫 수집이 늦어 기다리지 않는다. 본문(학원 id와 값)은 출력하지 않는다.
+# 최대 4번(약 75초)
+check_usage() {
+	local pid ip body name missing=0 try
+	[[ -n $usage ]] || return 0
+	for try in 1 2 3 4; do
+		body=""
+		if pid="$(alloy_pid)" && ip="$(egress_ip usage-exporter)" && [[ -n $ip ]]; then
+			body="$(in_net "$pid" 15 curl -s --noproxy '*' --max-time 10 "http://$ip:9399/metrics" || true)"
+		fi
+		missing=0
+		for name in "${USAGE_METRICS[@]}"; do
+			grep -q "^jg4seasons_usage_$name{" <<<"$body" || missing=$((missing + 1))
+		done
+		((missing == 0)) && return 0
+		[[ $try == 4 ]] || sleep 5
+	done
+	PROBLEM="사용량 지표를 읽지 못했다(없는 지표 ${missing}개. DB 접속 정보·계정·TLS를 확인한다)"
+	return 1
 }
 
 # 앱이 메타데이터 토큰을 받을 수 있는지 본다. 응답 본문(토큰)은 버리고 상태 코드만 쓴다
@@ -312,19 +411,25 @@ wait_flow() {
 verify() { # <태그>
 	sleep 2
 	# 켜지자마자 차단부터 본다
-	check_block && check_state "$1" || return 2
+	check_block && check_state "$1" && check_usage_state "$1" || return 2
 	check_app_metadata || return 3
-	wait_flow || return 1
+	# 사용량 지표는 바로 읽을 수 있어 수집을 기다리기 전에 본다(실패하면 기다리지 않는다)
+	check_usage && wait_flow || return 1
 	# 기다리는 동안 재시작했거나 규칙·경로가 바뀌지 않았는지 다시 본다
-	check_block && check_state "$1" || return 2
+	check_block && check_state "$1" && check_usage_state "$1" || return 2
 }
 
+# 실패한 컨테이너의 로그(Alloy, exporter 순). 출력하지 않고 권한 600인 파일에만 남긴다
 save_failed_log() {
-	local ids
+	local ids service
 	: >"$FAILED_LOG"
-	ids="$(limited 10 docker ps -aq --filter label=com.docker.compose.project=jg4seasons-monitoring \
-		--filter label=com.docker.compose.service=alloy 2>>"$LOG")" || return 0
-	[[ -z $ids || $ids == *$'\n'* ]] || limited 10 docker logs --tail 200 "$ids" >>"$FAILED_LOG" 2>&1 || true
+	for service in alloy usage-exporter; do
+		ids="$(limited 10 docker ps -aq --filter label=com.docker.compose.project=jg4seasons-monitoring \
+			--filter "label=com.docker.compose.service=$service" 2>>"$LOG")" || continue
+		[[ -z $ids || $ids == *$'\n'* ]] && continue
+		echo "== $service" >>"$FAILED_LOG"
+		limited 10 docker logs --tail 200 "$ids" >>"$FAILED_LOG" 2>&1 || true
+	done
 }
 
 # 새 이미지를 포기하고 배포 전으로 되돌린다: rollback <이유>
@@ -334,9 +439,14 @@ rollback() {
 	if [[ $current == none ]]; then
 		stop_alloy || failed "$(running_tag)" "$reason. Alloy를 멈추지 못했다(서버에서 바로 멈춘다)"
 		restore_files
+		# 남은 것은 이번에 만든 exporter다(배포 전 exporter는 compose가 새로 만들며 지웠다). 멈췄으니 지우지 못해도 출력은 같다
+		remove_usage || true
 		kept "$reason. Alloy를 멈췄다(배포 전에도 실행 중이 아니었다)"
 	fi
 	restore_files
+	# 이제부터 확인하는 것은 배포 전의 상태다
+	usage=""
+	[[ $usage_before == none ]] || usage=1
 	# 켜고 다시 확인할 시간이 없으면 확인하지 못할 컨테이너를 켜지 않는다
 	if ((TIME_BUDGET - SECONDS < ROLLBACK_NEEDS)); then
 		stop_and_fail "$reason. 남은 시간이 모자라 이전 이미지를 켜지 않았다(태그와 비밀값은 배포 전으로 돌렸다)"
@@ -345,7 +455,7 @@ rollback() {
 	if ! "$BASE/bin/guard-check.sh" >>"$LOG" 2>&1; then
 		stop_and_fail "$reason. 메타데이터 차단 규칙을 확인하지 못해 이전 이미지를 켜지 않았다"
 	fi
-	compose 60 up -d --no-deps --force-recreate alloy || stop_and_fail "$reason. 이전 이미지를 켜지 못했다"
+	start_containers || stop_and_fail "$reason. 이전 이미지를 켜지 못했다"
 	verify "$current" || rc=$?
 	case $rc in
 	0) kept "$reason. 이전 이미지로 되돌렸다" ;;
@@ -377,6 +487,11 @@ main() {
 	if [[ $current != none && $current != "$previous_tag" ]]; then
 		kept "compose.env의 태그와 실행 중인 이미지가 다르다"
 	fi
+	# exporter는 Alloy와 같은 태그로만 켠다(compose.yaml). 다르면 사람이 바꾼 것이라 건드리지 않는다
+	usage_before="$(running_tag usage-exporter)"
+	if [[ $usage_before != none && $usage_before != "$current" ]]; then
+		kept "실행 중인 사용량 exporter의 태그가 Alloy와 다르다(state/deploy.log)"
+	fi
 	active_slot >/dev/null || kept "active.conf가 알 수 없는 모양이다"
 
 	check_timer || kept "$PROBLEM"
@@ -396,16 +511,37 @@ main() {
 		docker rm -f jg4s-alloy-validate >>"$LOG" 2>&1 || true
 		kept "새 이미지의 설정 검사가 실패했다(state/deploy.log)"
 	fi
+	# 이 SHA에 exporter가 있는지. 같은 커밋으로 만든 두 이미지 중 Alloy 이미지에 라벨이 있다(image/Dockerfile)
+	usage="$(limited 10 docker image inspect -f "{{index .Config.Labels \"$USAGE_LABEL\"}}" "$image" 2>>"$LOG")" ||
+		kept "새 이미지의 라벨을 읽지 못했다(state/deploy.log)"
+	if [[ $usage == 1 ]]; then
+		[[ -f $USAGE_NEW ]] || kept "파라미터가 없다: $USAGE_PARAM"
+		limited 120 docker pull --quiet "$registry/jg4seasons-monitoring-sql-exporter:$target" >>"$LOG" 2>&1 ||
+			kept "사용량 exporter 이미지를 받지 못했다: $target(state/deploy.log)"
+	else
+		# #105 이전 이미지. DB 접속 정보 파라미터가 있어도 쓰지 않는다
+		usage=""
+		rm -f "$USAGE_NEW"
+	fi
 
 	if app_deploy_running; then kept "앱 배포가 진행 중이다(컨테이너를 바꾸기 직전에 확인)"; fi
 	if [[ -f $ALLOY_ENV ]]; then
 		cp -p "$ALLOY_ENV" "$OLD_ENV"
 		had_env=1
 	fi
+	if [[ -f $USAGE_ENV ]]; then
+		cp -p "$USAGE_ENV" "$USAGE_OLD"
+		had_usage_env=1
+	fi
 	changing=1
 	mv -f "$NEW_ENV" "$ALLOY_ENV"
+	if [[ -n $usage ]]; then
+		mv -f "$USAGE_NEW" "$USAGE_ENV"
+	else
+		rm -f "$USAGE_ENV"
+	fi
 	set_tag "$target"
-	compose 60 up -d --no-deps --force-recreate alloy || rollback "새 컨테이너를 켜지 못했다(state/deploy.log)"
+	start_containers || rollback "새 컨테이너를 켜지 못했다(state/deploy.log)"
 	verify "$target" || rc=$?
 	case $rc in
 	0) echo "deployed $target" ;;

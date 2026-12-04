@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# 메타데이터 차단 규칙이 그대로인지 보고, 다르거나 조회하지 못하면 Alloy만 멈춘다(systemd 타이머가 1분마다 실행).
-# - 규칙을 다시 만들거나 Alloy를 다시 켜지 않는다. 왜 사라졌는지 사람이 확인한 뒤에 켠다.
-# - 앱 컨테이너는 건드리지 않는다. compose 라벨로 Alloy만 찾는다.
+# 메타데이터 차단 규칙이 그대로인지 보고, 다르거나 조회하지 못하면 감시 컨테이너(Alloy와 사용량 exporter)만 멈춘다
+# (systemd 타이머가 1분마다 실행). 둘 다 외부 통신 네트워크(br-jg4smon)에 붙는다. 출력 문구의 Alloy는 exporter를 포함한다
+# (운영 문서와 시험이 이 문구를 찾는다).
+# - 규칙을 다시 만들거나 감시 컨테이너를 다시 켜지 않는다. 왜 사라졌는지 사람이 확인한 뒤에 켠다.
+# - 앱 컨테이너는 건드리지 않는다. compose 라벨로 감시 서비스만 찾는다.
 # - 테이블 전체를 guard/imds.nft의 규칙과 비교한다. 앞에 accept가 끼어들어도 알 수 있게 하기 위해서다.
-# 끝날 때: 0 = 차단 중, 1 = 차단을 확인하지 못함. 마지막 줄이 NOT STOPPED면 Alloy가 켜져 있을 수 있다(긴급 중지 필요).
+# 끝날 때: 0 = 차단 중, 1 = 차단을 확인하지 못함. 마지막 줄이 NOT STOPPED면 감시 컨테이너가 켜져 있을 수 있다(긴급 중지 필요).
 set -uo pipefail
 export LC_ALL=C
 
@@ -37,11 +39,18 @@ check_rules() {
 	return 1
 }
 
-# 켜져 있는 Alloy의 id를 IDS에 넣는다. 조회하지 못하면 1
-find_alloy() {
-	IDS="$(limited docker ps -q --filter status=running --filter status=restarting --filter status=paused \
+# 켜져 있는 감시 서비스 하나의 id
+service_ids() {
+	limited docker ps -q --filter status=running --filter status=restarting --filter status=paused \
 		--filter label=com.docker.compose.project=jg4seasons-monitoring \
-		--filter label=com.docker.compose.service=alloy 2>/dev/null)"
+		--filter "label=com.docker.compose.service=$1" 2>/dev/null
+}
+
+# 켜져 있는 Alloy와 사용량 exporter의 id를 IDS에 넣는다. 하나라도 조회하지 못하면 1
+find_alloy() {
+	local alloy exporter
+	alloy="$(service_ids alloy)" && exporter="$(service_ids usage-exporter)" || return 1
+	IDS="$(printf '%s\n%s\n' "$alloy" "$exporter" | sed '/^$/d')"
 }
 
 main() {
