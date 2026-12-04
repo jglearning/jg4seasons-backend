@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.academy;
 
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
+import com.jglearning.jg4seasons.academy.api.AcademyOpening;
 import com.jglearning.jg4seasons.academy.api.AcademyRegistry;
 import com.jglearning.jg4seasons.academy.api.AcademySummary;
 import com.jglearning.jg4seasons.academy.api.NewAcademy;
@@ -60,6 +61,11 @@ class AcademyRegistryService implements AcademyRegistry {
                 .findById(academyId)
                 .map(this::toSummary)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "학원을 찾을 수 없어요"));
+    }
+
+    @Override
+    public List<AcademyOpening> openings() {
+        return academies.findOpenings();
     }
 
     private AcademySummary toSummary(Academy academy) {

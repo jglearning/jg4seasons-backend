@@ -24,4 +24,7 @@ public interface AcademyRegistry {
 
     /** 없으면 404 NOT_FOUND */
     AcademySummary find(long academyId);
+
+    /** 모든 학원(정지 포함)과 만든 시각, id 순. 일별 사용량 저장(usage)이 쓴다 */
+    List<AcademyOpening> openings();
 }

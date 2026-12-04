@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import java.time.Instant;
 import java.time.ZoneId;
 
 /** 학원(테넌트 자체). 학원 범위 데이터가 아니라 AcademyScoped가 아니다. 입장·내 정보에 필요한 칸만 매핑한다. */
@@ -32,6 +33,10 @@ public class Academy {
     /** 교재 사용권 적용 여부(ADR 0031). false = 모든 권 무제한(직영) */
     @Column(name = "license_enforced", nullable = false)
     private boolean licenseEnforced;
+
+    /** DB 기본값(CURRENT_TIMESTAMP, UTC 세션)으로 채워진다. 앱은 쓰지 않는다 — 방금 저장한 엔티티에서는 null */
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private Instant createdAt;
 
     protected Academy() {}
 

@@ -121,6 +121,11 @@ class InitialAcademyCreationTest {
         public List<Academy> findAllByOrderByIdAsc() {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public List<com.jglearning.jg4seasons.academy.api.AcademyOpening> findOpenings() {
+            throw new UnsupportedOperationException();
+        }
     }
 
     record Created(long academyId, NewStaff staff) {}

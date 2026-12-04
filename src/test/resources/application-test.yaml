@@ -31,3 +31,7 @@ jg4seasons:
       type: fake
     worker:
       scheduled: false
+  # 일별 사용량 저장도 테스트가 runOnce로 직접
+  usage:
+    daily:
+      scheduled: false

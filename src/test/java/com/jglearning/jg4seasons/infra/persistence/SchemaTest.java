@@ -59,7 +59,16 @@ class SchemaTest {
             // 인증·운영
             "refresh_token",
             "audit_log",
-            "daily_metric");
+            "daily_metric",
+            // 일별 사용량(V18, ADR 0041)
+            "usage_daily");
+
+    /** 집계용 뷰(V18, ADR 0041)와 칸 순서. 수집 전용 계정만 읽는다 */
+    static final Map<String, List<String>> USAGE_VIEWS = Map.of(
+            "usage_today",
+            List.of("academy_id", "enrolled_students", "listened_students", "listened_tracks", "completed_lessons"),
+            "usage_daily_latest",
+            List.of("academy_id", "latest_date_timestamp_seconds"));
 
     /** 테이블 → UNIQUE 인덱스 컬럼 조합(순서대로). ERD §1~§5. */
     static final List<List<String>> REQUIRED_UNIQUES = List.of(
@@ -100,14 +109,35 @@ class SchemaTest {
     private Set<String> tables() {
         return Set.copyOf(jdbc.queryForList(
                 "select table_name from information_schema.tables"
-                        + " where table_schema = database() and table_name <> 'flyway_schema_history'",
+                        + " where table_schema = database() and table_type = 'BASE TABLE'"
+                        + " and table_name <> 'flyway_schema_history'",
                 String.class));
     }
 
     @Test
-    void 테이블은_ERD의_1차_29개와_단어시험_5개_프리토킹_3개다() {
-        assertThat(FIRST_RELEASE_TABLES).hasSize(37);
+    void 테이블은_ERD의_1차_29개와_단어시험_5개_프리토킹_3개_일별_사용량_1개다() {
+        assertThat(FIRST_RELEASE_TABLES).hasSize(38);
         assertThat(tables()).containsExactlyInAnyOrderElementsOf(FIRST_RELEASE_TABLES);
+    }
+
+    @Test
+    void 뷰는_usage_today와_usage_daily_latest뿐이고_칸이_정해져_있다() {
+        assertThat(jdbc.queryForList(
+                        "select table_name from information_schema.views where table_schema = database()",
+                        String.class))
+                .containsExactlyInAnyOrderElementsOf(USAGE_VIEWS.keySet());
+        USAGE_VIEWS.forEach((view, columns) -> assertThat(jdbc.queryForList(
+                        "select column_name from information_schema.columns"
+                                + " where table_schema = database() and table_name = ? order by ordinal_position",
+                        String.class,
+                        view))
+                .as(view)
+                .containsExactlyElementsOf(columns));
+        // 뷰를 만든 계정(운영은 Flyway를 돌리는 앱 계정) 권한으로 표를 읽는다. 수집 계정에는 표 권한이 없다
+        assertThat(jdbc.queryForList(
+                        "select security_type from information_schema.views where table_schema = database()",
+                        String.class))
+                .containsOnly("DEFINER");
     }
 
     @Test
@@ -286,7 +316,8 @@ class SchemaTest {
     void 문자셋은_utf8mb4다() {
         List<String> collations = jdbc.queryForList(
                 "select concat(table_name, ':', table_collation) from information_schema.tables"
-                        + " where table_schema = database() and table_name <> 'flyway_schema_history'",
+                        + " where table_schema = database() and table_type = 'BASE TABLE'"
+                        + " and table_name <> 'flyway_schema_history'",
                 String.class);
         assertThat(collations).allSatisfy(c -> assertThat(c).contains(":utf8mb4_"));
     }
