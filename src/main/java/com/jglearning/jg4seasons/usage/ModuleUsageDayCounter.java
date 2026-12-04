@@ -13,7 +13,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * 학원 하루 사용량을 다른 모듈 api로 센다. 다른 모듈 표를 조인하지 않는다(뷰와 달리 — 뷰는 수집 계정용 예외, ADR 0041). 같은 데이터에서 뷰 usage_today와 같은 수를 낸다
+ * 학원 하루 사용량을 다른 모듈 api로 센다. 다른 모듈 표를 조인하지 않는다(뷰와 달리 — 뷰는 수집 계정용 예외, ADR 0041). 같은 데이터에서 오늘 사용량 뷰와 같은 수를 낸다
  * (UsageDailyJobTest가 UsageFixtures로 확인).
  */
 @Component
@@ -40,7 +40,7 @@ class ModuleUsageDayCounter implements UsageDayCounter {
         return new UsageCounts(enrolled, heard.listenedStudents(), heard.listenedTracks(), heard.completedLessons());
     }
 
-    /** 활성 학생 중 같은 학원의 진행 중인 반에 지금 속한 학생 수(뷰 usage_today와 같은 기준) */
+    /** 활성 학생 중 같은 학원의 진행 중인 반에 지금 속한 학생 수(오늘 사용량 뷰와 같은 기준) */
     private int enrolled(long academyId, StudentRoster all, LocalDate day) {
         Set<Long> inActiveClass = new HashSet<>();
         for (ActiveClassToday clazz : classes.activeClassesToday(academyId, day)) {
