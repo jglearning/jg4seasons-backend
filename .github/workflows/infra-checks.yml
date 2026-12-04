@@ -43,6 +43,11 @@ jobs:
         if: inputs.monitoring
         run: bash infra/monitoring/test/image.sh
 
+      # 임시 MySQL(자체 CA TLS)과 조회 전용 계정으로 지표 5개·캐시 없음·DB 중단·TLS 검증·운영 제한을 본다(#107, 약 2분)
+      - name: 사용량 exporter 이미지 시험
+        if: inputs.monitoring
+        run: bash infra/monitoring/test/usage-exporter.sh
+
       # 권한·네트워크 값(check_compose.py)과 차단 규칙의 문법을 본다. 실제 차단과 재부팅은 로컬에서 test/guard.sh로 확인한다.
       # compose는 비밀값 파일(env_file)이 있어야 읽을 수 있어 컨테이너 안에 빈 파일을 만든다
       - name: 감시 컨테이너 설정과 차단 규칙
