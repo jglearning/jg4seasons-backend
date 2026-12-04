@@ -330,7 +330,7 @@
       "type": "stat",
       "id": 7,
       "title": "마지막 수집 시각",
-      "description": "이 학원 값을 마지막으로 받은 시각. 5분마다 바뀌는 것이 정상. 12분 넘게 지나면 '데이터 없음'.",
+      "description": "이 학원 값을 마지막으로 받은 시각. 5분마다 바뀌는 것이 정상. 12분 넘게 지나면 '데이터 없음'(Alloy·서버가 멈춘 경우는 최대 약 17분).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -557,7 +557,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "하루 사용량을 마지막으로 저장한 날짜(한국). 보통 어제. 그제 이전이면 일별 저장이 늦은 것(54시간이 지나면 4s-usage-daily-late).",
+      "description": "하루 사용량을 마지막으로 저장한 날짜(한국). 보통 어제(0시~0시 10분은 그제). 그보다 이르면 일별 저장이 늦은 것(54시간이 지나면 4s-usage-daily-late).",
       "gridPos": {
         "x": 16,
         "y": 9,

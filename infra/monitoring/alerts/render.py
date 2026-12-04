@@ -122,7 +122,7 @@ def queries():
                              "clamp_max(%s\n+ %s, 1)\n* (1 - %s)"
                              % (grew(own(cases.READ_METRIC)), grew(own(cases.RETRIES_METRIC)),
                                 grew(own(cases.SENT_METRIC)))),
-        # DB가 멈춰도 exporter는 200으로 지표 없이 응답하고 수집 자체의 up은 1이다. 그래서 up이 아니라 지표가 있는지 본다(설계 6.1).
+        # DB가 멈춰도 exporter는 200으로 지표 없이 응답하고 수집 자체의 up은 1이다. 그래서 up이 아니라 지표가 있는지 본다.
         # 오늘 값과 일별 값은 뷰가 달라 하나만 사라질 수 있다(뷰 권한). 정지된 학원은 뷰에서 빠져도 다른 학원이 있으면 조용하다
         cases.USAGE_DOWN: ("사용량 지표(재원 학생 수, 마지막 저장 날짜) 중 하나라도 12분 동안 없음. "
                            "DB 조회·exporter·Alloy·서버 중단. 5분 수집이라 10분 범위면 한 번 실패에도 울린다",

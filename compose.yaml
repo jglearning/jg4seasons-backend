@@ -41,7 +41,7 @@ services:
       - ./infra/monitoring/alloy:/etc/alloy:ro
 
   # 로컬 사용량 exporter(#107). 운영과 같은 이미지·설정으로 로컬 MySQL의 사용량 뷰 2개를 읽고, 위 Alloy가 5분마다 수집한다
-  # 준비: 계정 만들기(infra/monitoring/sql-exporter/local-account.sql 첫 줄 주석). 실행·정지는 Alloy와 함께(--profile monitoring)
+  # 준비: 계정 만들기(infra/monitoring/sql-exporter/local-account.sql 머리 주석). 실행·정지는 Alloy와 함께(--profile monitoring)
   usage-exporter:
     build: ./infra/monitoring/sql-exporter
     profiles: [monitoring]

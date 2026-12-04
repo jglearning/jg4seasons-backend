@@ -5,7 +5,7 @@
 # 순서: 잠금·앱 배포 확인 → 실행 중 태그·compose.env·active.conf → 타이머·차단 확인 → 비밀값·이미지·설정 확인
 #       → 앱 배포 다시 확인 → 컨테이너 교체 → 차단·앱의 메타데이터 접근·사용량 지표·수집·전송 확인.
 # 사용량 exporter(#107): 두 이미지는 같은 SHA로 함께 바꾸고 함께 되돌린다. 그 SHA에 exporter가 있는지는 Alloy 이미지의
-# 라벨 org.jg4seasons.usage-exporter=1로 본다. 라벨이 없는 이미지(#105 이전)로 배포하면 exporter와 그 비밀값 파일을 지운다.
+# 라벨 org.jg4seasons.usage-exporter=1로 본다. 라벨이 없는 이미지(#107 이전, 예: #105)로 배포하면 exporter와 그 비밀값 파일을 지운다.
 # 아래 설명의 "Alloy를 멈춘다"는 exporter도 함께 멈추는 것이다(둘 다 외부 통신 네트워크에 붙는다).
 # 마지막 줄(종료 0은 deployed뿐):
 #   "deployed <SHA>"         새 이미지로 바꾸고 모두 확인했다
@@ -14,7 +14,7 @@
 # SHA 자리가 unknown이면 실행 중인 Alloy를 조회하지 못했거나, 둘 이상이거나, 태그가 커밋 SHA가 아닌 것이다.
 #
 # 되돌린 뒤에도 같은 확인을 한다. 컨테이너 상태·차단·앱의 메타데이터 접근 중 하나라도 확인하지 못하면 Alloy를 멈추고,
-# 수집·전송만 실패하면 켜 둔 채 failed로 끝낸다(앱이나 외부 저장소의 문제일 수 있다).
+# 사용량 지표·수집·전송만 실패하면 켜 둔 채 failed로 끝낸다(DB·앱·외부 저장소의 문제일 수 있다).
 # 앱이 메타데이터를 쓰지 못하면 되돌리지 않고 Alloy를 멈춘다. 이때도 태그와 비밀값 파일은 배포 전으로 돌린다
 # (손으로 다시 켤 때 실패한 새 이미지가 뜨지 않게).
 # 배포 전에 멈춰 있던 Alloy는 사람이 확인할 이유가 있을 수 있어, 배포가 실패해도 이전 이미지를 켜지 않는다.
@@ -421,7 +421,7 @@ wait_flow() {
 	done
 }
 
-# 0 = 모두 정상, 1 = 수집·전송만 실패, 2 = 컨테이너나 차단을 확인하지 못함, 3 = 앱의 메타데이터 접근 실패
+# 0 = 모두 정상, 1 = 사용량 지표·수집·전송만 실패, 2 = 컨테이너나 차단을 확인하지 못함, 3 = 앱의 메타데이터 접근 실패
 # `verify … || rc=$?`처럼 조건 안에서 불려 이 안(과 부르는 함수)에서는 set -e와 ERR trap이 돌지 않는다.
 # 그래서 모든 실패를 줄마다 직접 처리한다. 처리하지 않은 줄을 더하면 실패가 그냥 지나간다
 verify() { # <태그>
@@ -506,7 +506,7 @@ main() {
 	# exporter는 Alloy와 같은 태그로만 켠다(compose.yaml). 다르면 사람이 바꾼 것이라 건드리지 않는다
 	usage_before="$(running_tag usage-exporter)"
 	if [[ $usage_before != none && $usage_before != "$current" ]]; then
-		kept "실행 중인 사용량 exporter의 태그가 Alloy와 다르다(state/deploy.log)"
+		kept "실행 중인 사용량 exporter의 태그가 Alloy와 다르거나 확인하지 못했다(state/deploy.log)"
 	fi
 	active_slot >/dev/null || kept "active.conf가 알 수 없는 모양이다"
 
@@ -535,7 +535,7 @@ main() {
 		limited 120 docker pull --quiet "$registry/jg4seasons-monitoring-sql-exporter:$target" >>"$LOG" 2>&1 ||
 			kept "사용량 exporter 이미지를 받지 못했다: $target(state/deploy.log)"
 	else
-		# #105 이전 이미지. DB 접속 정보 파라미터가 있어도 쓰지 않는다
+		# #107 이전 이미지(라벨 없음). DB 접속 정보 파라미터가 있어도 쓰지 않는다(값 검사는 앞에서 하므로 잘못된 값이면 kept)
 		usage=""
 		rm -f "$USAGE_NEW"
 	fi

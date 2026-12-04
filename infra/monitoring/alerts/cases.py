@@ -46,7 +46,7 @@ HEALTH_METRIC = "alloy_component_controller_running_components"
 USAGE = 'job="jg4seasons-usage",service="jg4seasons",env="prod"'
 ENROLLED_METRIC = "jg4seasons_usage_enrolled_students"
 LATEST_METRIC = "jg4seasons_usage_daily_latest_date_timestamp_seconds"
-# 5분 수집에서 한 번 실패해도 울리지 않는 범위(설계 5.3)와 저장 지연 기준(설계 6.1: 전날 값이 아침 6시까지 없으면)
+# 5분 수집에서 한 번 실패해도 울리지 않는 범위와 저장 지연 기준(전날 값이 아침 6시까지 없으면)
 USAGE_WINDOW = "12m"
 USAGE_LATE_HOURS = 54
 
@@ -409,7 +409,7 @@ USAGE_CASES = [
     usage_case("usage_down_zero_value_is_normal",
                [usage(ENROLLED_METRIC, EVERY_5_MIN, 0), usage(LATEST_METRIC, EVERY_5_MIN, FRESH)],
                [(30, USAGE_DOWN, False)]),
-    # 일별 뷰 권한만 빠지면 그 지표만 사라진다(Task 2 시험)
+    # 일별 뷰 권한만 빠지면 그 지표만 사라진다(test/usage-exporter.sh 4번 시험)
     usage_case("usage_down_daily_metric_only_missing",
                [usage(ENROLLED_METRIC, EVERY_5_MIN, 3), usage(LATEST_METRIC, UNTIL_10_MIN, FRESH)],
                [(21, USAGE_DOWN, False), (22, USAGE_DOWN, True)]),

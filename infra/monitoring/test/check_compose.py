@@ -66,7 +66,7 @@ def problems(config):
 
     exporter = services.get("usage-exporter", {})
     hardened(exporter, "usage-exporter ", "65534:65534", 64)
-    # 앱 컨테이너에 닿지 않고, RDS로 가는 길이 메타데이터 차단 규칙을 지나게(#107 계획 정해야 할 것 4)
+    # 앱 컨테이너에 닿지 않고, RDS로 가는 길이 메타데이터 차단 규칙을 지나게(#107)
     need(set(exporter.get("networks") or {}) == {"egress"},
          "usage-exporter networks must be egress only: %s" % sorted(exporter.get("networks") or {}))
     need(not exporter.get("volumes"), "usage-exporter volumes must not exist")

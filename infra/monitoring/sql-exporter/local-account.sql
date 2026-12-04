@@ -1,4 +1,4 @@
--- 로컬 전용: 사용량 exporter의 조회 전용 계정(#107). 운영 계정은 운영 절차(infra/usage-exporter.md)로 따로 만든다.
+-- 로컬 전용: 사용량 exporter의 조회 전용 계정(#107). 운영 계정은 운영 절차로 따로 만든다.
 -- 먼저 앱을 한 번 실행해 V18(사용량 뷰)까지 적용한다. 로컬 root 비밀번호는 무작위라 쓰지 않고, MySQL을 한 번 이 파일로 띄운다
 -- (--init-file은 시작할 때 관리자 권한으로 실행한다). 저장소 최상위 폴더, Git Bash에서:
 --   docker compose stop mysql

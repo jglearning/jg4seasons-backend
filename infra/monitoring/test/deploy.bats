@@ -98,7 +98,7 @@ inspect)
 	*IPAddress*) echo "$ip" ;;
 	esac ;;
 image)
-	# 이미지의 사용량 exporter 라벨(#107). #105 이전 이미지에는 없다
+	# 이미지의 사용량 exporter 라벨(#107). #107 이전 이미지(예: #105)에는 없다
 	[[ -f $FAKE/label-fails ]] && exit 1
 	[[ -f $FAKE/no-label-${id##*:} ]] || echo 1 ;;
 pull)

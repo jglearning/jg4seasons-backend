@@ -1,4 +1,4 @@
-# 운영 감시 컨테이너(Alloy). 서버에서는 /opt/jg4seasons-monitoring/compose.yaml이다. 앱의 compose와 따로 배포한다(ADR 0042).
+# 운영 감시 컨테이너(Alloy와 사용량 exporter). 서버에서는 /opt/jg4seasons-monitoring/compose.yaml이다. 앱의 compose와 따로 배포한다(ADR 0042).
 # 언제나 이렇게 부른다:
 #   docker compose -p jg4seasons-monitoring -f /opt/jg4seasons-monitoring/compose.yaml --env-file /opt/jg4seasons-monitoring/runtime/compose.env …
 # 켜기 전에 메타데이터 차단 규칙(guard/imds.nft)이 있어야 한다. 없으면 1분 안팎에 guard-check.sh가 멈춘다.

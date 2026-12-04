@@ -86,7 +86,7 @@ class QueryTest(unittest.TestCase):
                 self.assertTrue(any(job in selector for job in (cases.TARGET, cases.SELF, cases.USAGE)), (name, selector))
 
     def test_usage_alerts_are_info_without_waiting(self):
-        # 설계 6.1: 대기 시간 0, 정보용. 5분 수집이라 12분 범위(한 번 실패해도 울리지 않음)
+        # 대기 시간 0, 정보용. 5분 수집이라 12분 범위(한 번 실패해도 울리지 않음)
         queries = render.queries()
         for name in (cases.USAGE_DOWN, cases.USAGE_LATE):
             self.assertEqual("info", cases.CHANNELS[name])
