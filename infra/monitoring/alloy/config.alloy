@@ -39,6 +39,31 @@ prometheus.relabel "app" {
 	forward_to = [prometheus.remote_write.metrics.receiver]
 }
 
+// 학원별 사용량(#107, ADR 0041). exporter가 집계용 뷰 2개만 읽는다. 하루 값이라 5분마다면 충분하고 DB 부담도 작다.
+// target 라벨은 붙이지 않는다: exporter가 스스로 up{target="usage"}를 내므로 겹치면 exported_target으로 바뀐다
+prometheus.scrape "usage" {
+	targets = [{
+		"__address__" = "usage-exporter:9399",
+		"service"     = "jg4seasons",
+		"env"         = "local",
+	}]
+	job_name        = "jg4seasons-usage"
+	scrape_interval = "5m"
+	scrape_timeout  = "15s"
+	forward_to      = [prometheus.relabel.usage.receiver]
+}
+
+// 사용량 지표와 up(수집 자체의 up과 exporter의 DB 연결 up{target="usage"})만 보낸다. go_*·process_* 같은 exporter 자신의 지표는 뺀다
+prometheus.relabel "usage" {
+	rule {
+		source_labels = ["__name__"]
+		regex         = "jg4seasons_usage_.*|up"
+		action        = "keep"
+	}
+
+	forward_to = [prometheus.remote_write.metrics.receiver]
+}
+
 prometheus.remote_write "metrics" {
 	endpoint {
 		url = sys.env("REMOTE_WRITE_URL")

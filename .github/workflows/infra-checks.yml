@@ -18,7 +18,8 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # image.sh가 사용량 5분 수집의 첫 수집을 기다려 4~7분 걸린다(#107, 그 전 전체 3분)
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 

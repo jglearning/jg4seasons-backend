@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # 운영 Alloy 이미지의 시험. 이미지를 만들고 시험용 컨테이너로만 확인한 뒤 모두 지운다. 실제 전송 주소와 토큰은 쓰지 않는다.
-# 실행(저장소 최상위 폴더): bash infra/monitoring/test/image.sh   (1분마다 수집해서 2분쯤 걸린다)
+# 실행(저장소 최상위 폴더): bash infra/monitoring/test/image.sh   (사용량 5분 수집의 첫 수집을 기다려 4~7분 걸린다)
 # 1) 비밀값이 비면 시작하지 않는다  2) 설정 검사, 로컬 설정과 같은 규칙  3) 운영과 같은 제한으로 실행
 # 4) 가짜 앱 두 개를 실제로 수집해 알림식이 쓰는 라벨로 보낸다
 # 5) 전송용 요청 로그(ADR 0044)를 읽기 전용 폴더에서 읽어 로컬 Loki로 보낸다. 깨진 줄은 세고 버리며, 로그 알림에 쓰는 자신의 지표만 보낸다
+# 6) 가짜 사용량 exporter를 5분 수집으로 읽어 사용량 지표와 up만 보낸다(#107). 첫 수집을 기다려 최대 7분쯤 걸린다
 set -uo pipefail
 export MSYS_NO_PATHCONV=1 # Windows의 Git Bash가 컨테이너 경로를 바꾸지 않게 한다
 
@@ -92,6 +93,18 @@ relabel "$LOCAL" >"$TMP/local"
 relabel "$PROD" >"$TMP/prod"
 check "relabel 블록을 찾았다" test -s "$TMP/local"
 check "relabel 블록이 로컬 설정과 같다" diff "$TMP/local" "$TMP/prod"
+# 사용량(#107): 거르는 규칙은 같고, 수집 블록은 env 값만 다르다
+block() { tr -d '\r' <"$1" | sed -n "/^$2 {\$/,/^}\$/p"; }
+block "$LOCAL" 'prometheus.relabel "usage"' >"$TMP/local-usage"
+block "$PROD" 'prometheus.relabel "usage"' >"$TMP/prod-usage"
+check "사용량 relabel 블록을 찾았다" test -s "$TMP/prod-usage"
+check "사용량 relabel 블록이 로컬 설정과 같다" diff "$TMP/local-usage" "$TMP/prod-usage"
+block "$LOCAL" 'prometheus.scrape "usage"' | sed 's/"env" *= "local"/"env" = "X"/' >"$TMP/local-usage"
+block "$PROD" 'prometheus.scrape "usage"' | sed 's/"env" *= "prod"/"env" = "X"/' >"$TMP/prod-usage"
+check "사용량 수집 블록을 찾았다" test -s "$TMP/prod-usage"
+check "사용량 수집 블록은 env 값만 로컬 설정과 다르다" diff "$TMP/local-usage" "$TMP/prod-usage"
+check "이 태그에 사용량 exporter가 있다는 라벨" equal \
+	"$(docker image inspect -f '{{index .Config.Labels "org.jg4seasons.usage-exporter"}}' "$IMAGE")" 1
 base_of() { grep -oE 'grafana/alloy:v[0-9.]+@sha256:[0-9a-f]{64}' "$1" | sort -u; }
 check "베이스 이미지가 로컬 Alloy와 같다" equal "$(base_of infra/monitoring/image/Dockerfile)" "$(base_of compose.yaml)"
 check "이미지의 사용자는 473이다" equal "$(docker image inspect -f '{{.Config.User}}' "$IMAGE")" "473:473"
@@ -113,7 +126,16 @@ disk_free_bytes{path="/app"} 1
 EOF
 cat >"$TMP/nginx.conf" <<'EOF'
 events {}
-http { server { listen 8080; default_type text/plain; location = /actuator/prometheus { alias /data/prometheus; } } }
+http { server { listen 8080; listen 9399; default_type text/plain;
+  location = /actuator/prometheus { alias /data/prometheus; } location = /metrics { alias /data/usage; } } }
+EOF
+# 가짜 사용량 exporter(#107). sql_exporter처럼 지표마다 target 라벨, DB 연결 실패를 뜻하는 up{target="usage"} 0, 자신의 go_·process_ 지표
+cat >"$TMP/usage" <<'EOF'
+jg4seasons_usage_enrolled_students{academy_id="9001",target="usage"} 3
+jg4seasons_usage_daily_latest_date_timestamp_seconds{academy_id="9001",target="usage"} 1.7960508e+09
+up{target="usage"} 0
+go_goroutines 7
+process_resident_memory_bytes 1.2e+07
 EOF
 printf 'global: {evaluation_interval: 1m}\n' >"$TMP/prom.yml"
 # 전송용 로그 두 파일. 각 파일에 깨진 줄 하나(JSON이 아닌 줄, 중간에 잘린 줄)
@@ -144,6 +166,8 @@ for slot in blue green; do
 	docker run -d --name "$ID-$slot" --network "$ID" --network-alias "app-$slot" \
 		-v "$MOUNT/nginx.conf:/etc/nginx/nginx.conf:ro" -v "$MOUNT/prometheus:/data/prometheus:ro" nginx:1.28 >/dev/null
 done
+docker run -d --name "$ID-usage" --network "$ID" --network-alias usage-exporter \
+	-v "$MOUNT/nginx.conf:/etc/nginx/nginx.conf:ro" -v "$MOUNT/usage:/data/usage:ro" nginx:1.28 >/dev/null
 docker run -d --name "$ID-prom" --network "$ID" --network-alias receiver \
 	-v "$MOUNT/prom.yml:/etc/prometheus/prometheus.yml:ro" "$PROMETHEUS" \
 	--config.file=/etc/prometheus/prometheus.yml --web.enable-remote-write-receiver >/dev/null
@@ -247,6 +271,20 @@ listen() {
 		awk '$4 == "0A" && $2 ~ /:3039$/ {print $2}' | sort -u
 }
 check "관리 화면은 컨테이너 안의 127.0.0.1에서만 듣는다" equal "$(listen)" "0100007F:3039"
+echo "== 5. 사용량 수집(5분마다, 첫 수집은 0~5분 사이라 기다린다)"
+readonly USAGE='job="jg4seasons-usage",service="jg4seasons",env="prod"'
+for _ in $(seq 1 110); do
+	[[ "$(query "count(up{$USAGE})")" == *'"2"'* ]] && break
+	sleep 3
+done
+check "사용량 지표가 알림식의 라벨로 들어온다" \
+	value_is "count(jg4seasons_usage_enrolled_students{$USAGE,academy_id=\"9001\",target=\"usage\"})" 1
+check "일별 최신 날짜도 들어온다" value_is "count(jg4seasons_usage_daily_latest_date_timestamp_seconds{$USAGE})" 1
+check "exporter의 DB 연결 up{target=usage}을 보낸다" value_is "up{$USAGE,target=\"usage\"}" 0
+check "수집 자체의 up은 따로 남는다" value_is "up{$USAGE,target=\"\"}" 1
+check "exporter 자신의 지표와 수집 부가 지표는 뺀다" empty "{$USAGE,__name__!~\"jg4seasons_usage_.*|up\"}"
+check "target 라벨이 바뀌지 않는다(exported_target 없음)" empty '{exported_target=~".+"}'
+
 docker logs "$ID-alloy" >"$TMP/logs" 2>&1
 no_secret_in_logs() { [[ -s $TMP/logs ]] && ! grep -q "$SECRET" "$TMP/logs"; }
 check "로그에 토큰이 없다" no_secret_in_logs
