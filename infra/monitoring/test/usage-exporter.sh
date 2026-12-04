@@ -2,7 +2,7 @@
 # 사용량 exporter 이미지(infra/monitoring/sql-exporter)의 시험. 임시 MySQL(자체 CA로 서명한 TLS)과 조회 전용 계정으로만 확인하고 모두 지운다.
 # 실행(저장소 최상위 폴더): bash infra/monitoring/test/usage-exporter.sh   (약 2분)
 # 1) 이미지: 베이스 digest 고정, RDS CA 묶음이 저장소 파일과 같음  2) 지표 5개와 값, 라벨  3) 캐시 없음(수집마다 조회)
-# 4) 뷰 하나만 권한이 없으면 그 지표만 없음  5) DB 중단·복구  6) TLS 검증(다른 CA면 실패), 계정은 표를 못 읽음
+# 4) 뷰 하나만 권한이 없으면 그 지표만 없음  5) DB 중단·복구  6) TLS 검증(다른 CA나 인증서에 없는 이름이면 실패), 계정은 표를 못 읽음
 # 7) 운영과 같은 제한(read_only·cap_drop·메모리 64MB)으로 실행, 로그에 비밀번호 없음
 set -uo pipefail
 export MSYS_NO_PATHCONV=1 # Windows의 Git Bash가 컨테이너 경로를 바꾸지 않게 한다
@@ -46,11 +46,11 @@ equal() {
 
 root() { docker exec -i -e MYSQL_PWD=pre "$DB" mysql -uroot -N -B jg4seasons "$@" 2>&1 | grep -v "Using a password"; }
 
-# exporter <CA 경로>: 시험용 DSN으로 운영과 같은 제한에서 켠다
+# exporter <CA 경로> [DB 호스트, 기본 db]: 시험용 DSN으로 운영과 같은 제한에서 켠다
 exporter() {
 	docker rm -f "$EXP" >/dev/null 2>&1
 	docker run -d --name "$EXP" --network "$NET" --read-only --cap-drop ALL --security-opt no-new-privileges -m 64m \
-		-e "SQLEXPORTER_TARGET_DSN=mysql://jg4s_usage:$PW@db:3306/jg4seasons?tls=custom&tls-ca=$1" \
+		-e "SQLEXPORTER_TARGET_DSN=mysql://jg4s_usage:$PW@${2:-db}:3306/jg4seasons?tls=custom&tls-ca=$1" \
 		-v "$CERTS:/certs:ro" "$IMAGE" >/dev/null
 	sleep 3
 }
@@ -179,6 +179,14 @@ check "이미지의 RDS CA로는 시험 DB 인증서를 믿지 않는다(지표 
 check "그때 up = 0" equal "$(up_value)" 0
 x509_logged() { docker logs "$EXP" 2>&1 | grep -q 'x509'; }
 check "로그에 인증서 검증 실패" x509_logged
+docker logs "$EXP" >>"$TMP/logs" 2>&1
+# 같은 CA로 서명했어도 인증서에 없는 이름(여기서는 IP)으로 접속하면 거부한다(운영 DSN은 엔드포인트 이름이어야 한다)
+db_ip="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$DB")"
+exporter /certs/ca.pem "$db_ip"
+scrape >/dev/null
+check "인증서에 없는 이름(IP)으로 접속하면 지표 없음" equal "$(names)" ""
+check "그때 up = 0" equal "$(up_value)" 0
+check "로그에 인증서 이름 검증 실패" x509_logged
 docker logs "$EXP" >>"$TMP/logs" 2>&1
 # as_usage <ssl-mode> <SQL>: 조회 전용 계정으로 실행한 결과(오류 포함) 한 줄
 as_usage() {

@@ -394,6 +394,8 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다. #105 �
 	deploy "$NEW"
 	[ "$status" -eq 0 ]
 	[ "$(last_line)" = "deployed $NEW" ]
+	# 라벨은 Alloy 이미지에서 읽는다(가짜 docker는 태그만 보므로 여기서 이미지 이름을 확인한다)
+	grep -q "^docker image inspect .*jg4seasons-monitoring-alloy:$NEW$" "$FAKE/calls"
 	[ "$(running)" = "$NEW" ]
 	[ -z "$(exp_running)" ]
 	[ ! -e "$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME" ]
@@ -723,6 +725,7 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다. #105 �
 	run ! grep -q "^UP $OLD$" "$FAKE/calls"
 	[ "$(tag)" = "$OLD" ]
 	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
+	[ "$(usage_env)" = OLD-DSN ]
 }
 
 # 리뷰(#107): 한쪽 목록을 읽지 못해도 읽은 컨테이너는 멈춘다. 다 멈췄는지 확인하지 못했으니 멈췄다고 하지 않는다
@@ -735,6 +738,21 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다. #105 �
 	[[ "$(last_line)" == "failed "*"멈추지 못했다"* ]]
 	grep -qE '^docker (stop|kill) .*alloy-id$' "$FAKE/calls"
 	[ -z "$(running)" ]
+}
+
+# 리뷰(#107): exporter만 되돌리는 절차(라벨 없는 SHA로 배포)가 실패하면 exporter와 그 비밀값도 배포 전으로 돌아온다
+@test "라벨 없는 이미지로 배포가 실패하면 exporter와 DB 접속 정보도 되돌린다" {
+	serving_old
+	touch "$FAKE/no-label-$NEW"
+	break_it "flow-fails-$NEW"
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "kept $OLD: "* ]]
+	grep -q '^docker rm -f exp-id$' "$FAKE/calls"
+	grep -q "^UP-EXP $OLD$" "$FAKE/calls"
+	old_is_kept
+	[ "$(exp_running)" = "$OLD" ]
+	[ "$(usage_env)" = OLD-DSN ]
 }
 
 @test "보낸 값이 거부되면 기다리지 않고 되돌린다" {
@@ -882,6 +900,10 @@ EOF
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "failed none: "* ]]
 	all_stopped
+	# 태그와 두 비밀값 파일도 배포 전으로 돌린다(사람이 나중에 켜도 확인하지 않은 값으로 켜지지 않게)
+	[ "$(tag)" = "$OLD" ]
+	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
+	[ "$(usage_env)" = OLD-DSN ]
 }
 
 @test "실패한 새 컨테이너의 로그는 출력하지 않고 권한 600인 파일에 남긴다" {
