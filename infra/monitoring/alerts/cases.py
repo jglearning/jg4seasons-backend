@@ -21,9 +21,12 @@ LOGS_MISSING = "4s-logs-missing"
 LOGS_STALLED = "4s-logs-stalled"
 # 같은 조건이 12시간 이어지면 장애 채널로. 재부팅·OOM은 배포 전 확인을 거치지 않아 며칠 방치를 막는다(72시간 복구 범위 안)
 LOGS_STALLED_LONG = "4s-logs-stalled-long"
+# 학원별 사용량(#107). 모두 정보용
+USAGE_DOWN = "4s-usage-down"
+USAGE_LATE = "4s-usage-daily-late"
 CHANNELS = {API: "prod", FLUSH: "prod", IP_MISSING: "prod", CODE_LIMIT: "prod", DOWN: "info",
             LOGS_DROPPED: "info", LOGS_MALFORMED: "info", LOGS_UNHEALTHY: "info", LOGS_MISSING: "info",
-            LOGS_STALLED: "info", LOGS_STALLED_LONG: "prod"}
+            LOGS_STALLED: "info", LOGS_STALLED_LONG: "prod", USAGE_DOWN: "info", USAGE_LATE: "info"}
 # 이 시간 동안 계속 조건이 맞아야 알림이 온다
 FOR = {DOWN: "5m", LOGS_UNHEALTHY: "5m", LOGS_STALLED_LONG: "12h"}
 
@@ -39,6 +42,13 @@ READ_METRIC = "loki_source_file_read_lines_total"
 SENT_METRIC = "loki_write_sent_entries_total"
 RETRIES_METRIC = "loki_write_batch_retries_total"
 HEALTH_METRIC = "alloy_component_controller_running_components"
+# 사용량 exporter(image/config.alloy의 prometheus.scrape "usage", 5분마다). 지표마다 academy_id·target 라벨이 있다
+USAGE = 'job="jg4seasons-usage",service="jg4seasons",env="prod"'
+ENROLLED_METRIC = "jg4seasons_usage_enrolled_students"
+LATEST_METRIC = "jg4seasons_usage_daily_latest_date_timestamp_seconds"
+# 5분 수집에서 한 번 실패해도 울리지 않는 범위(설계 5.3)와 저장 지연 기준(설계 6.1: 전날 값이 아침 6시까지 없으면)
+USAGE_WINDOW = "12m"
+USAGE_LATE_HOURS = 54
 
 LONG_AGO = "-3600"  # 오래전에 시작한 앱의 시작 시각(초)
 
@@ -349,10 +359,87 @@ UNHEALTHY_CASES = [
          [(20, LOGS_UNHEALTHY, False)]),
 ]
 
+def scrapes(times, value, until=4200, stale_at=None):
+    """20초 간격 값 표기. times(초)에만 값이 있고, stale_at에는 끊겼다는 표시, 나머지는 수집 없음."""
+    marks = []
+    for second in range(0, until + 1, 20):
+        if second in times:
+            marks.append(str(value))
+        elif second == stale_at:
+            marks.append("stale")
+        else:
+            marks.append("_")
+    return " ".join(marks)
+
+
+EVERY_5_MIN = list(range(0, 4201, 300))
+UNTIL_10_MIN = [0, 300, 600]  # 10분에 마지막으로 수집하고 멈춤
+FRESH = -3600  # 마지막 저장 날짜(0시). 1시간 전
+HOUR = 3600
+
+
+def usage(metric, times, value, academy="1", stale_at=None):
+    return ('%s{%s,academy_id="%s",target="usage"}' % (metric, USAGE, academy), scrapes(times, value, stale_at=stale_at))
+
+
+def usage_both(times, stale_at=None):
+    return [usage(ENROLLED_METRIC, times, 3, stale_at=stale_at), usage(LATEST_METRIC, times, FRESH, stale_at=stale_at)]
+
+
+def usage_case(name, series, checks):
+    return Case(name, series, checks, interval="20s")
+
+
+USAGE_CASES = [
+    usage_case("usage_down_every_5_min_is_silent", usage_both(EVERY_5_MIN),
+               [(minute, USAGE_DOWN, False) for minute in (12, 30, 55)] + [(30, USAGE_LATE, False)]),
+    # 15분 수집이 20초 늦게 저장됨
+    usage_case("usage_down_scrape_20s_late_is_silent", usage_both([0, 300, 600, 920] + list(range(1220, 4201, 300))),
+               [(minute, USAGE_DOWN, False) for minute in range(10, 26)]),
+    # 15분 수집 실패, 20분 수집은 20초 늦음. 20분에는 10분 값만 남는다(10분 범위였다면 빠져서 울린다)
+    usage_case("usage_down_one_failed_scrape_then_20s_late_is_silent",
+               usage_both(UNTIL_10_MIN + list(range(1220, 4201, 300))),
+               [(minute, USAGE_DOWN, False) for minute in range(10, 30)]),
+    # 10분에 마지막으로 수집. 범위의 왼쪽 끝은 들어가지 않아 22분에 알린다
+    usage_case("usage_down_stopped_12_min_after_last_scrape", usage_both(UNTIL_10_MIN),
+               [(21, USAGE_DOWN, False), (22, USAGE_DOWN, True), (50, USAGE_DOWN, True)]),
+    # DB가 멈추면 exporter는 200으로 지표 없이 응답하고 Alloy가 끊겼다는 표시를 남긴다
+    usage_case("usage_down_db_down_with_stale_marker", usage_both(UNTIL_10_MIN, stale_at=900),
+               [(21, USAGE_DOWN, False), (22, USAGE_DOWN, True)]),
+    usage_case("usage_down_zero_value_is_normal",
+               [usage(ENROLLED_METRIC, EVERY_5_MIN, 0), usage(LATEST_METRIC, EVERY_5_MIN, FRESH)],
+               [(30, USAGE_DOWN, False)]),
+    # 일별 뷰 권한만 빠지면 그 지표만 사라진다(Task 2 시험)
+    usage_case("usage_down_daily_metric_only_missing",
+               [usage(ENROLLED_METRIC, EVERY_5_MIN, 3), usage(LATEST_METRIC, UNTIL_10_MIN, FRESH)],
+               [(21, USAGE_DOWN, False), (22, USAGE_DOWN, True)]),
+    usage_case("usage_down_today_metric_only_missing",
+               [usage(ENROLLED_METRIC, UNTIL_10_MIN, 3), usage(LATEST_METRIC, EVERY_5_MIN, FRESH)],
+               [(21, USAGE_DOWN, False), (22, USAGE_DOWN, True)]),
+    # 정지된 학원은 뷰에서 빠진다. 다른 학원이 있으면 알리지 않는다
+    usage_case("usage_down_one_academy_disappears_is_silent",
+               usage_both(EVERY_5_MIN) + [usage(ENROLLED_METRIC, UNTIL_10_MIN, 2, academy="2"),
+                                          usage(LATEST_METRIC, UNTIL_10_MIN, FRESH, academy="2")],
+               [(minute, USAGE_DOWN, False) for minute in (22, 40)]),
+    Case("usage_down_no_series", [OTHER], [(1, USAGE_DOWN, True), (20, USAGE_DOWN, True), (20, USAGE_LATE, False)]),
+    # 0분에 53시간 → 60분에 정확히 54시간(아직 아님) → 65분에 54시간 5분
+    usage_case("usage_late_54_hours_boundary",
+               [usage(ENROLLED_METRIC, EVERY_5_MIN, 3), usage(LATEST_METRIC, EVERY_5_MIN, -53 * HOUR)],
+               [(10, USAGE_LATE, False), (60, USAGE_LATE, False), (65, USAGE_LATE, True), (65, USAGE_DOWN, False)]),
+    usage_case("usage_late_one_of_two_academies",
+               [usage(ENROLLED_METRIC, EVERY_5_MIN, 3), usage(LATEST_METRIC, EVERY_5_MIN, FRESH),
+                usage(LATEST_METRIC, EVERY_5_MIN, -55 * HOUR, academy="2")],
+               [(10, USAGE_LATE, True)]),
+    # 수집이 멈추면 12분 뒤 값이 없어 0이 되고 수집 실패 알림이 대신한다
+    usage_case("usage_late_value_gone_then_down_fires",
+               [usage(ENROLLED_METRIC, EVERY_5_MIN, 3), usage(LATEST_METRIC, UNTIL_10_MIN, -55 * HOUR)],
+               [(21, USAGE_LATE, True), (22, USAGE_LATE, False), (22, USAGE_DOWN, True)]),
+]
+
 CASES = (BASE + MORE_API + FLUSH_CASES + counter_cases(IP_MISSING, IP_METRIC)
          + counter_cases(CODE_LIMIT, CODE_METRIC) + DOWN_CASES
          + grew_cases(LOGS_DROPPED, dropped) + grew_cases(LOGS_MALFORMED, malformed)
-         + UNHEALTHY_CASES + MISSING_CASES + STALLED_CASES)
+         + UNHEALTHY_CASES + MISSING_CASES + STALLED_CASES + USAGE_CASES)
 
 
 def late_series():
@@ -392,7 +479,10 @@ VALUES = [
     ("no_data", [OTHER], "1m",
      [("12m", API, 0), ("12m", FLUSH, 0), ("12m", IP_MISSING, 0), ("12m", CODE_LIMIT, 0), ("12m", DOWN, 1),
       ("12m", LOGS_DROPPED, 0), ("12m", LOGS_MALFORMED, 0), ("12m", LOGS_UNHEALTHY, 0), ("12m", LOGS_MISSING, 0),
-      ("12m", LOGS_STALLED, 0)]),
+      ("12m", LOGS_STALLED, 0), ("12m", USAGE_DOWN, 1), ("12m", USAGE_LATE, 0)]),
+    ("usage_normal", usage_both(EVERY_5_MIN), "20s", [("30m", USAGE_DOWN, 0), ("30m", USAGE_LATE, 0)]),
+    ("usage_late", [usage(ENROLLED_METRIC, EVERY_5_MIN, 3), usage(LATEST_METRIC, EVERY_5_MIN, -55 * HOUR)], "20s",
+     [("30m", USAGE_DOWN, 0), ("30m", USAGE_LATE, 1)]),
     ("app_running_without_requests", [OLD, up("blue", "1x40")], "1m",
      [("12m", API, 0), ("12m", FLUSH, 0), ("12m", DOWN, 0)]),
     # 읽은 줄은 느는데 보낸 줄이 없음(Loki 막힘). fault에는 읽은 줄이 없어 따로 본다

@@ -1,0 +1,7 @@
+# 4s-usage-down: 사용량 지표(재원 학생 수, 마지막 저장 날짜) 중 하나라도 12분 동안 없음. DB 조회·exporter·Alloy·서버 중단. 5분 수집이라 10분 범위면 한 번 실패에도 울린다
+# 생성 파일(render.py). Grafana 조건은 0보다 큼
+max(
+  absent_over_time(jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod"}[12m])
+  or absent_over_time(jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod"}[12m])
+  or vector(0)
+)

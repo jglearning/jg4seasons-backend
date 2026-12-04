@@ -1442,3 +1442,311 @@ tests:
       - eval_time: 21m
         alertname: 4s-logs-stalled
         exp_alerts: []
+  - name: usage_down_every_5_min_is_silent
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 55m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: 4s-usage-daily-late
+        exp_alerts: []
+  - name: usage_down_scrape_20s_late_is_silent
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 23m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: 4s-usage-down
+        exp_alerts: []
+  - name: usage_down_one_failed_scrape_then_20s_late_is_silent
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 23m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 26m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 27m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 28m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 29m
+        alertname: 4s-usage-down
+        exp_alerts: []
+  - name: usage_down_stopped_12_min_after_last_scrape
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-usage-down
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 50m
+        alertname: 4s-usage-down
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: usage_down_db_down_with_stale_marker
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ stale _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ stale _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-usage-down
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: usage_down_zero_value_is_normal
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 0'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: 4s-usage-down
+        exp_alerts: []
+  - name: usage_down_daily_metric_only_missing
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-usage-down
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: usage_down_today_metric_only_missing
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-usage-down
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: usage_down_one_academy_disappears_is_silent
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600'
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="2",target="usage"}'
+        values: '2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="2",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: 4s-usage-down
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: 4s-usage-down
+        exp_alerts: []
+  - name: usage_down_no_series
+    interval: 1m
+    input_series:
+      - series: 'other_metric{env="prod"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: 4s-usage-down
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 20m
+        alertname: 4s-usage-down
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 20m
+        alertname: 4s-usage-daily-late
+        exp_alerts: []
+  - name: usage_late_54_hours_boundary
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -190800'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-usage-daily-late
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: 4s-usage-daily-late
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: 4s-usage-daily-late
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 65m
+        alertname: 4s-usage-down
+        exp_alerts: []
+  - name: usage_late_one_of_two_academies
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -3600'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="2",target="usage"}'
+        values: '-198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 4s-usage-daily-late
+        exp_alerts:
+          - exp_labels: {channel: info}
+  - name: usage_late_value_gone_then_down_fires
+    interval: 20s
+    input_series:
+      - series: 'jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3'
+      - series: 'jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod",academy_id="1",target="usage"}'
+        values: '-198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ -198000 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: 4s-usage-daily-late
+        exp_alerts:
+          - exp_labels: {channel: info}
+      - eval_time: 22m
+        alertname: 4s-usage-daily-late
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: 4s-usage-down
+        exp_alerts:
+          - exp_labels: {channel: info}
