@@ -1,6 +1,7 @@
 name: Monitoring deploy
 
-# 감시 컨테이너(Alloy)만 배포한다(ADR 0042). 앱은 배포하거나 재시작하지 않는다.
+# 감시 컨테이너(Alloy와 사용량 exporter)만 배포한다(ADR 0042, #107). 앱은 배포하거나 재시작하지 않는다.
+# 두 이미지는 같은 커밋 SHA를 태그로 쓰고, 서버의 deploy.sh가 함께 바꾸고 함께 되돌린다.
 # 앱의 릴리스 태그(v*)와 겹치지 않는다: ci.yml의 v*는 monitoring-v*와 일치하지 않고, 이 워크플로는 v*에서 실행되지 않는다
 on:
   push:
@@ -61,11 +62,14 @@ jobs:
       contents: read
     env:
       IMAGE: jg4seasons-monitoring-alloy:${{ github.sha }}
+      EXPORTER_IMAGE: jg4seasons-monitoring-sql-exporter:${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
 
       - name: 이미지 만들기
-        run: docker build --platform linux/arm64 -t "$IMAGE" infra/monitoring/image
+        run: |
+          docker build --platform linux/arm64 -t "$IMAGE" infra/monitoring/image
+          docker build --platform linux/arm64 -t "$EXPORTER_IMAGE" infra/monitoring/sql-exporter
 
       # 서버와 같은 arm64에서 실행해 본다. 설정이 맞는지, 비밀값이 없으면 시작하지 않는지
       - name: 이미지 실행 확인
@@ -76,12 +80,43 @@ jobs:
             exit 1
           fi
           grep -qx 'FAILED: REMOTE_WRITE_TOKEN is empty' "$RUNNER_TEMP/empty"
+          # 서버의 deploy.sh가 이 라벨로 exporter를 함께 배포한다. 빠지면 exporter 없이 배포된다
+          test "$(docker image inspect -f '{{index .Config.Labels "org.jg4seasons.usage-exporter"}}' "$IMAGE")" = 1
+
+      # 운영과 같은 제한으로 켜서 설정을 읽고 지표 주소가 열리는지 본다. DB는 없어 up 0이어야 한다
+      # (지표 값과 DB 연결은 infra-checks의 usage-exporter.sh가 본다)
+      - name: exporter 이미지 실행 확인
+        run: |
+          docker run -d --name usage-check --read-only --cap-drop ALL --security-opt no-new-privileges -m 64m \
+            -p 127.0.0.1:19399:9399 -e 'SQLEXPORTER_TARGET_DSN=mysql://u:p@127.0.0.1:1/x?tls=skip-verify' "$EXPORTER_IMAGE"
+          ok=""
+          for _ in $(seq 1 15); do
+            if curl -fsS -m 10 http://127.0.0.1:19399/metrics >"$RUNNER_TEMP/usage-metrics" 2>/dev/null; then ok=1; break; fi
+            sleep 2
+          done
+          # 실패하면 지우기 전에 상태와 로그를 남긴다(시험용 가짜 DSN이라 비밀값이 없다)
+          if [ -z "$ok" ]; then
+            docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}}' usage-check || true
+            docker logs --tail 50 usage-check 2>&1 || true
+          fi
+          docker rm -f usage-check >/dev/null
+          test -n "$ok" || { echo "::error::exporter의 지표 주소가 열리지 않았다"; exit 1; }
+          grep -E '^up\{.*target="usage".*\} 0$' "$RUNNER_TEMP/usage-metrics"
 
       # 고칠 수 있는 치명적 취약점이 있으면 AWS에 닿기 전에 멈춘다. 태그 대신 커밋으로 고정한다
       - name: 이미지 검사
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      - name: exporter 이미지 검사
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.EXPORTER_IMAGE }}
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
@@ -96,21 +131,25 @@ jobs:
       - id: ecr
         uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
 
-      # 태그는 덮어쓸 수 없다(ECR IMMUTABLE). 이전 태그로 되돌릴 때는 이미 올린 이미지를 그대로 쓴다
+      # 태그는 덮어쓸 수 없다(ECR IMMUTABLE). 이전 태그로 되돌릴 때는 이미 올린 이미지를 그대로 쓴다.
+      # 서버가 Alloy 이미지의 라벨을 보고 exporter 이미지를 받으므로 둘 다 올린 뒤에 배포한다
       - name: 이미지 올리기
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
-          # 서버의 compose.yaml·deploy.sh가 받는 이름과 같아야 한다
-          REPOSITORY: jg4seasons-monitoring-alloy
         run: |
-          found=$(aws ecr batch-get-image --repository-name "$REPOSITORY" --image-ids imageTag="$GITHUB_SHA" \
-            --query 'length(images)' --output text)
-          if [ "$found" != 0 ]; then
-            echo "이 커밋의 이미지가 이미 있다. 올리지 않고 그 이미지로 배포한다."
-            exit 0
-          fi
-          docker tag "$IMAGE" "$REGISTRY/$REPOSITORY:$GITHUB_SHA"
-          docker push "$REGISTRY/$REPOSITORY:$GITHUB_SHA"
+          # 저장소 이름은 서버의 compose.yaml·deploy.sh가 받는 이름과 같아야 한다
+          for pair in "jg4seasons-monitoring-alloy $IMAGE" "jg4seasons-monitoring-sql-exporter $EXPORTER_IMAGE"; do
+            repository="${pair%% *}"
+            local_image="${pair#* }"
+            found=$(aws ecr batch-get-image --repository-name "$repository" --image-ids imageTag="$GITHUB_SHA" \
+              --query 'length(images)' --output text)
+            if [ "$found" != 0 ]; then
+              echo "$repository: 이 커밋의 이미지가 이미 있다. 올리지 않고 그 이미지로 배포한다."
+              continue
+            fi
+            docker tag "$local_image" "$REGISTRY/$repository:$GITHUB_SHA"
+            docker push "$REGISTRY/$repository:$GITHUB_SHA"
+          done
 
       # 서버의 배포 스크립트가 끝날 때까지 기다리고, 그 출력을 보여 준다(한 줄. 자세한 로그는 서버 파일에만 있다).
       # 전달 제한 120초: 서버가 그 안에 명령을 받지 못하면 실행하지 않는다(늦게 받은 옛 배포가 나중에 도는 일을 막는다).

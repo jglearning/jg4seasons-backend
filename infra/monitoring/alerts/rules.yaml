@@ -127,6 +127,27 @@ groups:
             ) or vector(0)))
           ) > 0
         labels: {channel: info}
+      - alert: 4s-usage-down
+        expr: |
+          (
+            # 4s-usage-down: 사용량 지표(재원 학생 수, 마지막 저장 날짜) 중 하나라도 12분 동안 없음. DB 조회·exporter·Alloy·서버 중단. 5분 수집이라 10분 범위면 한 번 실패에도 울린다
+            # 생성 파일(render.py). Grafana 조건은 0보다 큼
+            max(
+              absent_over_time(jg4seasons_usage_enrolled_students{job="jg4seasons-usage",service="jg4seasons",env="prod"}[12m])
+              or absent_over_time(jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod"}[12m])
+              or vector(0)
+            )
+          ) > 0
+        labels: {channel: info}
+      - alert: 4s-usage-daily-late
+        expr: |
+          (
+            # 4s-usage-daily-late: 가장 늦은 학원의 마지막 저장 날짜(한국 0시)부터 54시간이 지남. 정상이면 최대 약 48시간 10분이라 전날 값이 아침 6시까지 없으면 1. 지표가 없으면 0(4s-usage-down이 알린다)
+            # 생성 파일(render.py). Grafana 조건은 0보다 큼
+            (time() - min(last_over_time(jg4seasons_usage_daily_latest_date_timestamp_seconds{job="jg4seasons-usage",service="jg4seasons",env="prod"}[12m])) > bool 54 * 3600)
+            or vector(0)
+          ) > 0
+        labels: {channel: info}
       - alert: 4s-logs-stalled-long
         expr: |
           (

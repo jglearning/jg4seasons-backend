@@ -6,6 +6,9 @@ FROM grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e55
 COPY --chmod=0444 config.alloy /etc/alloy/config.alloy
 COPY --chmod=0555 entrypoint.sh /entrypoint.sh
 
+# 이 태그에 사용량 exporter 이미지가 함께 있다는 표시(#107). deploy.sh가 이 라벨로 exporter를 켤지 정한다
+LABEL org.jg4seasons.usage-exporter="1"
+
 # 이미지에 있는 alloy 사용자. root로 실행하면 권한을 모두 뺐을 때(cap_drop: ALL) 데이터 폴더에 쓰지 못해 켜지지 않는다
 USER 473:473
 ENTRYPOINT ["/entrypoint.sh"]

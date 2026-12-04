@@ -74,6 +74,11 @@ def grew(counter):
     ])
 
 
+def usage(name):
+    """사용량 exporter의 지표(#107). 5분마다 수집해 마지막 값을 12분 범위에서 찾는다."""
+    return "%s{%s}[%s]" % (name, cases.USAGE, cases.USAGE_WINDOW)
+
+
 def queries():
     """{알림 이름: 식}. 모든 식은 늘 값 하나(0이나 1)를 반환한다."""
     flush = 'uri="%s"' % cases.FLUSH_URI
@@ -117,6 +122,16 @@ def queries():
                              "clamp_max(%s\n+ %s, 1)\n* (1 - %s)"
                              % (grew(own(cases.READ_METRIC)), grew(own(cases.RETRIES_METRIC)),
                                 grew(own(cases.SENT_METRIC)))),
+        # DB가 멈춰도 exporter는 200으로 지표 없이 응답하고 수집 자체의 up은 1이다. 그래서 up이 아니라 지표가 있는지 본다.
+        # 오늘 값과 일별 값은 뷰가 달라 하나만 사라질 수 있다(뷰 권한). 정지된 학원은 뷰에서 빠져도 다른 학원이 있으면 조용하다
+        cases.USAGE_DOWN: ("사용량 지표(재원 학생 수, 마지막 저장 날짜) 중 하나라도 12분 동안 없음. "
+                           "DB 조회·exporter·Alloy·서버 중단. 5분 수집이라 10분 범위면 한 번 실패에도 울린다",
+                           "max(\n  absent_over_time(%s)\n  or absent_over_time(%s)\n  or vector(0)\n)"
+                           % (usage(cases.ENROLLED_METRIC), usage(cases.LATEST_METRIC))),
+        cases.USAGE_LATE: ("가장 늦은 학원의 마지막 저장 날짜(한국 0시)부터 %d시간이 지남. 정상이면 최대 약 48시간 10분이라 "
+                           "전날 값이 아침 6시까지 없으면 1. 지표가 없으면 0(4s-usage-down이 알린다)" % cases.USAGE_LATE_HOURS,
+                           "(time() - min(last_over_time(%s)) > bool %d * 3600)\nor vector(0)"
+                           % (usage(cases.LATEST_METRIC), cases.USAGE_LATE_HOURS)),
     }
     # 같은 식을 12시간 대기로 장애 채널에 보낸다(cases.FOR). 며칠 방치되어 재부팅·OOM에 줄을 잃는 것을 막는다
     texts[cases.LOGS_STALLED_LONG] = ("4s-logs-stalled와 같은 조건이 12시간 이어짐. 72시간 안에 복구 절차를 해야 하므로 장애 채널",

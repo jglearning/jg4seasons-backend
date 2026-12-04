@@ -21,6 +21,8 @@ out/
 .env
 .env.*
 *.pem
+# RDS 공개 CA 묶음(비밀값 아님). 이 경로만 허용
+!infra/monitoring/sql-exporter/rds-ca.pem
 *.key
 application-local.yml
 application-local.yaml

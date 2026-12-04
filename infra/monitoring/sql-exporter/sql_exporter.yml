@@ -1,0 +1,60 @@
+# 집계용 뷰 2개(V18 usage_today·usage_daily_latest)만 조회해 사용량 지표 5개를 만든다(ADR 0041). 조회 전용 계정은 이 둘만 읽을 수 있다.
+# 라벨은 academy_id뿐(exporter가 target="usage"를 붙인다). 학생·반·회차·트랙 id를 넣지 않는다.
+# 쿼리 하나가 실패해도 HTTP 200이고 up은 1이다(그 쿼리의 지표만 사라진다). 그래서 수집 실패 알림은 지표가 없는지로 본다(4s-usage-down).
+global:
+  # Alloy의 수집 제한(15초)보다 짧게. 쿼리 힌트(9초)가 먼저 DB에서 끊는다
+  scrape_timeout: 10s
+  # 결과를 캐시하지 않는다. 오래된 값이 새로 수집된 값처럼 보이지 않게
+  min_interval: 0s
+  max_connections: 1
+  max_idle_connections: 1
+target:
+  name: usage
+  # 실제 값은 환경 변수 SQLEXPORTER_TARGET_DSN이 덮는다
+  data_source_name: 'mysql://unset'
+  collectors: [usage]
+collectors:
+  - collector_name: usage
+    # 한 번 조회해 여러 지표에 쓴다(query_ref). 수집 한 번에 뷰마다 한 번
+    # MAX_EXECUTION_TIME: exporter와의 연결이 끊기지 않고 멈춰도 DB가 9초에 쿼리를 끝낸다
+    queries:
+      - query_name: today
+        query: |
+          SELECT /*+ MAX_EXECUTION_TIME(9000) */ academy_id, enrolled_students,
+                 listened_students, listened_tracks, completed_lessons
+          FROM usage_today
+      - query_name: latest
+        query: |
+          SELECT /*+ MAX_EXECUTION_TIME(9000) */ academy_id, latest_date_timestamp_seconds
+          FROM usage_daily_latest
+    metrics:
+      - metric_name: jg4seasons_usage_enrolled_students
+        type: gauge
+        help: 'Students counted for usage: active, in an active class of the academy.'
+        key_labels: [academy_id]
+        values: [enrolled_students]
+        query_ref: today
+      - metric_name: jg4seasons_usage_today_listened_students
+        type: gauge
+        help: 'Students who listened today (KST).'
+        key_labels: [academy_id]
+        values: [listened_students]
+        query_ref: today
+      - metric_name: jg4seasons_usage_today_listened_tracks
+        type: gauge
+        help: 'Sum over students of tracks listened today (KST).'
+        key_labels: [academy_id]
+        values: [listened_tracks]
+        query_ref: today
+      - metric_name: jg4seasons_usage_today_completed_lessons
+        type: gauge
+        help: 'Lessons completed today (KST), counted per student.'
+        key_labels: [academy_id]
+        values: [completed_lessons]
+        query_ref: today
+      - metric_name: jg4seasons_usage_daily_latest_date_timestamp_seconds
+        type: gauge
+        help: 'KST midnight of the latest saved daily usage date, in Unix seconds.'
+        key_labels: [academy_id]
+        values: [latest_date_timestamp_seconds]
+        query_ref: latest

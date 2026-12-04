@@ -74,16 +74,39 @@ class CheckTest(unittest.TestCase):
 
 
 class QueryTest(unittest.TestCase):
-    def test_eleven_alerts(self):
-        self.assertEqual(11, len(cases.CHANNELS))
+    def test_thirteen_alerts(self):
+        self.assertEqual(13, len(cases.CHANNELS))
         self.assertEqual(set(cases.CHANNELS), set(render.queries()))
 
-    def test_every_selector_is_limited_to_our_app_or_our_alloy(self):
+    def test_every_selector_is_limited_to_our_app_our_alloy_or_our_usage_exporter(self):
         for name, query in render.queries().items():
             selectors = re.findall(r"\w+\{([^}]*)\}", query)
             self.assertTrue(selectors, name)
             for selector in selectors:
-                self.assertTrue(cases.TARGET in selector or cases.SELF in selector, (name, selector))
+                self.assertTrue(any(job in selector for job in (cases.TARGET, cases.SELF, cases.USAGE)), (name, selector))
+
+    def test_usage_alerts_are_info_without_waiting(self):
+        # 대기 시간 0, 정보용. 5분 수집이라 12분 범위(한 번 실패해도 울리지 않음)
+        queries = render.queries()
+        for name in (cases.USAGE_DOWN, cases.USAGE_LATE):
+            self.assertEqual("info", cases.CHANNELS[name])
+            self.assertNotIn(name, cases.FOR)
+            self.assertIn("[%s]" % cases.USAGE_WINDOW, queries[name])
+        self.assertEqual("12m", cases.USAGE_WINDOW)
+        self.assertEqual(54, cases.USAGE_LATE_HOURS)
+        self.assertIn("> bool %d * 3600" % cases.USAGE_LATE_HOURS, queries[cases.USAGE_LATE])
+        for metric in (cases.ENROLLED_METRIC, cases.LATEST_METRIC):
+            self.assertIn(metric, queries[cases.USAGE_DOWN])
+
+    def test_usage_metrics_are_the_ones_the_exporter_and_alloy_send(self):
+        # exporter 설정의 지표 이름, Alloy의 수집 이름(job)·거르기와 알림식이 같아야 한다
+        exporter = (REPO / "infra/monitoring/sql-exporter/sql_exporter.yml").read_bytes().decode("utf-8")
+        config = (REPO / "infra/monitoring/image/config.alloy").read_bytes().decode("utf-8")
+        for metric in (cases.ENROLLED_METRIC, cases.LATEST_METRIC):
+            self.assertIn("metric_name: " + metric, exporter)
+        self.assertIn('job_name        = "jg4seasons-usage"', config)
+        self.assertIn('regex         = "jg4seasons_usage_.*|up"', config)
+        self.assertIn('job="jg4seasons-usage"', cases.USAGE)
 
     def test_log_alerts_are_info(self):
         for name in (cases.LOGS_DROPPED, cases.LOGS_MALFORMED, cases.LOGS_UNHEALTHY, cases.LOGS_MISSING,

@@ -7,6 +7,9 @@ bats_require_minimum_version 1.5.0
 NEW=0123456789abcdef0123456789abcdef01234567
 OLD=89abcdef0123456789abcdef0123456789abcdef
 TOKEN=SECRET-TOKEN-VALUE
+# 사용량 exporter의 DB 접속 정보(#107). 비밀번호는 출력과 Alloy의 비밀값 파일에 나오면 안 된다
+DSN='mysql://jg4s_usage:DBPASS-SECRET@db.example:3306/jg4seasons?tls=custom&tls-ca=/etc/rds-ca.pem'
+USAGE_ENV_NAME=usage-exporter.env
 
 setup() {
 	export FAKE="$BATS_TEST_TMPDIR/fake" JG4S_MON_BASE="$BATS_TEST_TMPDIR/mon" JG4S_APP_BASE="$BATS_TEST_TMPDIR/app"
@@ -15,14 +18,16 @@ setup() {
 	printf 'ECR_REGISTRY=registry.example\nALLOY_TAG=\n' >"$JG4S_MON_BASE/runtime/compose.env"
 	echo 'server app-green:8080;' >"$JG4S_APP_BASE/nginx/upstream/active.conf"
 	: >"$FAKE/calls"
-	: >"$FAKE/running" # 실행 중인 Alloy의 태그
+	: >"$FAKE/running"     # 실행 중인 Alloy의 태그
+	: >"$FAKE/exp-running" # 실행 중인 사용량 exporter의 태그
 	params "https://push.example/api" 12345 "$TOKEN"
 	fakes
 	export PATH="$FAKE/bin:$PATH"
 	SCRIPT="$BATS_TEST_DIRNAME/../bin/deploy.sh"
 }
 
-# 파라미터 저장소의 응답(이름<TAB>값). 지표용 3개 + 로그용 3개(ADR 0044, 넷째부터 주지 않으면 정상 값)
+# 파라미터 저장소의 응답(이름<TAB>값). 지표용 3개 + 로그용 3개(ADR 0044) + 사용량 DB 1개(#107).
+# 넷째부터 주지 않으면 정상 값. 일곱째가 ABSENT면 그 파라미터가 없다
 params() {
 	{
 		printf '/jg4seasons/monitoring/REMOTE_WRITE_URL\t%s\n' "$1"
@@ -31,15 +36,27 @@ params() {
 		printf '/jg4seasons/monitoring/LOKI_URL\t%s\n' "${4-https://logs.example/push}"
 		printf '/jg4seasons/monitoring/LOKI_USER\t%s\n' "${5-67890}"
 		printf '/jg4seasons/monitoring/LOKI_TOKEN\t%s\n' "${6-$TOKEN}"
+		[[ ${7-$DSN} == ABSENT ]] || printf '/jg4seasons/monitoring/USAGE_DB_DSN\t%s\n' "${7-$DSN}"
 	} >"$FAKE/params"
 }
 
-# 이전 이미지가 실행 중인 상태
+# 이전 이미지(Alloy와 사용량 exporter)가 실행 중인 상태
 serving_old() {
 	sed -i "s/^ALLOY_TAG=.*/ALLOY_TAG=$OLD/" "$JG4S_MON_BASE/runtime/compose.env"
 	echo "$OLD" >"$FAKE/running"
 	echo "OLD-ENV" >"$JG4S_MON_BASE/runtime/alloy.env"
 	chmod 600 "$JG4S_MON_BASE/runtime/alloy.env"
+	echo "$OLD" >"$FAKE/exp-running"
+	echo "OLD-DSN" >"$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME"
+	chmod 600 "$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME"
+}
+
+# 사용량 exporter가 없는 #105 이미지(라벨 없음)가 실행 중인 상태
+serving_105() {
+	serving_old
+	: >"$FAKE/exp-running"
+	rm "$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME"
+	touch "$FAKE/no-label-$OLD"
 }
 
 # 파일로 실패를 만든다. 이름이 "<종류>-<태그>"면 그 태그의 컨테이너가 실행 중일 때만 실패한다
@@ -50,6 +67,8 @@ fakes() {
 #!/usr/bin/env bash
 echo "docker $*" >>"$FAKE/calls"
 running="$(cat "$FAKE/running")"
+exp="$(cat "$FAKE/exp-running")"
+id="${*: -1}" # 컨테이너 id나 이미지는 마지막 인자다
 # 공개 로그에 남으면 안 되는 내용. deploy.sh는 이것을 출력하지 않아야 한다
 echo "DOCKER-STDERR 123456789012.dkr.ecr" >&2
 case "$1" in
@@ -57,31 +76,54 @@ ps)
 	if [[ "$*" == *"com.docker.compose.project=jg4seasons-monitoring"* && "$*" == *"com.docker.compose.service=alloy"* ]]; then
 		[[ -f $FAKE/ps-fails ]] && exit 1
 		[[ -z $running ]] || echo alloy-id
+	elif [[ "$*" == *"com.docker.compose.project=jg4seasons-monitoring"* && "$*" == *"com.docker.compose.service=usage-exporter"* ]]; then
+		[[ -f $FAKE/ps-fails ]] && exit 1
+		# 새 컨테이너를 켠 뒤부터 exporter 목록만 읽지 못한다
+		[[ -f $FAKE/exp-ps-fails-after-up ]] && grep -q '^UP ' "$FAKE/calls" && exit 1
+		[[ -z $exp ]] || echo exp-id
 	elif [[ "$*" == *"com.docker.compose.project=jg4seasons "* && "$*" == *"com.docker.compose.service=app-"* ]]; then
 		[[ "$*" =~ service=(app-[a-z]+) ]] && echo "${BASH_REMATCH[1]}-id"
 	fi ;;
 inspect)
+	if [[ $id == exp-id ]]; then
+		tag="$exp" name=jg4seasons-monitoring-sql-exporter pid=300 ip=172.20.0.3 crash="crash-exp-$exp"
+	else
+		tag="$running" name=jg4seasons-monitoring-alloy pid=100 ip=172.20.0.2 crash="crash-$running"
+	fi
 	case "$*" in
-	*Config.Image*) echo "registry.example/jg4seasons-monitoring-alloy:$running" ;;
-	*RestartCount*) if [[ -f $FAKE/crash-$running ]]; then echo "false true 3"; else echo "true false 0"; fi ;;
+	*Config.Image*) echo "registry.example/$name:$tag" ;;
+	*RestartCount*) if [[ -f $FAKE/$crash ]]; then echo "false true 3"; else echo "true false 0"; fi ;;
 	*State.Pid*app-*) echo 200 ;;
-	*State.Pid*) echo 100 ;;
-	*IPAddress*) echo 172.20.0.2 ;;
+	*State.Pid*) echo "$pid" ;;
+	*IPAddress*) echo "$ip" ;;
 	esac ;;
-pull) [[ -f $FAKE/pull-fails ]] && exit 1 ;;
+image)
+	# 이미지의 사용량 exporter 라벨(#107). #107 이전 이미지(예: #105)에는 없다
+	[[ -f $FAKE/label-fails ]] && exit 1
+	[[ -f $FAKE/no-label-${id##*:} ]] || echo 1 ;;
+pull)
+	[[ -f $FAKE/pull-fails ]] && exit 1
+	[[ $id == *sql-exporter* && -f $FAKE/exp-pull-fails ]] && exit 1 ;;
 run) [[ -f $FAKE/validate-fails ]] && exit 1 ;;
 logs) echo "ALLOY-LOG $TOKEN_IN_LOG" ;;
-stop | kill)
+stop | kill | rm)
 	[[ -f $FAKE/$1-fails ]] && exit 1
-	: >"$FAKE/running" ;;
+	if [[ $id == exp-id ]]; then : >"$FAKE/exp-running"; elif [[ $id == alloy-id ]]; then : >"$FAKE/running"; fi ;;
 compose)
 	tag="$(grep '^ALLOY_TAG=' "$JG4S_MON_BASE/runtime/compose.env" | cut -d= -f2)"
 	case " $* " in
 	*" up "*)
-		cat "$JG4S_MON_BASE/runtime/alloy.env" >"$FAKE/env-used-$tag"
-		echo "UP $tag" >>"$FAKE/calls"
-		[[ -f $FAKE/up-fails-$tag ]] && { [[ -f $FAKE/up-leaves-old ]] || : >"$FAKE/running"; exit 1; }
-		echo "$tag" >"$FAKE/running" ;;
+		if [[ " $* " == *" usage-exporter "* ]]; then
+			cat "$JG4S_MON_BASE/runtime/usage-exporter.env" >"$FAKE/env-used-exp-$tag" 2>/dev/null || echo NONE >"$FAKE/env-used-exp-$tag"
+			echo "UP-EXP $tag" >>"$FAKE/calls"
+			echo "$tag" >"$FAKE/exp-running"
+		fi
+		if [[ " $* " == *" alloy "* ]]; then
+			cat "$JG4S_MON_BASE/runtime/alloy.env" >"$FAKE/env-used-$tag"
+			echo "UP $tag" >>"$FAKE/calls"
+			[[ -f $FAKE/up-fails-$tag ]] && { [[ -f $FAKE/up-leaves-old ]] || : >"$FAKE/running"; exit 1; }
+			echo "$tag" >"$FAKE/running"
+		fi ;;
 	esac ;;
 esac
 exit 0
@@ -109,10 +151,28 @@ EOF
 #!/usr/bin/env bash
 echo "nsenter $*" >>"$FAKE/calls"
 running="$(cat "$FAKE/running")"
+exp="$(cat "$FAKE/exp-running")"
 case "$*" in
 *"-t 200 "*curl*)
 	[[ -f $FAKE/app-meta-fails ]] && { printf '000 0.000000'; exit 28; }
 	printf '200 0.000200' ;;
+*"http://172.20.0.3:9399/metrics"*)
+	# 사용량 exporter의 지표. DB에 닿지 못하면 up 0만 있다. exporter에 연결하지 못하면 curl의 7
+	[[ -f $FAKE/usage-unreachable-$exp ]] && { echo "curl: (7) Failed to connect" >&2; exit 7; }
+	[[ -f $FAKE/usage-fails-$exp ]] && { echo 'up{target="usage"} 0'; exit 0; }
+	for name in enrolled_students today_listened_students today_listened_tracks today_completed_lessons daily_latest_date_timestamp_seconds; do
+		[[ -f $FAKE/usage-without-$name-$exp ]] || echo "jg4seasons_usage_$name{academy_id=\"ACADEMY-7\"} 3"
+	done
+	echo 'up{target="usage"} 1' ;;
+*"-t 300 "*curl*)
+	[[ -f $FAKE/meta-open-exp-$exp ]] && { printf '401 0.000200'; exit 0; }
+	printf '000 0.000000'; exit 28 ;;
+*"-t 300 "*"route get"*)
+	if [[ -f $FAKE/route-app-exp-$exp ]]; then
+		echo "169.254.169.254 via 172.19.0.1 dev eth1 src 172.19.0.4 uid 0"
+	else
+		echo "169.254.169.254 via 172.20.0.1 dev eth0 src 172.20.0.3 uid 0"
+	fi ;;
 *curl*)
 	[[ -f $FAKE/probe-broken-$running ]] && exit 127
 	[[ -f $FAKE/meta-open-$running ]] && { printf '401 0.000200'; exit 0; }
@@ -162,6 +222,7 @@ echo "guard-check" >>"$FAKE/calls"
 [[ -f $FAKE/no-rules ]] || { echo "OK"; exit 0; }
 echo "FAILED"
 [[ -f $FAKE/stop-fails ]] || : >"$FAKE/running"
+[[ -f $FAKE/stop-fails ]] || : >"$FAKE/exp-running"
 exit 1
 EOF
 	: >"$JG4S_MON_BASE/bin/alloy-status.py"
@@ -173,21 +234,36 @@ deploy() {
 	run bash "$SCRIPT" "$@"
 	# 어떤 경우에도 공개 로그에 남으면 안 되는 것
 	[[ $output != *"$TOKEN"* && $output != *push.example* && $output != *STDERR* && $output != *123456789012* ]]
+	# DB 비밀번호와 exporter 지표의 학원 id도 남기지 않는다
+	[[ $output != *DBPASS* && $output != *db.example* && $output != *ACADEMY-7* ]]
 	# 어떤 경우에도 앱의 컨테이너를 바꾸지 않는다
 	run_count="$(grep -cE '^docker (compose.* -p jg4seasons |(stop|kill|rm|restart|start|update).*app-)' "$FAKE/calls" || true)"
 	[ "$run_count" = 0 ]
-	# 이전 비밀값의 사본과 임시 파일이 남지 않는다
-	[ "$(find "$JG4S_MON_BASE/runtime" -type f | wc -l)" -le 2 ]
+	# 이전 비밀값의 사본과 임시 파일이 남지 않는다(compose.env, alloy.env, usage-exporter.env)
+	[ "$(find "$JG4S_MON_BASE/runtime" -type f | wc -l)" -le 3 ]
 }
 
 last_line() { printf '%s\n' "$output" | tail -n 1; }
 running() { cat "$FAKE/running"; }
+exp_running() { cat "$FAKE/exp-running"; }
+usage_env() { cat "$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME"; }
+all_stopped() { # Alloy와 사용량 exporter 모두 멈췄다
+	[ -z "$(running)" ]
+	[ -z "$(exp_running)" ]
+}
 tag() { grep '^ALLOY_TAG=' "$JG4S_MON_BASE/runtime/compose.env" | cut -d= -f2; }
-not_swapped() { run ! grep -qE '^(UP |docker (stop|kill))' "$FAKE/calls"; }
-old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
+not_swapped() { run ! grep -qE '^(UP|docker (stop|kill|rm -f exp-id))' "$FAKE/calls"; }
+old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다. #105 이미지면 exporter와 그 비밀값 파일이 없다
 	[ "$(running)" = "$OLD" ]
 	[ "$(tag)" = "$OLD" ]
 	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
+	if [[ -f $FAKE/no-label-$OLD ]]; then
+		[ -z "$(exp_running)" ]
+		[ ! -e "$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME" ]
+	else
+		[ "$(exp_running)" = "$OLD" ]
+		[ "$(usage_env)" = OLD-DSN ]
+	fi
 }
 
 @test "첫 배포: 비밀값을 권한 600으로 만들고 새 이미지를 켠다" {
@@ -203,15 +279,177 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	grep -q '^ECR_REGISTRY=registry.example$' "$JG4S_MON_BASE/runtime/compose.env"
 }
 
+@test "첫 배포: 사용량 exporter도 같은 SHA로 켜고 DB 접속 정보는 exporter의 파일에만 둔다" {
+	deploy "$NEW"
+	[ "$(last_line)" = "deployed $NEW" ]
+	[ "$(exp_running)" = "$NEW" ]
+	grep -q "^docker pull --quiet registry.example/jg4seasons-monitoring-sql-exporter:$NEW$" "$FAKE/calls"
+	[ "$(stat -c %a "$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME")" = 600 ]
+	[ "$(usage_env)" = "SQLEXPORTER_TARGET_DSN=$DSN" ]
+	run ! grep -qE 'USAGE_DB_DSN|DBPASS' "$JG4S_MON_BASE/runtime/alloy.env"
+	run ! grep -qF "$TOKEN" "$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME"
+	# exporter의 지표를 Alloy의 네트워크에서 직접 읽어 본다
+	grep -qE '^nsenter -t 100 -n curl .*http://172.20.0.3:9399/metrics' "$FAKE/calls"
+}
+
 @test "다음 배포: 이전 이미지를 새 이미지로 바꾼다. 이전 SHA로 되돌릴 때도 같은 명령이다" {
 	serving_old
 	deploy "$NEW"
 	[ "$(last_line)" = "deployed $NEW" ]
 	[ "$(running)" = "$NEW" ]
+	[ "$(exp_running)" = "$NEW" ]
 	deploy "$OLD"
 	[ "$status" -eq 0 ]
 	[ "$(last_line)" = "deployed $OLD" ]
 	[ "$(running)" = "$OLD" ]
+	[ "$(exp_running)" = "$OLD" ]
+}
+
+@test "사용량 DB 접속 정보가 없거나 비었거나 인증서를 확인하지 않으면 바꾸지 않는다" {
+	serving_old
+	local value
+	for value in ABSENT "" "mysql://jg4s_usage:DBPASS-SECRET@db.example:3306/jg4seasons" \
+		"mysql://jg4s_usage:DBPASS-SECRET@db.example:3306/jg4seasons?tls=skip-verify" \
+		"mysql://jg4s_usage:DBPASS-SECRET@db.example:3306/jg4seasons?tls=preferred&x=tls=custom" \
+		"postgres://jg4s_usage:DBPASS-SECRET@db.example/jg4seasons?tls=custom"; do
+		params "https://push.example/api" 12345 "$TOKEN" https://logs.example/push 67890 "$TOKEN" "$value"
+		deploy "$NEW"
+		[ "$status" -eq 1 ]
+		[[ "$(last_line)" == "kept $OLD: "*USAGE_DB_DSN* ]]
+	done
+	not_swapped
+	old_is_kept
+}
+
+@test "사용량 exporter 이미지를 받지 못하거나 라벨을 읽지 못하면 바꾸지 않는다" {
+	serving_old
+	break_it exp-pull-fails
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "kept $OLD: "*"사용량 exporter 이미지"* ]]
+	rm "$FAKE/exp-pull-fails"
+	break_it label-fails
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "kept $OLD: "*"라벨"* ]]
+	not_swapped
+	old_is_kept
+}
+
+@test "사용량 지표를 읽지 못하면 두 컨테이너를 이전 이미지로 되돌린다" {
+	local problem
+	for problem in "usage-fails-$NEW" "usage-without-today_listened_tracks-$NEW"; do
+		serving_old
+		break_it "$problem"
+		deploy "$NEW"
+		[ "$status" -eq 1 ]
+		[[ "$(last_line)" == "kept $OLD: "*"사용량 지표"* ]]
+		grep -q "^UP-EXP $NEW$" "$FAKE/calls"
+		old_is_kept
+		[ "$(cat "$FAKE/env-used-exp-$OLD")" = OLD-DSN ]
+		rm "$FAKE/$problem" "$FAKE/env-used-exp-$OLD"
+		: >"$FAKE/calls"
+	done
+}
+
+# 리뷰(#107): 원인마다 확인할 곳이 달라 출력에서 나눈다(값과 학원 id는 출력하지 않는다)
+@test "사용량 지표 확인 실패는 원인을 나눠 알린다" {
+	local item problem want
+	for item in "usage-unreachable-$NEW|exporter에 연결하지 못함(curl 7)" "usage-fails-$NEW|exporter가 DB에 연결하지 못함" \
+		"usage-without-today_listened_tracks-$NEW|없는 지표 1개"; do
+		problem="${item%%|*}" want="${item#*|}"
+		serving_old
+		break_it "$problem"
+		deploy "$NEW"
+		[ "$status" -eq 1 ]
+		[[ "$(last_line)" == "kept $OLD: "*"사용량 지표"*"$want"* ]]
+		rm "$FAKE/$problem"
+		: >"$FAKE/calls"
+	done
+}
+
+@test "되돌린 exporter의 사용량 지표도 없으면 켜 둔 채 failed로 끝낸다(DB 쪽 문제일 수 있다)" {
+	serving_old
+	break_it "usage-fails-$NEW"
+	break_it "usage-fails-$OLD"
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "failed $OLD: "*"사용량 지표"* ]]
+	old_is_kept
+}
+
+@test "exporter가 없던 상태에서 실패하면 새 exporter와 그 비밀값 파일을 지운다" {
+	serving_105
+	break_it "usage-fails-$NEW"
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "kept $OLD: "* ]]
+	grep -q '^docker rm -f exp-id$' "$FAKE/calls"
+	old_is_kept
+}
+
+@test "exporter가 없는 이미지(#105)로 되돌리면 exporter와 그 비밀값 파일을 지우고 배포한다" {
+	serving_old
+	touch "$FAKE/no-label-$NEW"
+	deploy "$NEW"
+	[ "$status" -eq 0 ]
+	[ "$(last_line)" = "deployed $NEW" ]
+	# 라벨은 Alloy 이미지에서 읽는다(가짜 docker는 태그만 보므로 여기서 이미지 이름을 확인한다)
+	grep -q "^docker image inspect .*jg4seasons-monitoring-alloy:$NEW$" "$FAKE/calls"
+	[ "$(running)" = "$NEW" ]
+	[ -z "$(exp_running)" ]
+	[ ! -e "$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME" ]
+	run ! grep -q 'sql-exporter' "$FAKE/calls"
+	run ! grep -q '^UP-EXP' "$FAKE/calls"
+	# DB 접속 정보 파라미터가 없어도 된다
+	serving_old
+	params "https://push.example/api" 12345 "$TOKEN" https://logs.example/push 67890 "$TOKEN" ABSENT
+	deploy "$NEW"
+	[ "$(last_line)" = "deployed $NEW" ]
+	[ -z "$(exp_running)" ]
+}
+
+@test "exporter가 없는 이미지에서 exporter가 있는 이미지로 배포한다" {
+	serving_105
+	deploy "$NEW"
+	[ "$status" -eq 0 ]
+	[ "$(last_line)" = "deployed $NEW" ]
+	[ "$(exp_running)" = "$NEW" ]
+	[ "$(usage_env)" = "SQLEXPORTER_TARGET_DSN=$DSN" ]
+}
+
+@test "새 exporter의 차단이나 기본 경로가 잘못되거나 재시작하면 두 컨테이너를 되돌린다" {
+	local problem
+	for problem in meta-open-exp route-app-exp crash-exp; do
+		serving_old
+		break_it "$problem-$NEW"
+		deploy "$NEW"
+		[ "$status" -eq 1 ]
+		[[ "$(last_line)" == "kept $OLD: "*"사용량 exporter"* ]]
+		grep -q "^UP-EXP $NEW$" "$FAKE/calls"
+		old_is_kept
+		rm "$FAKE/$problem-$NEW"
+		: >"$FAKE/calls"
+	done
+}
+
+@test "되돌린 exporter의 차단을 확인하지 못하면 둘 다 멈추고 failed none으로 끝낸다" {
+	serving_old
+	break_it "flow-fails-$NEW"
+	break_it "meta-open-exp-$OLD"
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "failed none: "*"사용량 exporter"* ]]
+	all_stopped
+}
+
+@test "실행 중인 exporter의 태그가 Alloy와 다르면 시작하지 않는다" {
+	serving_old
+	echo "$NEW" >"$FAKE/exp-running"
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "kept $OLD: "*"exporter"* ]]
+	not_swapped
 }
 
 @test "태그가 커밋 SHA가 아니면 아무것도 하지 않는다" {
@@ -308,7 +546,7 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	deploy "$NEW"
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "failed none: "*"차단"* ]]
-	[ -z "$(running)" ]
+	all_stopped
 	run ! grep -q '^UP' "$FAKE/calls"
 }
 
@@ -483,10 +721,38 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	JG4S_TIME_BUDGET=100 deploy "$NEW"
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "failed none: "*"시간"* ]]
-	[ -z "$(running)" ]
+	all_stopped
 	run ! grep -q "^UP $OLD$" "$FAKE/calls"
 	[ "$(tag)" = "$OLD" ]
 	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
+	[ "$(usage_env)" = OLD-DSN ]
+}
+
+# 리뷰(#107): 한쪽 목록을 읽지 못해도 읽은 컨테이너는 멈춘다. 다 멈췄는지 확인하지 못했으니 멈췄다고 하지 않는다
+@test "exporter 목록만 읽지 못해도 Alloy는 멈추고 멈추지 못했다고 알린다" {
+	serving_old
+	break_it "flow-fails-$NEW"
+	break_it exp-ps-fails-after-up
+	JG4S_TIME_BUDGET=100 deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "failed "*"멈추지 못했다"* ]]
+	grep -qE '^docker (stop|kill) .*alloy-id$' "$FAKE/calls"
+	[ -z "$(running)" ]
+}
+
+# 리뷰(#107): exporter만 되돌리는 절차(라벨 없는 SHA로 배포)가 실패하면 exporter와 그 비밀값도 배포 전으로 돌아온다
+@test "라벨 없는 이미지로 배포가 실패하면 exporter와 DB 접속 정보도 되돌린다" {
+	serving_old
+	touch "$FAKE/no-label-$NEW"
+	break_it "flow-fails-$NEW"
+	deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "kept $OLD: "* ]]
+	grep -q '^docker rm -f exp-id$' "$FAKE/calls"
+	grep -q "^UP-EXP $OLD$" "$FAKE/calls"
+	old_is_kept
+	[ "$(exp_running)" = "$OLD" ]
+	[ "$(usage_env)" = OLD-DSN ]
 }
 
 @test "보낸 값이 거부되면 기다리지 않고 되돌린다" {
@@ -518,22 +784,26 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	deploy "$NEW"
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "kept none: "* ]]
-	[ -z "$(running)" ]
+	all_stopped
 	[ -z "$(tag)" ]
 	[ ! -e "$JG4S_MON_BASE/runtime/alloy.env" ]
+	[ ! -e "$JG4S_MON_BASE/runtime/$USAGE_ENV_NAME" ]
 }
 
 @test "배포 전에 멈춰 있던 Alloy는 실패해도 다시 켜지 않는다" {
 	serving_old
-	: >"$FAKE/running" # 차단이나 메모리 문제로 사람이 확인해야 하는 상태일 수 있다
+	# 차단이나 메모리 문제로 사람이 확인해야 하는 상태일 수 있다(guard-check.sh가 둘 다 멈춘다)
+	: >"$FAKE/running"
+	: >"$FAKE/exp-running"
 	break_it "flow-fails-$NEW"
 	deploy "$NEW"
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "kept none: "* ]]
-	[ -z "$(running)" ]
+	all_stopped
 	[ "$(tag)" = "$OLD" ]
 	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
-	run ! grep -q "^UP $OLD$" "$FAKE/calls"
+	[ "$(usage_env)" = OLD-DSN ]
+	run ! grep -qE "^UP(-EXP)? $OLD$" "$FAKE/calls"
 }
 
 @test "되돌린 컨테이너의 수집·전송만 실패하면 켜 둔 채 failed로 끝낸다" {
@@ -555,7 +825,7 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 		deploy "$NEW"
 		[ "$status" -eq 1 ]
 		[[ "$(last_line)" == "failed none: "* ]]
-		[ -z "$(running)" ]
+		all_stopped
 		rm "$FAKE/$problem-$OLD"
 	done
 }
@@ -567,7 +837,7 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	deploy "$NEW"
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "failed none: "* ]]
-	[ -z "$(running)" ]
+	all_stopped
 }
 
 @test "확인하는 동안 차단 규칙이 사라지면 이전 이미지도 켜지 않는다" {
@@ -576,7 +846,7 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	deploy "$NEW"
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "failed none: "*"차단"* ]]
-	[ -z "$(running)" ]
+	all_stopped
 	run ! grep -q "^UP $OLD$" "$FAKE/calls"
 }
 
@@ -586,7 +856,7 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	deploy "$NEW"
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "failed none: "*"앱"* ]]
-	[ -z "$(running)" ]
+	all_stopped
 	# 손으로 다시 켜도 실패한 새 이미지가 뜨지 않게 태그와 비밀값은 배포 전으로 돌린다
 	[ "$(tag)" = "$OLD" ]
 	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
@@ -609,7 +879,7 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다
 	break_it stop-fails
 	deploy "$NEW"
 	[[ "$(last_line)" == "kept none: "* ]]
-	[ -z "$(running)" ]
+	all_stopped
 }
 
 @test "도중에 종료 신호를 받으면 확인하지 못한 새 컨테이너를 켜 두지 않는다" {
@@ -629,7 +899,11 @@ EOF
 	[ -f "$FAKE/signalled" ]
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == "failed none: "* ]]
-	[ -z "$(running)" ]
+	all_stopped
+	# 태그와 두 비밀값 파일도 배포 전으로 돌린다(사람이 나중에 켜도 확인하지 않은 값으로 켜지지 않게)
+	[ "$(tag)" = "$OLD" ]
+	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
+	[ "$(usage_env)" = OLD-DSN ]
 }
 
 @test "실패한 새 컨테이너의 로그는 출력하지 않고 권한 600인 파일에 남긴다" {
@@ -657,5 +931,6 @@ EOF
 	deploy "$NEW"
 	grep -E '^nsenter .*curl' "$FAKE/calls" >"$FAKE/curls"
 	[ -s "$FAKE/curls" ]
-	run ! grep -v -- '-o /dev/null' "$FAKE/curls"
+	# 사용량 지표(exporter)는 본문을 읽지만 지표 이름만 본다(학원 id를 출력하지 않는 것은 deploy()가 본다)
+	run ! grep -v -- '-o /dev/null' <(grep -v ':9399/metrics' "$FAKE/curls")
 }

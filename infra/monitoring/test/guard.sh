@@ -11,7 +11,9 @@ export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/../../.." || exit 1
 readonly ID="jg4s-guard-test-$$"
 readonly ALLOY_IMAGE=registry.test/jg4seasons-monitoring-alloy:guardtest
-readonly IMAGES=("$ALLOY_IMAGE")
+# 사용량 exporter(#107). 같은 외부 통신 네트워크에 붙어 같은 차단과 중지 대상이다. DB는 없다(닿지 않는 주소)
+readonly EXPORTER_IMAGE=registry.test/jg4seasons-monitoring-sql-exporter:guardtest
+readonly IMAGES=("$ALLOY_IMAGE" "$EXPORTER_IMAGE")
 readonly COMPOSE="${GUARD_COMPOSE:-infra/monitoring/compose.yaml}"
 # shellcheck source=infra/monitoring/test/lib/test-server.sh
 source infra/monitoring/test/lib/test-server.sh
@@ -23,7 +25,8 @@ done
 
 echo "== 시험용 서버 만들기"
 docker build -q -t "$ALLOY_IMAGE" infra/monitoring/image >"$TMP/alloy" 2>&1 || stop_test "Alloy 이미지를 만들지 못했다"
-start_server "$ALLOY_IMAGE"
+docker build -q -t "$EXPORTER_IMAGE" infra/monitoring/sql-exporter >>"$TMP/alloy" 2>&1 || stop_test "exporter 이미지를 만들지 못했다"
+start_server "$ALLOY_IMAGE" "$EXPORTER_IMAGE"
 
 echo "== 설치(차단 규칙, 1분마다 확인, 감시 컨테이너)"
 install_files "$COMPOSE"
@@ -34,6 +37,8 @@ printf 'ECR_REGISTRY=registry.test\nALLOY_TAG=guardtest\n' >$DIR/runtime/compose
 printf 'REMOTE_WRITE_URL=http://10.99.0.2:9090/api/v1/write\nREMOTE_WRITE_USER=user\nREMOTE_WRITE_TOKEN=$TOKEN\n' >$DIR/runtime/alloy.env
 # 요청 로그(ADR 0044)용. 하나라도 없으면 이미지가 시작하지 않는다. 받는 곳은 없어도 차단 시험에는 영향 없음
 printf 'LOKI_URL=http://10.99.0.2:3100/loki/api/v1/push\nLOKI_USER=user\nLOKI_TOKEN=$TOKEN\n' >>$DIR/runtime/alloy.env
+# exporter는 수집할 때만 DB에 연결해 닿지 않는 주소여도 켜져 있다
+printf 'SQLEXPORTER_TARGET_DSN=mysql://u:p@10.99.0.2:3306/x?tls=skip-verify\n' >$DIR/runtime/usage-exporter.env
 nft -c -f $DIR/guard/imds.nft
 systemd-analyze verify /etc/systemd/system/jg4s-imds-guard*.service /etc/systemd/system/jg4s-imds-guard-check.timer
 systemctl daemon-reload
@@ -51,13 +56,18 @@ compose up -d >"$TMP/up" 2>&1 || {
 }
 
 alloy() { on docker ps -aq --filter label=com.docker.compose.project=jg4seasons-monitoring --filter label=com.docker.compose.service=alloy; }
-running() { [[ $(on docker inspect -f '{{.State.Running}}' "$(alloy)") == true ]]; }
-stopped() { [[ $(on docker inspect -f '{{.State.Running}}' "$(alloy)") == false ]]; }
+exporter() { on docker ps -aq --filter label=com.docker.compose.project=jg4seasons-monitoring --filter label=com.docker.compose.service=usage-exporter; }
+running() { [[ $(on docker inspect -f '{{.State.Running}}' "$(alloy)" "$(exporter)") == "true"$'\n'"true" ]]; }
+stopped() { [[ $(on docker inspect -f '{{.State.Running}}' "$(alloy)" "$(exporter)") == "false"$'\n'"false" ]]; }
 app_running() { [[ $(on docker inspect -f '{{.State.Running}}' jg4seasons-app-blue-1) == true ]]; }
 app_state() { on docker inspect -f '{{.State.Running}} {{.State.StartedAt}} {{.RestartCount}}' jg4seasons-app-blue-1; }
 # 감시 컨테이너의 네트워크에서 같은 사용자와 권한으로 실행한다
 probe() {
 	on docker run --rm --network "container:$(alloy)" --user 473:473 --cap-drop ALL --security-opt no-new-privileges \
+		--read-only -v /root/probe.py:/probe.py:ro "$CLIENT" python3 /probe.py "$@"
+}
+exporter_probe() {
+	on docker run --rm --network "container:$(exporter)" --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \
 		--read-only -v /root/probe.py:/probe.py:ro "$CLIENT" python3 /probe.py "$@"
 }
 app_probe() { on docker exec jg4seasons-app-blue-1 python3 /probe.py v4; }
@@ -69,7 +79,7 @@ interface() { in_alloy_net ip -o -4 addr show | awk -v ip="$1" 'index($4, ip "/"
 # 재시작할 때마다 다시 본다
 check_block() {
 	local label="$1" app_ip egress_ip route
-	check "$label: 감시 컨테이너가 켜져 있다" wait_for 60 running
+	check "$label: 감시 컨테이너(Alloy와 exporter)가 켜져 있다" wait_for 60 running
 	wait_for 30 app_running
 	app_ip="$(address jg4seasons_default)"
 	egress_ip="$(address jg4seasons-monitoring_egress)"
@@ -82,6 +92,7 @@ check_block() {
 	check "$label: source_bind_blocked(앱 네트워크 주소)" equal "$(probe v4 src "$app_ip")" BLOCKED
 	check "$label: source_bind_blocked(앱 네트워크 인터페이스)" equal "$(probe v4 dev "$(interface "$app_ip")")" BLOCKED
 	check "$label: source_bind_blocked(외부 통신 인터페이스)" equal "$(probe v4 dev "$(interface "$egress_ip")")" BLOCKED
+	check "$label: exporter_blocked" equal "$(exporter_probe v4)" BLOCKED
 	check "$label: app_allowed" equal "$(app_probe)" REACHED
 }
 
@@ -109,6 +120,14 @@ check "네트워크는 두 개뿐이다" equal \
 # 기본 경로가 이름 순서로 우연히 맞은 것이 아닌지 본다
 check "외부 통신 네트워크의 gw_priority가 더 높다" equal \
 	"$(inspect '{{(index .NetworkSettings.Networks "jg4seasons-monitoring_egress").GwPriority}} {{(index .NetworkSettings.Networks "jg4seasons_default").GwPriority}}')" "1 0"
+exporter_inspect() { on docker inspect -f "$1" "$(exporter)"; }
+check "exporter: uid 65534, 읽기 전용, 권한 없음, 메모리 64MB" equal \
+	"$(exporter_inspect '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.Memory}}')" \
+	"65534:65534 true [ALL] [no-new-privileges:true] 67108864"
+# shellcheck disable=SC2016 # Go 템플릿의 변수다
+check "exporter: 네트워크는 외부 통신 하나, 연결한 것과 연 포트가 없다" equal \
+	"$(exporter_inspect '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}{{len .Mounts}} {{json .HostConfig.PortBindings}}')" \
+	"jg4seasons-monitoring_egress 0 {}"
 check "외부 통신 브리지의 이름" equal \
 	"$(on docker network inspect -f '{{index .Options "com.docker.network.bridge.name"}}' jg4seasons-monitoring_egress)" br-jg4smon
 
@@ -144,8 +163,10 @@ check "규칙이 없으면 외부 통신 인터페이스로도 연결된다" equ
 	"$(probe v4 dev "$(interface "$(address jg4seasons-monitoring_egress)")")" REACHED
 echo "     참고: 규칙이 없을 때 앱 네트워크 인터페이스로는 $(probe v4 dev "$(interface "$(address jg4seasons_default)")")"
 check "규칙이 없으면 IPv6에 연결된다" equal "$(v6_probe)" REACHED
+check "규칙이 없으면 exporter도 연결된다" equal "$(exporter_probe v4)" REACHED
 on systemctl restart jg4s-imds-guard.service
 check "다시 적용하면 IPv4를 막는다" equal "$(probe v4)" BLOCKED
+check "다시 적용하면 exporter도 막는다" equal "$(exporter_probe v4)" BLOCKED
 check "다시 적용하면 IPv6를 막는다" equal "$(v6_probe)" BLOCKED
 on sh -c 'ip netns del v6test; ip6tables -D FORWARD -j ACCEPT; ip -6 addr del fd01::1/64 dev br-jg4smon' >/dev/null 2>&1
 on systemctl start jg4s-imds-guard-check.timer
@@ -184,7 +205,7 @@ order() { (($(stamp jg4s-imds-guard.service ExecMainExitTimestampMonotonic) <= $
 check "규칙을 적용한 뒤에 Docker를 시작한다" order
 check_block "재부팅 뒤"
 
-echo "== 7. flushed_rules_stop_alloy: 규칙을 지우면 2분 안에 Alloy만 멈춘다"
+echo "== 7. flushed_rules_stop_alloy: 규칙을 지우면 2분 안에 감시 컨테이너(Alloy와 exporter)만 멈춘다"
 before="$(app_state)"
 on nft flush table inet jg4s_imds_guard
 flushed=$SECONDS
@@ -207,7 +228,7 @@ check "Docker를 다시 켜도 멈춘 Alloy를 켜지 않는다" stopped
 compose up -d >/dev/null 2>&1
 check_block "사람이 다시 켠 뒤"
 
-echo "== 8. failed_guard_stops_alloy: 부팅 때 규칙을 적용하지 못하면 Alloy만 멈춘다"
+echo "== 8. failed_guard_stops_alloy: 부팅 때 규칙을 적용하지 못하면 감시 컨테이너만 멈춘다"
 on sh -c "echo broken >$DIR/guard/imds.nft"
 reboot_server
 check "차단 서비스가 실패했다" equal "$(on systemctl is-failed jg4s-imds-guard.service)" failed
