@@ -78,6 +78,8 @@ ps)
 		[[ -z $running ]] || echo alloy-id
 	elif [[ "$*" == *"com.docker.compose.project=jg4seasons-monitoring"* && "$*" == *"com.docker.compose.service=usage-exporter"* ]]; then
 		[[ -f $FAKE/ps-fails ]] && exit 1
+		# 새 컨테이너를 켠 뒤부터 exporter 목록만 읽지 못한다
+		[[ -f $FAKE/exp-ps-fails-after-up ]] && grep -q '^UP ' "$FAKE/calls" && exit 1
 		[[ -z $exp ]] || echo exp-id
 	elif [[ "$*" == *"com.docker.compose.project=jg4seasons "* && "$*" == *"com.docker.compose.service=app-"* ]]; then
 		[[ "$*" =~ service=(app-[a-z]+) ]] && echo "${BASH_REMATCH[1]}-id"
@@ -704,6 +706,18 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다. #105 �
 	run ! grep -q "^UP $OLD$" "$FAKE/calls"
 	[ "$(tag)" = "$OLD" ]
 	[ "$(cat "$JG4S_MON_BASE/runtime/alloy.env")" = OLD-ENV ]
+}
+
+# 리뷰(#107): 한쪽 목록을 읽지 못해도 읽은 컨테이너는 멈춘다. 다 멈췄는지 확인하지 못했으니 멈췄다고 하지 않는다
+@test "exporter 목록만 읽지 못해도 Alloy는 멈추고 멈추지 못했다고 알린다" {
+	serving_old
+	break_it "flow-fails-$NEW"
+	break_it exp-ps-fails-after-up
+	JG4S_TIME_BUDGET=100 deploy "$NEW"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == "failed "*"멈추지 못했다"* ]]
+	grep -qE '^docker (stop|kill) .*alloy-id$' "$FAKE/calls"
+	[ -z "$(running)" ]
 }
 
 @test "보낸 값이 거부되면 기다리지 않고 되돌린다" {

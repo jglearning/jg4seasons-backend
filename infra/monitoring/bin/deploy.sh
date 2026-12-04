@@ -118,14 +118,19 @@ running_tag() {
 	fi
 }
 
-# Alloy와 exporter를 멈추고 실제로 꺼졌는지 본다. 명령의 성공만 믿지 않는다
+# Alloy와 exporter를 멈추고 실제로 꺼졌는지 본다. 명령의 성공만 믿지 않는다.
+# 한쪽 목록을 읽지 못해도 읽은 쪽은 멈춘다. 두 목록을 다 읽고 둘 다 비어야 0
 stop_alloy() {
-	local id ids more
-	ids="$(alloy_ids)" && more="$(service_ids usage-exporter)" || return 1
-	for id in $ids $more; do
+	local id service ids all=""
+	for service in alloy usage-exporter; do
+		ids="$(service_ids "$service")" && all+=" $ids"
+	done
+	for id in $all; do
 		limited 15 docker stop -t 5 "$id" >>"$LOG" 2>&1 || limited 15 docker kill "$id" >>"$LOG" 2>&1 || true
 	done
-	ids="$(alloy_ids)" && more="$(service_ids usage-exporter)" && [[ -z $ids$more ]]
+	for service in alloy usage-exporter; do
+		ids="$(service_ids "$service")" && [[ -z $ids ]] || return 1
+	done
 }
 
 # exporter가 없는 이미지로 바꿀 때 exporter 컨테이너를 지우고 실제로 없는지 본다

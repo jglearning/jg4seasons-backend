@@ -46,11 +46,21 @@ service_ids() {
 		--filter "label=com.docker.compose.service=$1" 2>/dev/null
 }
 
-# 켜져 있는 Alloy와 사용량 exporter의 id를 IDS에 넣는다. 하나라도 조회하지 못하면 1
+# 켜져 있는 Alloy와 사용량 exporter의 id를 IDS에 넣는다. 조회한 서비스의 id는 모두 넣고,
+# 조회하지 못한 서비스 이름은 UNLISTED에 넣어 1. 한쪽을 못 읽어도 다른 쪽은 멈출 수 있게 한다
 find_alloy() {
-	local alloy exporter
-	alloy="$(service_ids alloy)" && exporter="$(service_ids usage-exporter)" || return 1
-	IDS="$(printf '%s\n%s\n' "$alloy" "$exporter" | sed '/^$/d')"
+	local name ids
+	IDS=""
+	UNLISTED=""
+	for name in alloy usage-exporter; do
+		if ids="$(service_ids "$name")"; then
+			IDS+="$ids"$'\n'
+		else
+			UNLISTED+=" $name"
+		fi
+	done
+	IDS="$(sed '/^$/d' <<<"$IDS")"
+	[[ -z $UNLISTED ]]
 }
 
 main() {
@@ -62,8 +72,9 @@ main() {
 		return 0
 	fi
 	echo "FAILED: $PROBLEM"
-	if ! find_alloy; then
-		echo "NOT STOPPED: cannot list the Alloy container"
+	# 한쪽 목록을 읽지 못해도 읽은 쪽은 멈춘다(어느 쪽인지 출력에 남긴다)
+	if ! find_alloy && [[ -z $IDS ]]; then
+		echo "NOT STOPPED: cannot list the Alloy container (unlisted:$UNLISTED)"
 		return 1
 	fi
 	if [[ -z $IDS ]]; then
@@ -74,9 +85,11 @@ main() {
 		# 오래 기다리지 않고 멈춘다. 전송을 기다리던 값은 WAL에 남는다
 		limited docker stop -t 2 "$id" >/dev/null 2>&1 || limited docker kill "$id" >/dev/null 2>&1
 	done
-	# 명령이 성공했는지가 아니라 실제로 꺼졌는지 본다
+	# 명령이 성공했는지가 아니라 실제로 꺼졌는지 본다. 두 목록을 모두 읽어야 멈췄다고 한다
 	if find_alloy && [[ -z $IDS ]]; then
 		echo "STOPPED: Alloy is stopped, the app was not changed"
+	elif [[ -n $UNLISTED ]]; then
+		echo "NOT STOPPED: cannot list the Alloy container (unlisted:$UNLISTED)"
 	else
 		echo "NOT STOPPED: Alloy may still be running"
 	fi

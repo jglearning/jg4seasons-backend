@@ -30,8 +30,10 @@ echo "docker $*" >>"$FAKE/calls"
 case "$1" in
 ps)
 	if [[ "$*" == *"label=com.docker.compose.project=jg4seasons-monitoring"* && "$*" == *"label=com.docker.compose.service=alloy"* ]]; then
+		[[ -f $FAKE/alloy-ps-fails ]] && exit 1
 		cat "$FAKE/running"
 	elif [[ "$*" == *"label=com.docker.compose.project=jg4seasons-monitoring"* && "$*" == *"label=com.docker.compose.service=usage-exporter"* ]]; then
+		[[ -f $FAKE/exp-ps-fails ]] && exit 1
 		cat "$FAKE/exp-running"
 	else
 		echo bbbbbbbbbbbb
@@ -212,4 +214,25 @@ changed_nothing() {
 	run bash "$SCRIPT"
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"NOT STOPPED"* ]]
+}
+
+# 리뷰(#107): 한 서비스의 목록만 읽지 못해도, 읽은 컨테이너는 멈추고 NOT STOPPED로 끝낸다(멈추지 않으면 차단 없이 계속 켜져 있다)
+@test "사용량 exporter 목록만 읽지 못해도 Alloy는 멈춘다" {
+	rules
+	touch "$FAKE/exp-ps-fails"
+	run bash "$SCRIPT"
+	[ "$status" -eq 1 ]
+	grep -qE "^docker (stop|kill) .*$ALLOY" "$FAKE/calls"
+	[ ! -s "$FAKE/running" ]
+	[[ "$output" == *"NOT STOPPED"* && "$output" == *"usage-exporter"* ]]
+}
+
+@test "Alloy 목록만 읽지 못해도 사용량 exporter는 멈춘다" {
+	rules
+	touch "$FAKE/alloy-ps-fails"
+	run bash "$SCRIPT"
+	[ "$status" -eq 1 ]
+	grep -qE "^docker (stop|kill) .*$EXPORTER" "$FAKE/calls"
+	[ ! -s "$FAKE/exp-running" ]
+	[[ "$output" == *"NOT STOPPED"* && "$output" == *"alloy"* ]]
 }
