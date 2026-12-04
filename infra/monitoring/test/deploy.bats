@@ -157,7 +157,8 @@ case "$*" in
 	[[ -f $FAKE/app-meta-fails ]] && { printf '000 0.000000'; exit 28; }
 	printf '200 0.000200' ;;
 *"http://172.20.0.3:9399/metrics"*)
-	# 사용량 exporter의 지표. DB에 닿지 못하면 up 0만 있다
+	# 사용량 exporter의 지표. DB에 닿지 못하면 up 0만 있다. exporter에 연결하지 못하면 curl의 7
+	[[ -f $FAKE/usage-unreachable-$exp ]] && { echo "curl: (7) Failed to connect" >&2; exit 7; }
 	[[ -f $FAKE/usage-fails-$exp ]] && { echo 'up{target="usage"} 0'; exit 0; }
 	for name in enrolled_students today_listened_students today_listened_tracks today_completed_lessons daily_latest_date_timestamp_seconds; do
 		[[ -f $FAKE/usage-without-$name-$exp ]] || echo "jg4seasons_usage_$name{academy_id=\"ACADEMY-7\"} 3"
@@ -347,6 +348,22 @@ old_is_kept() { # 이전 컨테이너, 태그, 비밀값이 그대로다. #105 �
 		old_is_kept
 		[ "$(cat "$FAKE/env-used-exp-$OLD")" = OLD-DSN ]
 		rm "$FAKE/$problem" "$FAKE/env-used-exp-$OLD"
+		: >"$FAKE/calls"
+	done
+}
+
+# 리뷰(#107): 원인마다 확인할 곳이 달라 출력에서 나눈다(값과 학원 id는 출력하지 않는다)
+@test "사용량 지표 확인 실패는 원인을 나눠 알린다" {
+	local item problem want
+	for item in "usage-unreachable-$NEW|exporter에 연결하지 못함(curl 7)" "usage-fails-$NEW|exporter가 DB에 연결하지 못함" \
+		"usage-without-today_listened_tracks-$NEW|없는 지표 1개"; do
+		problem="${item%%|*}" want="${item#*|}"
+		serving_old
+		break_it "$problem"
+		deploy "$NEW"
+		[ "$status" -eq 1 ]
+		[[ "$(last_line)" == "kept $OLD: "*"사용량 지표"*"$want"* ]]
+		rm "$FAKE/$problem"
 		: >"$FAKE/calls"
 	done
 }

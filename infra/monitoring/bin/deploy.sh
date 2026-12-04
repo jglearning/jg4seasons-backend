@@ -349,23 +349,34 @@ check_usage_state() {
 
 # exporter의 지표를 Alloy의 네트워크에서 직접 읽어 지표 이름 5개가 모두 있는지 본다(DB 접속 정보·계정·TLS가 맞는지).
 # Alloy의 사용량 수집은 5분 간격이라 첫 수집이 늦어 기다리지 않는다. 본문(학원 id와 값)은 출력하지 않는다.
-# 최대 4번(약 75초)
+# 최대 4번(약 75초). 실패하면 마지막 시도의 원인을 PROBLEM에 적는다(원인마다 확인할 곳이 다르다)
 check_usage() {
-	local pid ip body name missing=0 try
+	local pid ip body name missing=0 try rc cause
 	[[ -n $usage ]] || return 0
 	for try in 1 2 3 4; do
 		body=""
 		if pid="$(alloy_pid)" && ip="$(egress_ip usage-exporter)" && [[ -n $ip ]]; then
-			body="$(in_net "$pid" 15 curl -s --noproxy '*' --max-time 10 "http://$ip:9399/metrics" || true)"
+			rc=0
+			body="$(in_net "$pid" 15 curl -sS --noproxy '*' --max-time 10 "http://$ip:9399/metrics")" || rc=$?
+			if ((rc != 0)); then
+				cause="exporter에 연결하지 못함(curl $rc). exporter 컨테이너와 네트워크를 확인한다"
+			elif grep -qxF 'up{target="usage"} 0' <<<"$body"; then
+				cause="exporter가 DB에 연결하지 못함. DB 접속 정보·계정·TLS를 확인한다"
+			else
+				cause=""
+			fi
+		else
+			cause="exporter나 Alloy의 주소를 찾지 못함. 두 컨테이너가 실행 중인지 확인한다"
 		fi
 		missing=0
 		for name in "${USAGE_METRICS[@]}"; do
 			grep -q "^jg4seasons_usage_$name{" <<<"$body" || missing=$((missing + 1))
 		done
 		((missing == 0)) && return 0
+		[[ -n $cause ]] || cause="없는 지표 ${missing}개. 계정의 뷰 권한과 exporter 쿼리를 확인한다"
 		[[ $try == 4 ]] || sleep 5
 	done
-	PROBLEM="사용량 지표를 읽지 못했다(없는 지표 ${missing}개. DB 접속 정보·계정·TLS를 확인한다)"
+	PROBLEM="사용량 지표를 읽지 못했다($cause)"
 	return 1
 }
 
