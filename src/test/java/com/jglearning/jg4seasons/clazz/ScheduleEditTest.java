@@ -222,11 +222,11 @@ class ScheduleEditTest {
 
     @Test
     void 같은_날짜를_보내면_날짜_변경이_아니다() {
-        // 수정 폼이 원래 날짜와 메모를 함께 보내도 지난 행·휴강 행의 메모가 바뀐다(ADR 0030 — 메모는 언제든). 밀기도 무시
+        // 수정 폼이 원래 날짜와 메모를 함께 보내도 수업 행·휴강 행의 메모가 바뀐다(ADR 0030 — 메모는 언제든). 밀기도 무시
         List<Row> rows = List.of(held(1, 1, 5), cancelled(2, 2, 10, null), held(3, 2, 12), held(4, 3, 17));
 
         assertThat(ScheduleEdit.reschedule(rows, 1, d(5), "결석 많음", true, TUE_THU, START))
-                .as("지난 행")
+                .as("수업 행 — 같은 날짜 + 메모")
                 .containsExactly(
                         new Row(1L, 1, d(5), SessionStatus.SCHEDULED, "결석 많음"),
                         cancelled(2, 2, 10, null),

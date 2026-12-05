@@ -311,12 +311,18 @@ class TeacherScheduleTest {
     }
 
     @Test
-    void 학원_자정_직후에도_어제_행을_휴강한다() {
-        // KST 11-11 00:10 = UTC 11-10 15:10. 학원 날짜로 11-10 행은 어제
+    void 편집_응답의_status는_학원_날짜_자정이_기준() {
+        // KST 11-11 00:10 = UTC 11-10 15:10. 학원 날짜로 11-10 행은 어제(done) — UTC 날짜로 계산하면 오늘(scheduled)
         clock.set(Instant.parse("2026-11-10T15:10:00Z"));
 
-        assertThat(cancel(2, "{\"shiftFollowing\":true}")).hasStatusOk();
-        assertThat(rows()).element(1).isEqualTo("2 L2-B1-02 2026-11-10 cancelled null");
+        MvcTestResult result = update(2, "{\"note\":\"결석 많음\"}");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[*].status")
+                .asArray()
+                .containsExactly("done", "done", "scheduled");
     }
 
     // 지난 수업 편집의 영향(ADR 0049)
