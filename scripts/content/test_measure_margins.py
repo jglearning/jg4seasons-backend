@@ -1,0 +1,202 @@
+# -*- coding: utf-8 -*-
+"""measure_margins.py 테스트(이슈 #110, ADR 0046). 실행:
+    python -B -I -X utf8 -m unittest discover -s scripts/content -p "test_*.py" -v
+무음 목록은 지어낸 값. ffmpeg·docker 없이 돈다(측정 부분은 바꿔 끼움)."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import measure_margins as mm  # noqa: E402
+from test_build_manifest import mp3  # noqa: E402
+
+# 문장 3개(각 1000ms). 문장 파일은 앞 무음 100ms, 말소리 100~900, 끝 무음 100ms.
+# 지문 음원: 앞 여백 400 + 문장 + 간격 740 + 문장 + 간격 740 + 문장 + 뒤 여백 350 = 5230ms
+SENTENCES = [1000, 1000, 1000]
+TOTAL = 5230
+SENTENCE_FILE = [(0.0, 100.0), (900.0, None)]
+FULL = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 3980.0), (4780.0, None)]
+
+
+class MarginsTest(unittest.TestCase):
+    def test_lead는_지문_음원_첫_말소리_빼기_문장1_파일_첫_말소리(self):
+        lead, tail = mm.margins(FULL, SENTENCE_FILE, SENTENCE_FILE, TOTAL, SENTENCES)
+        self.assertEqual((400, 350), (lead, tail))
+
+    def test_문장1_파일에_앞_무음이_없으면_그_앞_무음은_0(self):
+        first = [(900.0, None)]  # 첫 무음이 0에서 시작하지 않음 = 앞 무음이 검출 길이(50ms)보다 짧음
+        lead, _ = mm.margins(FULL, first, SENTENCE_FILE, TOTAL, SENTENCES)
+        self.assertEqual(500, lead)
+
+    def test_지문_음원에_앞_무음이_없으면_오류(self):
+        full = [(1300.0, 2240.0), (3040.0, 3980.0), (4780.0, None)]
+        with self.assertRaises(ValueError) as e:
+            mm.margins(full, SENTENCE_FILE, SENTENCE_FILE, TOTAL, SENTENCES)
+        self.assertIn("앞 무음", str(e.exception))
+
+    def test_tail은_마지막_문장_말소리_시작에서_역산(self):
+        # 마지막 문장 파일의 끝 무음을 200ms로 잘못 재도(끝 무음 방식이면 tail 250) 실제 시작으로 350
+        last = [(0.0, 100.0), (800.0, None)]
+        _, tail = mm.margins(FULL, SENTENCE_FILE, last, TOTAL, SENTENCES)
+        self.assertEqual(350, tail)
+
+    def test_문장_안_쉼이_있어도_예상_위치에_가까운_시작을_고름(self):
+        full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 3980.0), (4150.0, 4230.0), (4780.0, None)]
+        last = [(0.0, 100.0), (800.0, None)]  # 예상 위치 4080: 3980(100ms)과 4230(150ms) 중 3980
+        self.assertEqual((400, 350), mm.margins(full, SENTENCE_FILE, last, TOTAL, SENTENCES))
+
+    def test_예상_위치_250ms_안에_말소리_시작이_없으면_오류(self):
+        full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 4600.0), (4780.0, None)]
+        last = [(0.0, 100.0), (800.0, None)]  # 예상 4080, 가장 가까운 시작 4600(520ms)
+        with self.assertRaises(ValueError) as e:
+            mm.margins(full, SENTENCE_FILE, last, TOTAL, SENTENCES)
+        self.assertIn("250ms", str(e.exception))
+
+    def test_지문_음원_끝_무음이_없으면_오류(self):
+        full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 3980.0)]
+        with self.assertRaises(ValueError) as e:
+            mm.margins(full, SENTENCE_FILE, SENTENCE_FILE, TOTAL, SENTENCES)
+        self.assertIn("끝 무음", str(e.exception))
+
+    def test_문장이_하나면_tail은_길이_빼기_lead_빼기_문장(self):
+        full = [(0.0, 500.0), (1300.0, None)]
+        self.assertEqual((400, 350), mm.margins(full, SENTENCE_FILE, SENTENCE_FILE, 1750, [1000]))
+
+    def test_여백이_200부터_700ms_밖이면_오류(self):
+        # lead 150: 지문 음원 첫 말소리 250
+        full = [(0.0, 250.0), (1050.0, 1990.0), (2790.0, 3730.0), (4530.0, None)]
+        with self.assertRaises(ValueError) as e:
+            mm.margins(full, SENTENCE_FILE, SENTENCE_FILE, TOTAL - 250, SENTENCES)
+        self.assertIn("200~700", str(e.exception))
+        # tail 750: 지문 음원 길이만 400 늘림
+        with self.assertRaises(ValueError):
+            mm.margins(FULL, SENTENCE_FILE, SENTENCE_FILE, TOTAL + 400, SENTENCES)
+
+    def test_여백_경계_200과_700은_통과(self):
+        full = [(0.0, 300.0), (1100.0, 2040.0), (2840.0, 3780.0), (4580.0, None)]  # lead 200
+        self.assertEqual((200, 700), mm.margins(full, SENTENCE_FILE, SENTENCE_FILE, TOTAL - 200 + 350, SENTENCES))
+
+
+class OnsetErrorsTest(unittest.TestCase):
+    def test_650ms_넘는_쉼의_끝을_실제_시작으로_문장_2부터_오차(self):
+        starts = mm.starts(SENTENCES, TOTAL, 400, 350)  # 400, 2140, 3880
+        self.assertEqual([400.0, 2140.0, 3880.0], starts)
+        # 실제 시작(쉼 끝) 2240·3980, 계산 + 문장 1 앞 무음 100 → 오차 0
+        self.assertEqual([0.0, 0.0], mm.onset_errors(FULL, starts, 100.0, TOTAL))
+        # 지금 식(여백 0)이면 여백 750이 간격에 섞여 뒤로 갈수록 늦음: 문장 2 −25, 문장 3 +350
+        self.assertEqual([-25.0, 350.0], mm.onset_errors(FULL, mm.starts(SENTENCES, TOTAL, 0, 0), 100.0, TOTAL))
+
+    def test_쉼_개수가_문장_수와_다르면_None(self):
+        full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 3980.0), (4100.0, 4800.0), (4900.0, None)]
+        self.assertIsNone(mm.onset_errors(full, mm.starts(SENTENCES, TOTAL, 400, 350), 100.0, TOTAL))
+
+    def test_짧은_쉼은_문장_사이로_세지_않음(self):
+        full = [(0.0, 500.0), (1300.0, 2240.0), (2500.0, 2600.0), (3040.0, 3980.0), (4780.0, None)]
+        self.assertEqual([0.0, 0.0], mm.onset_errors(full, mm.starts(SENTENCES, TOTAL, 400, 350), 100.0, TOTAL))
+
+
+class ParseTest(unittest.TestCase):
+    def test_silencedetect_출력을_파일별_목록으로(self):
+        text = ("#a/1.mp3\nsilence_start: 0\nsilence_end: 0.4\nsilence_start: 1.25\n"
+                "#a/2.mp3\nsilence_start: 0\nsilence_end: 0.1\n#a/3.mp3\n")
+        self.assertEqual({"a/1.mp3": [(0.0, 400.0), (1250.0, None)], "a/2.mp3": [(0.0, 100.0)], "a/3.mp3": []},
+                         mm.parse_silences(text))
+
+
+class RunTest(unittest.TestCase):
+    """main 전체: 자료 폴더는 지어낸 회차 하나(지문 1개, 문장 3개, 목소리 4개)"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.source = root / "자료"
+        self.table = root / "out" / "margins.tsv"
+        lesson = self.source / "2_그린 Green" / "05회 · 시험"
+        (lesson / "자료").mkdir(parents=True)
+        script = {"회차ID": "L2-B1-05",
+                  "지문": [{"지문ID": "L2-B1-05-P1", "제목": "t",
+                           "문장": [{"번호": i, "영어": "x", "화자": ""} for i in (1, 2, 3)]}]}
+        (lesson / "자료" / "음원 원고.json").write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
+        pdir = lesson / "지문1 · 시험"
+        for name in mm.VOICES.values():
+            mp3(pdir / "1_지문 전체" / f"1 전체 · 영어 · {name}.mp3", frames=200)
+            for i in (1, 2, 3):
+                mp3(pdir / "2_문장별" / f"{i}번 문장 · 영어 · {name}.mp3", frames=38)
+        self.measured = None
+        self.orig = mm.run_ffmpeg
+
+    def tearDown(self):
+        mm.run_ffmpeg = self.orig
+        self.tmp.cleanup()
+
+    def run_main(self, *extra):
+        return mm.main([str(self.source), str(self.table), *extra])
+
+    def fake_ffmpeg(self, full):
+        def run(source, paths):
+            self.measured = paths
+            sil = {}
+            for p in paths:
+                sil[p] = full if "전체" in p else SENTENCE_FILE
+            return sil, "ffmpeg version 9.0.2 시험", "linuxserver/ffmpeg@sha256:abc"
+        mm.run_ffmpeg = run
+
+    def lines(self):
+        return self.table.read_text(encoding="utf-8").splitlines()
+
+    def test_zero는_docker를_부르지_않고_모든_트랙_0(self):
+        def fail(*_):
+            raise AssertionError("docker를 불렀다")
+        mm.run_ffmpeg = fail
+        self.assertEqual(0, self.run_main("--zero"))
+        lines = self.lines()
+        self.assertIn("# mode zero", lines)
+        rows = [line.split("\t") for line in lines if not line.startswith("#")]
+        self.assertEqual(["fileKey", "durationMs", "leadMs", "tailMs"], rows[0])
+        self.assertEqual(4, len(rows) - 1)
+        self.assertEqual({("0", "0")}, {(r[2], r[3]) for r in rows[1:]})
+        self.assertEqual("audio/L2-B1-05/L2-B1-05_p1_us_w.mp3", rows[1][0])
+        self.assertEqual(str(mm.mp3_ms(next((self.source).rglob("1 전체 · 영어 · 미국 여자.mp3")))), rows[1][1])
+
+    def test_측정_조건_줄을_모두_쓴다(self):
+        self.assertEqual(0, self.run_main("--zero"))
+        keys = [line[2:].split(" ", 1)[0] for line in self.lines() if line.startswith("# ")]
+        self.assertEqual(list(mm.CONDITION_KEYS), keys)
+
+    def test_측정하면_지문_음원과_문장_1_마지막_문장_파일만_잰다(self):
+        # 지어낸 mp3: 지문 200프레임(5224ms), 문장 38프레임(993ms). 말소리 시작을 lead 400·간격 740에 맞춤
+        sms = mm.mp3_ms(next(self.source.rglob("1번 문장 · 영어 · 미국 여자.mp3")))
+        total = mm.mp3_ms(next(self.source.rglob("1 전체 · 영어 · 미국 여자.mp3")))
+        s2, s3 = 400 + sms + 740, 400 + 2 * (sms + 740)
+        full = [(0.0, 500.0), (400.0 + sms, s2 + 100.0), (s2 + sms, s3 + 100.0), (s3 + sms - 100.0, None)]
+        self.fake_ffmpeg(full)
+        self.assertEqual(0, self.run_main())
+        self.assertEqual(12, len(self.measured))
+        lines = self.lines()
+        self.assertIn("# mode measure", lines)
+        self.assertIn("# image linuxserver/ffmpeg@sha256:abc", lines)
+        self.assertIn("# ffmpeg ffmpeg version 9.0.2 시험", lines)
+        tail = total - s3 - sms
+        self.assertIn(f"audio/L2-B1-05/L2-B1-05_p1_uk_m.mp3\t{total}\t400\t{tail}", lines)
+        self.assertEqual(4, sum(1 for p in self.measured if "1번 문장" in p))
+        self.assertEqual(4, sum(1 for p in self.measured if "3번 문장" in p))
+
+    def test_하나라도_실패하면_표를_쓰지_않고_지난_표를_지운다(self):
+        self.assertEqual(0, self.run_main("--zero"))
+        self.assertTrue(self.table.exists())
+        self.fake_ffmpeg([(1300.0, None)])  # 앞 무음 없음 → 모든 트랙 실패
+        self.assertEqual(1, self.run_main())
+        self.assertFalse(self.table.exists())
+
+    def test_무음_기록이_빠진_파일이_있으면_실패(self):
+        def run(source, paths):
+            return {p: [(0.0, 100.0)] for p in paths[1:]}, "ffmpeg version 시험", "x@sha256:abc"
+        mm.run_ffmpeg = run
+        self.assertEqual(1, self.run_main())
+        self.assertFalse(self.table.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

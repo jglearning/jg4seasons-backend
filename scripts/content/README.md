@@ -39,8 +39,25 @@ python -I -X utf8 scripts/content/build_manifest.py <자료 폴더> <출력 폴�
 - 음원을 모두 둔 뒤 manifest를 마지막에 쓴다(중간에 실패하면 manifest가 없어 import되지 않는다)
 - 표준 라이브러리만 쓴다. mp3 길이는 프레임 수로 센다
 
+## 여백 표 만들기(ADR 0046)
+지문 음원은 앞 여백 + 문장 파일을 같은 간격으로 이은 것 + 뒤 여백이다. 앱은 manifest의 트랙 `leadMs`·`tailMs`로 문장 시각을 계산한다. 여백은 이 스크립트가 재서 표로 만든다.
+
+```bash
+python -I -X utf8 scripts/content/measure_margins.py <자료 폴더> <여백 표 경로> [--only L2-B1-05] [--zero]
+```
+
+- docker 필요. 이미지 `linuxserver/ffmpeg:9.0.2-cli-ls89`(태그 고정)로 ffmpeg `silencedetect`(−40dB, 0.05초)를 한 번 실행. 지문 × 목소리마다 지문 음원·문장 1·마지막 문장 파일을 잰다
+- lead = 지문 음원 첫 말소리 − 문장 1 파일 첫 말소리
+- tail = 지문 길이 − 마지막 문장 시작 − 마지막 문장 길이. 마지막 문장 시작은 끝 무음으로 잡은 예상 위치에서 250ms 안의 말소리 시작(마지막 소리가 작으면 끝 무음이 일찍 잡혀 tail이 작게 나오기 때문)
+- 실패: 앞 무음·끝 무음을 못 찾음, 예상 위치 250ms 안에 말소리 시작 없음, lead·tail이 200~700ms 밖, 무음 기록이 빠진 파일. 하나라도 있으면 표를 쓰지 않고 지난 표도 지운다(종료 코드 1)
+- `--zero`: 측정 없이 모든 트랙 0·0. 여백을 넣기 전과 같은 문장 시각으로 되돌릴 때. docker를 부르지 않는다
+- 표(UTF-8, 탭): 측정 조건 줄(`# mode` `# image` `# ffmpeg` `# silencedetect` `# tail` `# range` `# measured`) 뒤에 머리 `fileKey durationMs leadMs tailMs`. `durationMs`는 잰 때의 지문 음원 길이(프레임 수)
+- 표준 출력: lead·tail 분포, 문장 1 파일 앞 무음을 0으로 본 트랙 수, 문장 시작 오차 점검(길이 650ms 이상 쉼의 끝을 실제 시작으로 본 문장 2~n의 늦음 > 100ms 개수·최댓값, 쉼 개수가 안 맞아 못 센 지문 수)과 기준값. 실패 조건은 아니다. 늦음이 기준보다 크게 늘면 측정 방식을 다시 본다
+
 ## 테스트
 ```bash
 python -B -I -X utf8 -m unittest discover -s scripts/content -p "test_*.py" -v
 ```
 - 단어 부분(어휘책 단어 목록 읽기, 회차 어휘와 합치기, 음원 번호). 자료는 임시 폴더에 지어낸 단어로 만든다
+- 자료 찾기(회차·지문 폴더, 문장 파일 번호, 지문 음원 키)
+- 여백 측정(`test_measure_margins.py`): 지어낸 무음 목록으로 lead·tail 계산, 실패 조건, 오차 점검, 표 쓰기. ffmpeg·docker 없이 돈다
