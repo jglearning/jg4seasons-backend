@@ -25,8 +25,8 @@ from pathlib import Path
 
 # python -I는 스크립트 폴더를 sys.path에 넣지 않는다
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_manifest import (LESSON_DIR, VOICES, find_lessons, mp3_ms, one_file, passage_dirs,  # noqa: E402
-                            passage_key, read_script, sentence_files)
+from build_manifest import (LESSON_DIR, MARGIN_CONDITION_KEYS, MARGIN_HEADER, VOICES, find_lessons,  # noqa: E402
+                            mp3_ms, one_file, passage_dirs, passage_key, read_script, sentence_files)
 
 IMAGE = "linuxserver/ffmpeg:9.0.2-cli-ls89"  # 12/5 측정에 쓴 이미지(digest 822d04f0…)
 NOISE_DB, MIN_SILENCE_S = -40, 0.05
@@ -35,8 +35,8 @@ NEAR_MS = 250            # 마지막 문장 예상 위치와 실제 말소리 �
 MARGIN_MIN, MARGIN_MAX = 200, 700
 END_SLACK_MS = 150       # 프레임 수로 잰 길이는 디코딩 길이보다 수십 ms 김 — 끝 무음 판정 여유
 PAUSE_MS = 650           # 오차 점검: 이 길이 이상 무음 = 문장 사이 쉼
-HEADER = ["fileKey", "durationMs", "leadMs", "tailMs"]
-CONDITION_KEYS = ("mode", "image", "ffmpeg", "silencedetect", "tail", "range", "measured")
+HEADER = MARGIN_HEADER                  # 읽는 쪽(build_manifest.read_margins)과 같은 머리·조건 키
+CONDITION_KEYS = MARGIN_CONDITION_KEYS
 BASELINE = "기준(12/5): 늦음 > 100ms 1개 · 늦음 최대 103ms · 못 센 지문 1개"
 
 

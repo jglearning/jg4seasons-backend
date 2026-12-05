@@ -3,10 +3,13 @@
 
 사용법:
     python -I -X utf8 scripts/content/build_manifest.py <자료 폴더> <출력 폴더> --book-words <새 어휘책 결과물 폴더>
-        [--word-test <단어시험 문항 TSV> ...] [--only 코드,코드]
+        --margins <여백 표> [--word-test <단어시험 문항 TSV> ...] [--only 코드,코드]
 
 - 자료 폴더: 레벨 폴더(1_…~5_…) 아래 회차 폴더(`NN회 · 제목`, `보충N회 · 제목`)가 있는 결과물 폴더. 지문과 회차 어휘를 읽는다
 - --book-words: 새 어휘책 판 단어 음원 결과물 폴더. 자료 폴더와 같은 {레벨}/{회차} 아래 `단어/단어 목록.txt`와 음원(이슈 #88)
+- --margins: measure_margins.py가 만든 여백 표(ADR 0046). 지문 트랙마다 leadMs·tailMs를 넣는다
+  - 머리 줄이 다르거나 측정 조건 줄이 빠진 표는 회차를 하나도 만들지 않고 종료 코드 1
+  - 표에 없는 트랙, 표의 길이가 지금 음원과 다른 트랙, 여백 0~1000ms 밖, 여백을 뺀 간격 0~3000ms 밖이면 그 회차만 실패
 - 출력 폴더: 저장소 밖에 둔다. 교재 원문(manifest)과 음원은 저장소에 넣지 않는다
   - manifest/{회차 코드}.json  앱의 import 실행기가 읽는다
   - audio/{회차 코드}/…        S3 키 이름 그대로(하드 링크, 안 되면 복사)
@@ -45,6 +48,10 @@ CORE_PASSAGE_DIR = "핵심 지문"
 # 블루 원고 지문 제목 앞의 문제 번호·유형과 난이도(`4번 제목 · `, `8번 빈칸(중) · (중) `). 11/26 운영 SQL REGEXP_REPLACE와 같은 규칙(#92)
 BLUE_TITLE_PREFIX = re.compile(r"^[0-9]+번 [^·]+ · (?:[(][상중하][)] )?")
 GAP_MIN_MS, GAP_MAX_MS = 0, 3000  # import 검증과 같은 범위. 분포는 요약으로 따로 본다
+MARGIN_MAX_MS = 1000  # 앞뒤 여백 범위 0~1000(import 검증 PassageTimings와 같음, ADR 0046)
+MARGIN_HEADER = ["fileKey", "durationMs", "leadMs", "tailMs"]
+# 여백 표의 측정 조건 줄(`# 키 값`). measure_margins.py가 같은 키로 쓴다
+MARGIN_CONDITION_KEYS = ("mode", "image", "ffmpeg", "silencedetect", "tail", "range", "measured")
 
 # --- mp3 길이 -------------------------------------------------------------------------------
 _BITRATE = {1: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
@@ -157,7 +164,68 @@ def passage_key(code, no, voice):
     return f"audio/{code}/{code}_p{no}_{voice}.mp3"
 
 
-def build_lesson(lesson_dir, script, code, book_dir, out, gaps, link, word_tests=None):
+# --- 여백 표(measure_margins.py 출력, ADR 0046) ------------------------------------------------
+
+def read_margins(path):
+    """여백 표 → ({키: (길이, lead, tail)}, 측정 조건 줄). 머리·측정 조건 줄이 다르거나 키가 겹치면 ValueError"""
+    conditions, rows, header = [], {}, None
+    for n, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+        if line.startswith("# "):
+            conditions.append(line[2:])
+        elif header is None:
+            header = line.split("\t")
+            if header != MARGIN_HEADER:
+                raise ValueError(f"{path}: 머리 줄이 {MARGIN_HEADER}가 아니다: {header}")
+        elif line:
+            cols = line.split("\t")
+            if len(cols) != 4:
+                raise ValueError(f"{path} {n}행: 칸이 {len(cols)}개다(4개여야 한다)")
+            if cols[0] in rows:
+                raise ValueError(f"{path} {n}행: {cols[0]}가 두 번 있다")
+            rows[cols[0]] = (int(cols[1]), int(cols[2]), int(cols[3]))
+    if header is None:
+        raise ValueError(f"{path}: 머리 줄이 없다")
+    keys = [c.split(" ", 1)[0] for c in conditions]
+    missing = [k for k in MARGIN_CONDITION_KEYS if k not in keys]
+    if missing:
+        # 어떤 조건으로 잰 표인지 모르면 나중에 다시 재거나 비교할 수 없다
+        raise ValueError(f"{path}: 측정 조건 줄이 없다: {missing}")
+    return rows, conditions
+
+
+def passage_gap(track):
+    """여백을 뺀 문장 사이 간격(ms). 문장이 하나면 None"""
+    n = len(track["sentenceMs"])
+    if n < 2:
+        return None
+    return (track["durationMs"] - track["leadMs"] - track["tailMs"] - sum(track["sentenceMs"])) / (n - 1)
+
+
+def passage_track(code, no, voice, duration_ms, sentence_ms, margin):
+    """지문 트랙 manifest 칸. margin = 표의 (길이, lead, tail) 또는 None. import(PassageTimings)가 거부할 값은 ValueError"""
+    key = passage_key(code, no, voice)
+    if margin is None:
+        raise ValueError(f"여백 표에 없다: {key}")
+    table_ms, lead, tail = margin
+    if table_ms != duration_ms:
+        raise ValueError(f"여백 표의 길이 {table_ms}ms ≠ 지금 음원 {duration_ms}ms — 음원이 바뀌었으면 다시 잰다")
+    if not (0 <= lead <= MARGIN_MAX_MS and 0 <= tail <= MARGIN_MAX_MS):
+        raise ValueError(f"앞뒤 여백 {lead}·{tail}ms가 0~{MARGIN_MAX_MS}ms 밖")
+    if not sentence_ms:
+        raise ValueError("문장이 없다")
+    track = {"voice": voice, "fileKey": key, "durationMs": duration_ms, "sentenceMs": sentence_ms,
+             "leadMs": lead, "tailMs": tail}
+    gap = passage_gap(track)
+    if gap is None:
+        if lead + sentence_ms[0] + tail != duration_ms:
+            raise ValueError(f"문장 하나인데 앞 여백 + 문장 + 뒤 여백 {lead}+{sentence_ms[0]}+{tail} ≠ {duration_ms}ms")
+    elif not GAP_MIN_MS <= gap <= GAP_MAX_MS:
+        raise ValueError(f"여백을 뺀 문장 사이 간격 {gap:.0f}ms가 범위 밖")
+    return track
+
+
+def build_lesson(lesson_dir, script, code, book_dir, out, gaps, link, margins, word_tests=None):
+    """margins: 여백 표 {키: (길이, lead, tail)}. 쓴 키는 표에서 꺼내 남은 행을 부르는 쪽이 셀 수 있게 한다"""
     m = LESSON_DIR.match(lesson_dir.name)
     if not m:
         raise LessonError(f"회차 폴더 이름 규칙이 아니다: {lesson_dir.name}")
@@ -192,22 +260,18 @@ def build_lesson(lesson_dir, script, code, book_dir, out, gaps, link, word_tests
                 continue
             duration = mp3_ms(full)
             sentence_ms = [mp3_ms(f) for f in files_of_voice]
-            n = len(sentence_ms)
-            if n == 0:
-                errors.append(f"{where} {voice}: 문장이 없다")
+            try:
+                # import(PassageTimings)가 거부할 값은 여기서 그 회차를 실패시킨다
+                track = passage_track(code, no, voice, duration, sentence_ms,
+                                      margins.pop(passage_key(code, no, voice), None))
+            except ValueError as e:
+                errors.append(f"{where} {voice}: {e}")
                 continue
-            if n == 1:
-                # import(PassageTimings)는 문장이 하나면 문장 길이 = 지문 길이를 요구한다
-                if duration != sentence_ms[0]:
-                    errors.append(f"{where} {voice}: 문장 하나인데 길이가 다르다({sentence_ms[0]} ≠ {duration}ms)")
-            else:
-                gap = (duration - sum(sentence_ms)) / (n - 1)
+            gap = passage_gap(track)
+            if gap is not None:
                 gaps.append((gap, f"{where} {voice}"))
-                if not GAP_MIN_MS <= gap <= GAP_MAX_MS:
-                    errors.append(f"{where} {voice}: 문장 사이 간격 {gap:.0f}ms가 범위 밖")
-            key = passage_key(code, no, voice)
-            files.append((full, key))
-            tracks.append({"voice": voice, "fileKey": key, "durationMs": duration, "sentenceMs": sentence_ms})
+            files.append((full, track["fileKey"]))
+            tracks.append(track)
         passages.append({
             "no": no,
             "title": title,
@@ -446,17 +510,27 @@ def link_or_copy(src, dst):
         shutil.copy2(src, dst)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--book-words", type=Path, required=True,
                         help="새 어휘책 판 단어 음원 결과물 폴더({레벨}/{회차}/단어/단어 목록.txt, 이슈 #88)")
+    parser.add_argument("--margins", type=Path, required=True,
+                        help="measure_margins.py가 만든 여백 표(ADR 0046). 표에 없는 트랙이 있는 회차는 실패")
     parser.add_argument("--word-test", type=Path, action="append", default=[],
                         help="단어시험 문항 TSV(여러 번 줄 수 있음). 행이 있는 회차만 wordTests를 넣고, 그 회차의 전체 목록이 된다")
     parser.add_argument("--only", default="", help="회차 코드(DB 코드) 쉼표 목록")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     only = {c.strip() for c in args.only.split(",") if c.strip()}
+    try:
+        margins, conditions = read_margins(args.margins)
+    except (OSError, ValueError) as e:  # 표 전체가 쓸 수 없으면 회차를 하나도 만들지 않는다
+        print(f"여백 표 오류: {e}", file=sys.stderr)
+        sys.exit(1)
+    print(f"여백 표 {args.margins}: 트랙 {len(margins)}개")
+    for c in conditions:
+        print(f"  {c}")
     (args.out / "manifest").mkdir(parents=True, exist_ok=True)
 
     # 레벨 폴더 아래 폴더는 모두 회차 폴더여야 한다. 이름 규칙이 다르면 조용히 건너뛰지 않고 실패로 보고한다
@@ -479,7 +553,7 @@ def main():
                 continue
             seen.add(code)
             book_dir = args.book_words / lesson_dir.parent.name / lesson_dir.name / "단어"
-            p, f, s = build_lesson(lesson_dir, script, code, book_dir, args.out, gaps, link_or_copy,
+            p, f, s = build_lesson(lesson_dir, script, code, book_dir, args.out, gaps, link_or_copy, margins,
                                    word_tests.get(code))
             done, passages, files, size = done + 1, passages + p, files + f, size + s
         except Exception as e:  # 회차 하나의 오류가 다른 회차를 막지 않는다
@@ -505,7 +579,10 @@ def main():
                   + " (이 영역 밖의 문항은 import 때 지워진다)")
 
     print(f"회차 {done}개 · 지문 {passages}개 · 음원 {files}개 · {size / 1024 / 1024:.1f}MB")
-    values = sorted(g for g, _ in gaps)  # 문장이 2개 이상인 지문 × 목소리만(간격 0 포함)
+    if margins:  # 경고만: --only로 일부만 만들거나 자료에서 빠진 지문이 있으면 남는다
+        print(f"여백 표에서 쓰이지 않은 행 {len(margins)}개(예: {sorted(margins)[:3]})")
+    # 여백을 뺀 간격. 문장이 2개 이상인 지문 × 목소리만(간격 0 포함)
+    values = sorted(g for g, _ in gaps)
     if values:
         median = statistics.median(values)
         print(f"문장 사이 간격(지문 × 목소리 {len(values)}개): 최소 {values[0]:.0f} · 중앙 "
