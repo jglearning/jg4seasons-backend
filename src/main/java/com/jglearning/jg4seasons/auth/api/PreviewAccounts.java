@@ -6,6 +6,9 @@ package com.jglearning.jg4seasons.auth.api;
  */
 public interface PreviewAccounts {
 
+    /** 미리보기 학생 이름(모든 미리보기 학생이 같다) */
+    String STUDENT_NAME = "미리보기 학생";
+
     /** 활성 미리보기 학생(role preview_student, 이름 "미리보기 학생", 개인 코드 없음)을 만들고 id를 돌려준다 */
     long create(long academyId);
 

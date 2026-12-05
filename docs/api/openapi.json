@@ -1820,6 +1820,100 @@
         "tags" : [ "teacher-class-controller" ]
       }
     },
+    "/api/v1/teacher/classes/{classId}/preview" : {
+      "post" : {
+        "description" : "그 사람의 그 반 미리보기 학생(없으면 만듦, 회차 전부 열림, 집계에서 빠짐)으로 학생 화면에 들어간다. 교사는 진행 중 담당 반, 관리자는 학원 안 진행 중 반 — 그 밖(다른 학원·담당 아님·끝난 반)은 404이고 쿠키를 내지 않는다. 응답은 학생 로그인과 같은 모양이고 Set-Cookie로 학생 쿠키(access·refresh 2시간·csrf)를 내려 교사 쿠키를 바꿔 끼운다. 이 기기의 교사 세션(refresh)은 끊긴다(다른 기기는 그대로) — 교사 화면으로 돌아갈 때 교사 로그인 다시. 감사 로그. X-CSRF 필요",
+        "operationId" : "enter",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "classId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        }, {
+          "in" : "header",
+          "name" : "User-Agent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PreviewEnterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "미리보기 학생으로 들어가기",
+        "tags" : [ "teacher-preview-controller" ]
+      }
+    },
+    "/api/v1/teacher/classes/{classId}/preview/reset" : {
+      "post" : {
+        "description" : "새 미리보기 학생으로 바꾸고(옛 미리보기 학생은 비활성·로그아웃, 기록은 남음) 그 학생으로 들어간다. 교사는 진행 중 담당 반, 관리자는 학원 안 진행 중 반 — 그 밖(다른 학원·담당 아님·끝난 반)은 404이고 쿠키를 내지 않는다. 응답은 학생 로그인과 같은 모양이고 Set-Cookie로 학생 쿠키(access·refresh 2시간·csrf)를 내려 교사 쿠키를 바꿔 끼운다. 이 기기의 교사 세션(refresh)은 끊긴다(다른 기기는 그대로) — 교사 화면으로 돌아갈 때 교사 로그인 다시. 감사 로그. X-CSRF 필요",
+        "operationId" : "reset",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "classId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        }, {
+          "in" : "header",
+          "name" : "User-Agent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PreviewEnterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "미리보기 학생 처음부터 다시",
+        "tags" : [ "teacher-preview-controller" ]
+      }
+    },
     "/api/v1/teacher/classes/{classId}/sessions" : {
       "get" : {
         "description" : "휴강 행 포함, seq 순(= 날짜 순, 같은 날은 휴강 행 먼저). 휴강하면 행이 남고 같은 회차가 새 행으로 들어가 행 수가 회차 수보다 많을 수 있다. 요청한 교사가 비활성화됐으면 401, 담당 아닌 반은 404",
@@ -3814,6 +3908,49 @@
           }
         },
         "required" : [ "items" ]
+      },
+      "PreviewEnterClass" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
+      },
+      "PreviewEnterResponse" : {
+        "type" : "object",
+        "properties" : {
+          "class" : {
+            "$ref" : "#/components/schemas/PreviewEnterClass"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/PreviewEnterUser"
+          }
+        },
+        "required" : [ "class", "user" ]
+      },
+      "PreviewEnterUser" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "미리보기 학생 id"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "student" ]
+          }
+        },
+        "required" : [ "id", "name", "role" ]
       },
       "Problem" : {
         "type" : "object",

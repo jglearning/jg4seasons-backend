@@ -17,5 +17,9 @@ public enum AuditAction {
     /** 학원관리자 명단 가져오기(ADR 0036, 대상 = 학원, detail에 반 id·학생 수 — 이름·개인 코드 없음) */
     ROSTER_IMPORT,
     /** 운영자 학생별 프리토킹 켜기·끄기(ADR 0040, 대상 = 학원, detail에 학생 수·enabled — 학생 id·이름 없음) */
-    TALK_ACCESS_SET
+    TALK_ACCESS_SET,
+    /** 교사·관리자가 반 화면에서 미리보기 학생으로 들어가기(ADR 0047, 대상 = 반, detail 없음) */
+    PREVIEW_ENTER,
+    /** 미리보기 학생 처음부터 다시(새 미리보기 학생으로 교체 후 들어가기, 대상 = 반, detail 없음) */
+    PREVIEW_RESET
 }
