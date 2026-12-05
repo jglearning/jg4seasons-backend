@@ -264,14 +264,36 @@ class TeacherScheduleTest {
     }
 
     @Test
-    void 지난_수업은_휴강도_날짜_변경도_409_메모는_된다() {
-        MvcTestResult cancelPast = cancel(1, "{\"shiftFollowing\":true}");
-        assertThat(cancelPast).hasStatus(409);
-        assertThat(cancelPast).bodyJson().extractingPath("$.code").isEqualTo("SESSION_PAST");
-        assertThat(update(1, "{\"scheduledDate\":\"2026-11-11\"}")).hasStatus(409);
+    void 지난_수업도_휴강하고_뒤로_민다() {
+        assertThat(cancel(1, "{\"shiftFollowing\":true}")).hasStatusOk();
 
-        assertThat(update(1, "{\"note\":\"복습 필요\"}")).hasStatusOk();
-        assertThat(rows()).first().isEqualTo("1 L2-B1-01 2026-11-05 scheduled 복습 필요");
+        assertThat(rows())
+                .containsExactly(
+                        "1 L2-B1-01 2026-11-05 cancelled null",
+                        "2 L2-B1-01 2026-11-10 scheduled null",
+                        "3 L2-B1-02 2026-11-12 scheduled null",
+                        "4 L2-B1-03 2026-11-17 scheduled null");
+    }
+
+    @Test
+    void 지난_수업_날짜를_다른_지난_날짜로() {
+        assertThat(update(1, "{\"scheduledDate\":\"2026-11-03\"}")).hasStatusOk();
+
+        assertThat(rows()).first().isEqualTo("1 L2-B1-01 2026-11-03 scheduled null");
+    }
+
+    @Test
+    void 새_날짜가_오늘_이전이어도_순서만_맞으면_된다() {
+        assertThat(update(2, "{\"scheduledDate\":\"2026-11-06\"}")).hasStatusOk();
+
+        assertThat(rows()).element(1).isEqualTo("2 L2-B1-02 2026-11-06 scheduled null");
+    }
+
+    @Test
+    void 반_시작일보다_앞_날짜는_400() {
+        // 반 시작일 11-01(TestData.clazz). 첫 행은 앞 수업 행이 없어 이 하한만 걸린다 — 밀기를 켜도 마찬가지
+        assertValidation(update(1, "{\"scheduledDate\":\"2026-10-31\",\"shiftFollowing\":true}"), "scheduledDate");
+        assertThat(update(1, "{\"scheduledDate\":\"2026-11-01\"}")).as("시작일 당일").hasStatusOk();
     }
 
     @Test
@@ -283,14 +305,12 @@ class TeacherScheduleTest {
     }
 
     @Test
-    void 지난_수업_판정은_학원_날짜_자정이_기준() {
-        // KST 11-11 00:10 = UTC 11-10 15:10. 학원 날짜로는 11-10 행이 어제 — UTC 날짜로 판정하면 오늘이라 통과해 버린다
+    void 학원_자정_직후에도_어제_행을_휴강한다() {
+        // KST 11-11 00:10 = UTC 11-10 15:10. 학원 날짜로 11-10 행은 어제
         clock.set(Instant.parse("2026-11-10T15:10:00Z"));
 
-        MvcTestResult result = cancel(2, "{\"shiftFollowing\":true}");
-
-        assertThat(result).hasStatus(409);
-        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("SESSION_PAST");
+        assertThat(cancel(2, "{\"shiftFollowing\":true}")).hasStatusOk();
+        assertThat(rows()).element(1).isEqualTo("2 L2-B1-02 2026-11-10 cancelled null");
     }
 
     // 4.6 날짜·메모 변경
@@ -319,7 +339,7 @@ class TeacherScheduleTest {
     void 날짜_순서를_어기면_400() {
         assertValidation(update(3, "{\"scheduledDate\":\"2026-11-10\"}"), "scheduledDate");
         assertValidation(update(2, "{\"scheduledDate\":\"2026-11-12\"}"), "scheduledDate");
-        assertValidation(update(2, "{\"scheduledDate\":\"2026-11-09\"}"), "scheduledDate");
+        assertValidation(update(2, "{\"scheduledDate\":\"2026-11-05\"}"), "scheduledDate");
         // @Transactional 테스트라 예외 전에 쓴 내용도 보인다 — 행 수가 아니라 내용 전체로 "바뀐 것 없음"을 본다
         assertThat(rows())
                 .as("바뀐 것 없음")

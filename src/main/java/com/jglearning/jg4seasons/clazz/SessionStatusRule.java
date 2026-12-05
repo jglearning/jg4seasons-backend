@@ -5,7 +5,7 @@ import java.time.LocalDate;
 
 /**
  * 진도표 행의 응답 상태(4.2·4.5~4.7, 이슈 #45). done은 DB에 쓰지 않고 응답 때 날짜로 정한다: 휴강이면 cancelled, 수업 날짜가 오늘(학원 날짜) 이전이면 done,
- * 그 밖은 scheduled. 오늘 수업은 scheduled — 지난 행 편집 거절(SESSION_PAST)과 같은 기준. 저장된 done은 보지 않는다(날짜만).
+ * 그 밖은 scheduled. 오늘 수업은 scheduled. 저장된 done은 보지 않는다(날짜만). 편집 가능 여부와는 무관(지난 행도 편집, ADR 0049).
  */
 final class SessionStatusRule {
 

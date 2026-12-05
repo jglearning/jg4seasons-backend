@@ -51,8 +51,14 @@ class ClassSchedulesService implements ClassSchedules {
                 academyId,
                 classId,
                 today,
-                (rows, weekdays) -> ScheduleEdit.reschedule(
-                        rows, seq, change.scheduledDate(), change.note(), change.shiftFollowing(), weekdays, today));
+                (rows, weekdays, classStart) -> ScheduleEdit.reschedule(
+                        rows,
+                        seq,
+                        change.scheduledDate(),
+                        change.note(),
+                        change.shiftFollowing(),
+                        weekdays,
+                        classStart));
     }
 
     @Override
@@ -63,12 +69,12 @@ class ClassSchedulesService implements ClassSchedules {
                 academyId,
                 classId,
                 today,
-                (rows, weekdays) -> ScheduleEdit.cancel(rows, seq, note, shiftFollowing, weekdays, today));
+                (rows, weekdays, classStart) -> ScheduleEdit.cancel(rows, seq, note, shiftFollowing, weekdays));
     }
 
     /** 편집 규칙 하나(ScheduleEdit.cancel·reschedule) */
     private interface Edit {
-        List<ScheduleEdit.Row> apply(List<ScheduleEdit.Row> rows, Weekdays weekdays);
+        List<ScheduleEdit.Row> apply(List<ScheduleEdit.Row> rows, Weekdays weekdays, LocalDate classStart);
     }
 
     /**
@@ -85,7 +91,7 @@ class ClassSchedulesService implements ClassSchedules {
                 .map(row ->
                         new ScheduleEdit.Row(row.id(), row.lessonId(), row.scheduledDate(), row.status(), row.note()))
                 .toList();
-        List<ScheduleEdit.Row> result = edit.apply(rows, clazz.getWeekdays());
+        List<ScheduleEdit.Row> result = edit.apply(rows, clazz.getWeekdays(), clazz.getStartDate());
         if (!result.equals(rows)) {
             sessions.replace(
                     clazz.getId(),
