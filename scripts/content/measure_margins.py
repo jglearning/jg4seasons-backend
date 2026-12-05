@@ -9,7 +9,8 @@
   - lead = 지문 음원 첫 말소리 − 문장 1 파일 첫 말소리
   - tail = 지문 길이 − 마지막 문장 시작 − 마지막 문장 길이. 마지막 문장 시작 = 끝 무음으로 잡은 예상 위치에서 250ms 안의 말소리 시작 − 그 파일 앞 무음
   - lead·tail이 200~700ms 밖이거나 위치를 못 찾으면 실패
-- 실패가 하나라도 있으면 표를 쓰지 않고(지난 표도 지움) 종료 코드 1. 옛 표로 manifest를 만들지 않게
+- 실패가 하나라도 있으면 표를 쓰지 않고 종료 코드 1. 지난 표는 시작할 때 지운다(예외로 끝나도 옛 표로 manifest를 만들지 않게)
+- 무음 기록이 어긋나면(시작 없는 끝, 끝나기 전 다시 시작) 실패. 음수 시작(mp3 앞 지연)은 0으로
 - --zero: 측정 없이 모든 트랙 0·0(되돌리기용. ADR 0027과 같은 문장 시각). docker를 부르지 않는다
 - 표: `#` 측정 조건 줄 뒤에 머리 `fileKey durationMs leadMs tailMs`(탭). durationMs는 잰 때의 지문 음원 길이
 - 표준 출력: lead·tail 분포, 문장 시작 오차 점검(ADR 0046 재검토 조건 — 길이 650ms 이상 쉼의 끝을 실제 시작으로)
@@ -31,6 +32,8 @@ from build_manifest import (LESSON_DIR, MARGIN_CONDITION_KEYS, MARGIN_HEADER, VO
 IMAGE = "linuxserver/ffmpeg:9.0.2-cli-ls89"  # 12/5 측정에 쓴 이미지(digest 822d04f0…)
 NOISE_DB, MIN_SILENCE_S = -40, 0.05
 SILENCEDETECT = f"silencedetect=noise={NOISE_DB}dB:d={MIN_SILENCE_S}"
+# ffmpeg 출력에서 고르는 줄. 음수(앞 지연)·지수 표기도 잡는다 — 못 잡은 줄은 조용히 빠져 앞 무음이 0이 된다
+SILENCE_GREP = r"silence_(start|end): -?[0-9.]+(e[-+]?[0-9]+)?"
 NEAR_MS = 250            # 마지막 문장 예상 위치와 실제 말소리 시작의 허용 거리
 MARGIN_MIN, MARGIN_MAX = 200, 700
 END_SLACK_MS = 150       # 프레임 수로 잰 길이는 디코딩 길이보다 수십 ms 김 — 끝 무음 판정 여유
@@ -50,10 +53,15 @@ def parse_silences(text):
             continue
         k, v = line.split(": ")
         ms = float(v) * 1000
+        s = found[cur]
         if k == "silence_start":
-            found[cur].append((ms, None))
-        elif found[cur]:
-            found[cur][-1] = (found[cur][-1][0], ms)
+            if s and s[-1][1] is None:
+                raise ValueError(f"{cur}: 무음이 끝나기 전에 다시 시작({line})")
+            s.append((max(ms, 0.0), None))  # mp3 앞 지연으로 첫 시작이 음수로 찍혀도 0에서 시작한 무음
+        else:
+            if not s or s[-1][1] is not None:
+                raise ValueError(f"{cur}: 시작 없는 무음 끝({line})")
+            s[-1] = (s[-1][0], ms)
     return found
 
 
@@ -132,7 +140,7 @@ def run_ffmpeg(source, paths):
         loop = ("ffmpeg -version | head -n 1 > /w/version.txt; "
                 'while IFS= read -r f; do echo "#$f"; '
                 f'ffmpeg -nostdin -hide_banner -i "/a/$f" -af {SILENCEDETECT} -f null - 2>&1 '
-                "| grep -oE 'silence_(start|end): [0-9.]+'; true; done < /w/list.txt > /w/silence.txt")
+                f"| grep -oE '{SILENCE_GREP}'; true; done < /w/list.txt > /w/silence.txt")
         subprocess.run(["docker", "run", "--rm", "-v", f"{source.resolve()}:/a:ro", "-v", f"{work}:/w",
                         "--entrypoint", "sh", IMAGE, "-c", loop], check=True)
         version = (work / "version.txt").read_text(encoding="utf-8").strip()
@@ -234,6 +242,8 @@ def main(argv=None):
     parser.add_argument("--zero", action="store_true", help="측정 없이 모든 트랙 여백 0(되돌리기용)")
     args = parser.parse_args(argv)
     only = {c.strip() for c in args.only.split(",") if c.strip()}
+    # 먼저 지운다: 측정이 예외(docker 꺼짐·깨진 mp3)로 끝나도 지난 표로 manifest를 만들지 않게
+    args.table.unlink(missing_ok=True)
     failures = []
     tracks = find_tracks(args.source, only, failures)
     measured_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # 표에 남기는 기록. 계산에는 쓰지 않음
