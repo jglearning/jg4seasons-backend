@@ -308,4 +308,16 @@ class PreviewStudentHiddenTest {
                 .asArray()
                 .containsExactlyInAnyOrder((int) ga, (int) na);
     }
+
+    @Test
+    void 운영자가_미리보기_학생의_프리토킹을_켜면_404() {
+        assertThat(send(
+                        mvc.put()
+                                .uri("/api/v1/system/academies/" + academyId + "/talk/students")
+                                .cookie(cookies.operatorAccess(operatorId)),
+                        "{\"studentIds\":[" + previewId + "],\"enabled\":true}"))
+                .hasStatus(404);
+        assertThat(count("select count(*) from talk_student_access where student_id = ?", previewId))
+                .isZero();
+    }
 }

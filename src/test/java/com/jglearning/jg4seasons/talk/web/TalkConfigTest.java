@@ -81,6 +81,25 @@ class TalkConfigTest {
     }
 
     @Test
+    void 미리보기_학생은_학원이_켜져도_프리토킹이_꺼짐() {
+        // ADR 0047: 학생별 허용 표에 미리보기 학생이 없어 학원 스위치만으로는 열리지 않음(비용)
+        long teacherId = data.staff(academyId, "김교사", "teacher");
+        long previewId = data.previewStudent(academyId);
+        jdbc.update(
+                "insert into class_preview (academy_id, class_id, owner_id, student_id) values (?, ?, ?, ?)",
+                academyId,
+                classId,
+                teacherId,
+                previewId);
+
+        assertThat(config(mvc, student())).as("같은 반 일반 학생은 열림(학원 스위치가 켜졌다는 대조)").hasStatusOk();
+        assertProblem(
+                config(mvc, cookies.access(previewId, UserRole.PREVIEW_STUDENT, academyId)),
+                HttpStatus.NOT_FOUND,
+                "FEATURE_DISABLED");
+    }
+
+    @Test
     void 켜지고_구독한_학원은_레벨_시간_남은_횟수_주제_오늘_회차_단어() {
         MvcTestResult result = config(mvc, student());
 

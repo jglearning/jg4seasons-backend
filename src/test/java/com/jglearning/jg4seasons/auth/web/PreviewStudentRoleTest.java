@@ -60,6 +60,14 @@ class PreviewStudentRoleTest {
     }
 
     @Test
+    void 미리보기_학생은_관리자_운영자_경로에서_403() {
+        assertThat(mvc.get().uri("/api/v1/admin/dashboard").cookie(access()).exchange())
+                .hasStatus(403);
+        assertThat(mvc.get().uri("/api/v1/system/academies").cookie(access()).exchange())
+                .hasStatus(403);
+    }
+
+    @Test
     void 미리보기_학생의_me는_student() {
         assertThat(mvc.get().uri("/api/v1/me").cookie(access()).exchange())
                 .hasStatusOk()

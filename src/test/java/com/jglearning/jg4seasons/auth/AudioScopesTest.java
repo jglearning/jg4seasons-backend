@@ -71,6 +71,23 @@ class AudioScopesTest {
     }
 
     @Test
+    void 연계_학원_미리보기_학생은_미리보기_반의_권만() {
+        data.enforceLicenses(academyId);
+        data.license(academyId, "L2-B1", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31), 30);
+        long classId = data.clazz(academyId, "L2-B1", "L2-B1 반", TestData.uniqueAccessCode(), "active");
+        long teacherId = data.staff(academyId, "교사", "teacher");
+        long previewId = data.previewStudent(academyId);
+        jdbc.update(
+                "insert into class_preview (academy_id, class_id, owner_id, student_id) values (?, ?, ?, ?)",
+                academyId,
+                classId,
+                teacherId,
+                previewId);
+
+        assertThat(scopes.of(previewId, UserRole.PREVIEW_STUDENT, academyId)).isEqualTo(AudioScope.book("L2-B1"));
+    }
+
+    @Test
     void 연계_학원_학생은_사용_중인_권만() {
         data.enforceLicenses(academyId);
         data.license(academyId, "L2-B1", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31), 30);
