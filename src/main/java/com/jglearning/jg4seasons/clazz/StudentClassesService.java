@@ -10,9 +10,12 @@ import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore.SessionRow;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,19 +31,31 @@ class StudentClassesService implements StudentClasses {
     private final EnrollmentRepository enrollments;
     private final ClassRepository classes;
     private final ClassSessionStore sessions;
+    private final ClassPreviewRepository previews;
 
-    StudentClassesService(EnrollmentRepository enrollments, ClassRepository classes, ClassSessionStore sessions) {
+    StudentClassesService(
+            EnrollmentRepository enrollments,
+            ClassRepository classes,
+            ClassSessionStore sessions,
+            ClassPreviewRepository previews) {
         this.enrollments = enrollments;
         this.classes = classes;
         this.sessions = sessions;
+        this.previews = previews;
     }
 
+    /**
+     * enrollment 반 + 미리보기 소속 반(class_preview, ADR 0047). 미리보기 반은 회차가 전부 열린 반으로 돌려준다(allowFutureLessons = true). 학생 쪽 소속 조회는
+     * 모두 여기를 지나므로(홈·회차·단어·단어시험·프리토킹·음원 범위) 미리보기 학생을 받는 곳은 이 한 곳이다
+     */
     @Override
     public List<StudentClass> currentClasses(long academyId, long studentId) {
         // enrollment에는 academy_id가 없다 — 반은 학원 범위 조회로 거른다
-        List<Long> classIds = enrollments.findByStudentIdAndLeftAtIsNull(studentId).stream()
-                .map(Enrollment::getClassId)
-                .toList();
+        Set<Long> classIds = new HashSet<>();
+        enrollments.findByStudentIdAndLeftAtIsNull(studentId).forEach(e -> classIds.add(e.getClassId()));
+        Optional<Long> previewClassId =
+                previews.findByAcademyIdAndStudentId(academyId, studentId).map(ClassPreview::getClassId);
+        previewClassId.ifPresent(classIds::add);
         if (classIds.isEmpty()) {
             return List.of();
         }
@@ -52,7 +67,7 @@ class StudentClassesService implements StudentClasses {
                         clazz.getAcademyId(),
                         clazz.getBookId(),
                         clazz.getName(),
-                        clazz.isAllowFutureLessons()))
+                        clazz.isAllowFutureLessons() || previewClassId.equals(Optional.of(clazz.getId()))))
                 .toList();
     }
 
