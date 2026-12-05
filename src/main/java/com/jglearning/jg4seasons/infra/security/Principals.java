@@ -10,6 +10,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 public final class Principals {
 
     static final String ACADEMY_CLAIM = "aca";
+    static final String SESSION_CLAIM = "sid";
 
     private Principals() {}
 
@@ -24,6 +25,11 @@ public final class Principals {
     /** 학원 값. 없으면(운영자 토큰) null — 학원 없는 계정도 받는 곳(내 정보)만 쓴다. 학원 범위 API는 academyId */
     public static Long academyIdOrNull(Jwt jwt) {
         return jwt.getClaim(ACADEMY_CLAIM) instanceof Number academyId ? academyId.longValue() : null;
+    }
+
+    /** 세션 id(sid — 함께 발급한 refresh 행 id, ADR 0048). 없으면(배포 전에 발급한 access) null */
+    public static Long sessionIdOrNull(Jwt jwt) {
+        return jwt.getClaim(SESSION_CLAIM) instanceof Number sessionId ? sessionId.longValue() : null;
     }
 
     /** 학원이 없는 토큰(운영자)은 학원 범위 API를 부를 수 없다 → 401(역할 계층에서도 막힌다 — ADR 0032) */
