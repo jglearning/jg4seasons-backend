@@ -126,7 +126,9 @@ class PreviewSessionServiceTest {
     @Test
     void sid_행이_이미_끊겼으면_그렇게_로그에_남긴다(CapturedOutput output) {
         long device = teacherDevice();
-        jdbc.update("update refresh_token set revoked_at = now(), expires_at = now() where id = ?", device);
+        // 시험 시계 기준 과거(DB now()는 시험 시계·세션 시간대와 어긋날 수 있다)
+        LocalDateTime past = LocalDateTime.ofInstant(clock.instant().minusSeconds(60), ZoneOffset.UTC);
+        jdbc.update("update refresh_token set revoked_at = ?, expires_at = ? where id = ?", past, past, device);
 
         assertThat(sessions.open(academyId, previewId, teacherId, device, null)).isNotEmpty();
 
