@@ -6,15 +6,18 @@ import com.jayway.jsonpath.JsonPath;
 import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
+import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.AuthIdentity;
 import com.jglearning.jg4seasons.auth.AuthIdentityRepository;
 import com.jglearning.jg4seasons.auth.PersonalCodeHasher;
 import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -28,6 +31,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,6 +63,9 @@ class StaffLoginTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    JwtDecoder decoder;
 
     @Autowired
     EntityManager entityManager;
@@ -152,6 +159,23 @@ class StaffLoginTest {
                 .hasSize(3)
                 .anyMatch(c -> c.startsWith("refresh=") && c.contains("Max-Age=1209600"))
                 .anyMatch(c -> c.startsWith("access=") && c.contains("Max-Age=1800"));
+    }
+
+    @Test
+    void 교사_로그인_access의_sid도_같이_받은_refresh_행_id() {
+        Cookie[] cookies = login(loginId, PASSWORD).getResponse().getCookies();
+        String access = Arrays.stream(cookies)
+                .filter(c -> c.getName().equals("access"))
+                .findFirst()
+                .orElseThrow()
+                .getValue();
+        String refresh = Arrays.stream(cookies)
+                .filter(c -> c.getName().equals("refresh"))
+                .findFirst()
+                .orElseThrow()
+                .getValue();
+
+        assertThat(AuthCookieSupport.sidOf(decoder, access)).isEqualTo(AuthCookieSupport.refreshRowId(jdbc, refresh));
     }
 
     @Test
