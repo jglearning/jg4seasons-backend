@@ -24,7 +24,7 @@ public class User implements AcademyScoped {
     private Long academyId;
 
     @Convert(converter = UserRole.DbConverter.class)
-    @Column(nullable = false, columnDefinition = "enum('student','teacher','admin','superadmin')")
+    @Column(nullable = false, columnDefinition = "enum('student','teacher','admin','superadmin','preview_student')")
     private UserRole role;
 
     @Column(nullable = false)

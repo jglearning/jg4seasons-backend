@@ -9,6 +9,8 @@ public final class SessionTtl {
     public static final Duration ACCESS = Duration.ofMinutes(30);
     public static final Duration STUDENT_REFRESH = Duration.ofDays(90);
     public static final Duration STAFF_REFRESH = Duration.ofDays(14);
+    /** 미리보기 학생(ADR 0047). 회전마다 새로 2시간 — 처음 발급 기준 상한은 아님(0047 남는 위험) */
+    public static final Duration PREVIEW_REFRESH = Duration.ofHours(2);
 
     private SessionTtl() {}
 
@@ -16,6 +18,7 @@ public final class SessionTtl {
     public static Duration refreshFor(UserRole role) {
         return switch (role) {
             case STUDENT -> STUDENT_REFRESH;
+            case PREVIEW_STUDENT -> PREVIEW_REFRESH;
             case TEACHER, ADMIN, SUPERADMIN -> STAFF_REFRESH;
         };
     }
