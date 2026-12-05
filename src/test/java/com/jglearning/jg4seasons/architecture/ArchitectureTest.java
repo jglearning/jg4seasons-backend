@@ -45,4 +45,12 @@ class ArchitectureTest {
 
     @ArchTest
     static final ArchRule 진도표_쓰기는_TeacherScope만_부른다 = ArchitectureRules.classSchedulesOnlyThroughTeacherScope(BASE);
+
+    @ArchTest
+    static final ArchRule 미리보기_소속_쓰기는_PreviewStudentService만_부른다 =
+            ArchitectureRules.classPreviewsOnlyThroughPreviewStudentService(BASE);
+
+    @ArchTest
+    static final ArchRule 미리보기_계정_쓰기는_PreviewStudentService만_부른다 =
+            ArchitectureRules.previewAccountsOnlyThroughPreviewStudentService(BASE);
 }
