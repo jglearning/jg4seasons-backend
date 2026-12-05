@@ -72,6 +72,13 @@ public final class TestData {
                 name);
     }
 
+    /** 미리보기 학생(role preview_student, ADR 0047). 반 소속(class_preview)은 따로 */
+    public long previewStudent(long academyId) {
+        return insert(
+                "insert into `user` (academy_id, role, name, status) values (?, 'preview_student', '미리보기 학생', 'active')",
+                academyId);
+    }
+
     /** 교사·관리자 사용자. role은 'teacher' 또는 'admin' */
     public long staff(long academyId, String name, String role) {
         return insert(
