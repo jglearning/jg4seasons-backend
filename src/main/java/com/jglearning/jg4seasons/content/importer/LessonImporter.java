@@ -59,7 +59,8 @@ public class LessonImporter {
                 try {
                     timings.put(
                             passageVariant(passage.no(), track.voice()),
-                            PassageTimings.of(track.sentenceMs(), track.durationMs()));
+                            // 여백은 manifest 칸을 더할 때까지 0(0027과 같은 값)
+                            PassageTimings.of(track.sentenceMs(), track.durationMs(), 0, 0));
                 } catch (IllegalArgumentException e) {
                     return ImportResult.rejected(
                             code, "지문 " + passage.no() + " " + track.voice() + ": " + e.getMessage());
