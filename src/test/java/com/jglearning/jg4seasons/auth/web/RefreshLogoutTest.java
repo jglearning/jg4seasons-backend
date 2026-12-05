@@ -114,6 +114,7 @@ class RefreshLogoutTest {
         assertThat(result).bodyJson().extractingPath("$.id").asNumber().isEqualTo((int) studentId);
         assertThat(result).bodyJson().extractingPath("$.role").isEqualTo("student");
         assertThat(result).bodyJson().extractingPath("$.academy.name").isEqualTo("테스트 학원");
+        assertThat(result).bodyJson().extractingPath("$.preview").isEqualTo(false);
         assertThat(refreshOf(result.getResponse().getCookies()).getValue())
                 .isNotEqualTo(refreshOf(loginCookies).getValue());
     }

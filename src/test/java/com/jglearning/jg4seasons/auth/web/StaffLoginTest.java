@@ -179,6 +179,20 @@ class StaffLoginTest {
     }
 
     @Test
+    void 교사_refresh_응답은_preview_false() {
+        Cookie refresh = Arrays.stream(login(loginId, PASSWORD).getResponse().getCookies())
+                .filter(c -> c.getName().equals("refresh"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(mvc.post().uri("/api/v1/auth/refresh").cookie(refresh))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.preview")
+                .isEqualTo(false);
+    }
+
+    @Test
     void 관리자도_로그인한다() {
         long adminId = data.staff(academyId, "관리자", "admin");
         identities.save(AuthIdentity.password(adminId, "admin" + adminId, encoder.encode(PASSWORD), clock.instant()));

@@ -131,20 +131,35 @@ class TeacherPreviewTest {
         return jdbc.queryForObject("select count(*) from audit_log where academy_id = ?", Integer.class, academyId);
     }
 
-    private int revokedTeacherRows() {
+    private int revokedRowsOf(long userId) {
         return jdbc.queryForObject(
                 "select count(*) from refresh_token where user_id = ? and revoked_at is not null",
                 Integer.class,
-                teacherId);
+                userId);
+    }
+
+    private int liveRowsOf(long userId) {
+        return jdbc.queryForObject(
+                "select count(*) from refresh_token where user_id = ? and revoked_at is null", Integer.class, userId);
+    }
+
+    /** 직원에게 비밀번호 수단을 만든다(로그인 아이디 staff{id}) */
+    private void registerPassword(long userId) {
+        identities.save(AuthIdentity.password(userId, "staff" + userId, encoder.encode(PASSWORD), clock.instant()));
     }
 
     /** 실제 교사 로그인(한 기기). 그 기기의 쿠키 */
     private Cookie[] teacherLogin() {
+        return staffLogin(teacherId);
+    }
+
+    /** 실제 직원 로그인(한 기기, access에 sid 있음). registerPassword 먼저 */
+    private Cookie[] staffLogin(long userId) {
         String ip = "198.18.1." + IP_SEQ.getAndIncrement();
         MvcTestResult login = mvc.post()
                 .uri("/api/v1/auth/staff/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginId\":\"t" + teacherId + "\",\"password\":\"" + PASSWORD + "\"}")
+                .content("{\"loginId\":\"staff" + userId + "\",\"password\":\"" + PASSWORD + "\"}")
                 .with(request -> {
                     request.setRemoteAddr(ip);
                     return request;
@@ -180,11 +195,26 @@ class TeacherPreviewTest {
 
     @Test
     void 실제_교사_로그인으로_들어가면_그_기기_교사_refresh만_끊김() {
-        identities.save(AuthIdentity.password(teacherId, "t" + teacherId, encoder.encode(PASSWORD), clock.instant()));
+        registerPassword(teacherId);
         Cookie[] deviceA = teacherLogin();
         Cookie[] deviceB = teacherLogin();
 
         assertThat(post("/api/v1/teacher/classes/" + taughtClass + "/preview", cookie(deviceA, "access")))
+                .hasStatusOk();
+
+        assertThat(mvc.post().uri("/api/v1/auth/refresh").cookie(cookie(deviceA, "refresh")))
+                .hasStatus(401);
+        assertThat(mvc.post().uri("/api/v1/auth/refresh").cookie(cookie(deviceB, "refresh")))
+                .hasStatusOk();
+    }
+
+    @Test
+    void 실제_교사_로그인으로_처음부터_다시도_그_기기_교사_refresh만_끊김() {
+        registerPassword(teacherId);
+        Cookie[] deviceA = teacherLogin();
+        Cookie[] deviceB = teacherLogin();
+
+        assertThat(post("/api/v1/teacher/classes/" + taughtClass + "/preview/reset", cookie(deviceA, "access")))
                 .hasStatusOk();
 
         assertThat(mvc.post().uri("/api/v1/auth/refresh").cookie(cookie(deviceA, "refresh")))
@@ -270,21 +300,25 @@ class TeacherPreviewTest {
                 .hasStatus(403);
     }
 
-    private void assertNotFoundWithoutSideEffects(MvcTestResult result) {
-        assertThat(result).hasStatus(404);
-        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
-        assertThat(setCookies(result)).as("쿠키를 내지 않는다").isEmpty();
+    /** 실제 로그인(sid 있음)한 행위자로 들어가기·처음부터 다시가 404 — 쿠키·감사 로그·행위자 세션 폐기 없음 */
+    private void assertNotFoundWithoutSideEffects(long actorId, long classId) {
+        registerPassword(actorId);
+        Cookie access = cookie(staffLogin(actorId), "access");
+
+        for (String path : List.of("/preview", "/preview/reset")) {
+            MvcTestResult result = post("/api/v1/teacher/classes/" + classId + path, access);
+            assertThat(result).hasStatus(404);
+            assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
+            assertThat(setCookies(result)).as("쿠키를 내지 않는다").isEmpty();
+        }
         assertThat(auditCount()).isZero();
-        assertThat(revokedTeacherRows()).as("교사 세션 그대로").isZero();
+        assertThat(revokedRowsOf(actorId)).as("행위자 세션 그대로").isZero();
+        assertThat(liveRowsOf(actorId)).isEqualTo(1);
     }
 
     @Test
     void 담당_아닌_반은_404이고_쿠키_없고_교사_세션_그대로() {
-        identities.save(AuthIdentity.password(teacherId, "t" + teacherId, encoder.encode(PASSWORD), clock.instant()));
-        Cookie access = cookie(teacherLogin(), "access");
-
-        assertNotFoundWithoutSideEffects(post("/api/v1/teacher/classes/" + otherClass + "/preview", access));
-        assertNotFoundWithoutSideEffects(post("/api/v1/teacher/classes/" + otherClass + "/preview/reset", access));
+        assertNotFoundWithoutSideEffects(teacherId, otherClass);
     }
 
     @Test
@@ -292,7 +326,7 @@ class TeacherPreviewTest {
         long otherAcademy = data.academy("다른 학원");
         long foreign = data.clazz(otherAcademy, "L2-B1", "다른 학원 반", TestData.uniqueAccessCode(), "active");
 
-        assertNotFoundWithoutSideEffects(enter(foreign));
+        assertNotFoundWithoutSideEffects(teacherId, foreign);
     }
 
     @Test
@@ -300,7 +334,7 @@ class TeacherPreviewTest {
         long finished = data.clazz(academyId, "L2-B1", "끝난 반", TestData.uniqueAccessCode(), "finished");
         data.assignTeacher(finished, teacherId);
 
-        assertNotFoundWithoutSideEffects(enter(finished));
+        assertNotFoundWithoutSideEffects(teacherId, finished);
     }
 
     @Test
@@ -309,7 +343,23 @@ class TeacherPreviewTest {
         long adminId = data.staff(academyId, "관리자", "admin");
         long finished = data.clazz(academyId, "L2-B1", "끝난 반", TestData.uniqueAccessCode(), "finished");
 
-        assertNotFoundWithoutSideEffects(enter(adminId, UserRole.ADMIN, finished));
+        assertNotFoundWithoutSideEffects(adminId, finished);
+    }
+
+    @Test
+    void 비활성_교사는_401이고_쿠키_없음() {
+        // 남은 access(최대 30분)로 부른다. JPA가 사용자를 읽기 전에 바꾼다(같은 시험 트랜잭션에서 읽은 엔티티는 jdbc 변경을 못 본다)
+        jdbc.update("update `user` set status = 'inactive' where id = ?", teacherId);
+        Cookie access = cookies.access(teacherId, UserRole.TEACHER, academyId);
+
+        for (String path : List.of("/preview", "/preview/reset")) {
+            MvcTestResult result = post("/api/v1/teacher/classes/" + taughtClass + path, access);
+            assertThat(result).hasStatus(401);
+            assertThat(setCookies(result)).as("학생 세션을 새로 주지 않는다").isEmpty();
+        }
+        assertThat(auditCount()).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from class_preview", Integer.class))
+                .isZero();
     }
 
     @Test
