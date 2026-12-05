@@ -79,6 +79,19 @@ public class User implements AcademyScoped {
         return user;
     }
 
+    /** 미리보기 학생(ADR 0047). 개인 코드 없음 — 들어가기는 교사 화면에서만(#113) */
+    static User previewStudent(long academyId) {
+        User user = new User();
+        user.academyId = academyId;
+        user.role = UserRole.PREVIEW_STUDENT;
+        user.name = PREVIEW_STUDENT_NAME;
+        user.status = UserStatus.ACTIVE;
+        return user;
+    }
+
+    /** 미리보기 학생 이름. 학생 화면 위쪽에 표시 */
+    static final String PREVIEW_STUDENT_NAME = "미리보기 학생";
+
     void changeSchool(String school) {
         this.school = school;
     }
