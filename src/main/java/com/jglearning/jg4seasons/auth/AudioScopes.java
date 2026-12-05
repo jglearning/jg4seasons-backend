@@ -45,7 +45,7 @@ public class AudioScopes {
 
     /** academyId는 운영자면 null */
     public AudioScope of(long userId, UserRole role, Long academyId) {
-        if (role != UserRole.STUDENT) {
+        if (!role.actsAsStudent()) {
             return AudioScopeRule.of(role, false, List.of());
         }
         boolean enforced = academies.licenseEnforced(academyId);

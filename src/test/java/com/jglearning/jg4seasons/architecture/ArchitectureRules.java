@@ -5,6 +5,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.jglearning.jg4seasons.auth.api.AcademyStudents;
+import com.jglearning.jg4seasons.auth.api.PreviewAccounts;
+import com.jglearning.jg4seasons.clazz.api.ClassPreviews;
 import com.jglearning.jg4seasons.clazz.api.ClassSchedules;
 import com.jglearning.jg4seasons.infra.persistence.AcademyScoped;
 import com.jglearning.jg4seasons.infra.persistence.AcademyScopedRepository;
@@ -377,6 +379,32 @@ final class ArchitectureRules {
                 .dependOnClassesThat()
                 .areAssignableTo(ClassSchedules.class)
                 .because("진도표 쓰기는 담당 반 확인을 거친 TeacherScope로만 한다")
+                .allowEmptyShould(true);
+    }
+
+    /**
+     * 반 미리보기 소속 api(ClassPreviews — 학원 범위만 보고 담당 반·반 상태·학생 역할은 모른다)는 clazz 밖에서 {base}.teacher.PreviewStudentService만
+     * 참조한다. 다른 곳이 실제 학생 id를 붙이면 그 학생에게 회차가 전부 열린다(ADR 0047)
+     */
+    static ArchRule classPreviewsOnlyThroughPreviewStudentService(String basePackage) {
+        return onlyPreviewStudentService(basePackage, ".clazz..", ClassPreviews.class);
+    }
+
+    /** 미리보기 학생 계정 api(PreviewAccounts)는 auth 밖에서 {base}.teacher.PreviewStudentService만 참조한다(ADR 0047) */
+    static ArchRule previewAccountsOnlyThroughPreviewStudentService(String basePackage) {
+        return onlyPreviewStudentService(basePackage, ".auth..", PreviewAccounts.class);
+    }
+
+    private static ArchRule onlyPreviewStudentService(String basePackage, String homePackage, Class<?> api) {
+        return noClasses()
+                .that()
+                .resideOutsideOfPackage(basePackage + homePackage)
+                .and()
+                .doNotHaveFullyQualifiedName(basePackage + ".teacher.PreviewStudentService")
+                .should()
+                .dependOnClassesThat()
+                .areAssignableTo(api)
+                .because("미리보기 쓰기는 범위 확인(담당·진행 중 반)을 거친 PreviewStudentService로만 한다")
                 .allowEmptyShould(true);
     }
 

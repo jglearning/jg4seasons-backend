@@ -257,6 +257,7 @@ class StudentAccountService implements StudentAccounts {
                 user.getLastLoginAt());
     }
 
+    /** 학생 계정 관리·교사 쪽 목록은 STUDENT만 — 미리보기 학생(ADR 0047)이 명단·검색·집계에서 빠지는 근거. actsAsStudent로 바꾸지 않는다 */
     private static boolean isStudent(User user) {
         return user.getRole() == UserRole.STUDENT;
     }

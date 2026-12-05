@@ -21,7 +21,7 @@ final class AudioScopeRule {
         return switch (role) {
             case SUPERADMIN -> AudioScope.none();
             case TEACHER, ADMIN -> AudioScope.all();
-            case STUDENT -> student(licenseEnforced, activeBookCodes);
+            case STUDENT, PREVIEW_STUDENT -> student(licenseEnforced, activeBookCodes);
         };
     }
 

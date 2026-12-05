@@ -61,7 +61,9 @@ class SchemaTest {
             "audit_log",
             "daily_metric",
             // 일별 사용량(V18, ADR 0041)
-            "usage_daily");
+            "usage_daily",
+            // 반 미리보기 소속(V20, ADR 0047)
+            "class_preview");
 
     /** 집계용 뷰(V18, ADR 0041)와 칸 순서. 수집 전용 계정만 읽는다 */
     static final Map<String, List<String>> USAGE_VIEWS = Map.of(
@@ -101,7 +103,9 @@ class SchemaTest {
             List.of("grading_job", "submission_id"),
             List.of("talk_session", "client_session_id"),
             List.of("talk_turn", "session_id,seq"),
-            List.of("talk_student_access", "student_id"));
+            List.of("talk_student_access", "student_id"),
+            List.of("class_preview", "class_id,owner_id"),
+            List.of("class_preview", "student_id"));
 
     @Autowired
     JdbcTemplate jdbc;
@@ -115,8 +119,8 @@ class SchemaTest {
     }
 
     @Test
-    void 테이블은_ERD의_1차_29개와_단어시험_5개_프리토킹_3개_일별_사용량_1개다() {
-        assertThat(FIRST_RELEASE_TABLES).hasSize(38);
+    void 테이블은_ERD의_1차_29개와_단어시험_5개_프리토킹_3개_일별_사용량_1개_미리보기_소속_1개다() {
+        assertThat(FIRST_RELEASE_TABLES).hasSize(39);
         assertThat(tables()).containsExactlyInAnyOrderElementsOf(FIRST_RELEASE_TABLES);
     }
 

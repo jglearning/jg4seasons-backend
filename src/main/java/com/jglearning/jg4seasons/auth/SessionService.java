@@ -66,7 +66,7 @@ public class SessionService {
         return new MeResponse(
                 owner.id(),
                 owner.name(),
-                owner.role().value(),
+                owner.role().responseValue(),
                 owner.academyId() == null
                         ? null
                         : new MeResponse.AcademyRef(owner.academyId(), academies.nameOf(owner.academyId())));

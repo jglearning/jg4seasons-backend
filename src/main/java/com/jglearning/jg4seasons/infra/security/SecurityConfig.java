@@ -105,14 +105,24 @@ public class SecurityConfig {
         return filter;
     }
 
-    /** JWT role(소문자, 예: student) → 권한 ROLE_STUDENT. principal 이름은 sub(user id) */
+    /** 미리보기 학생 JWT role(ADR 0047) */
+    static final String PREVIEW_STUDENT_ROLE = "preview_student";
+
+    /**
+     * JWT role(소문자, 예: student) → 권한 ROLE_STUDENT. principal 이름은 sub(user id). 미리보기 학생은 ROLE_PREVIEW_STUDENT와 ROLE_STUDENT
+     * 둘 — 학생 경로(@RolesAllowed("STUDENT"))를 고치지 않고 열고, 교사 경로(TEACHER·ADMIN)는 그대로 막는다
+     */
     static JwtAuthenticationConverter roleConverter() {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(jwt -> {
             String role = jwt.getClaimAsString(ROLE_CLAIM);
-            return role == null
-                    ? List.of()
-                    : List.of(new SimpleGrantedAuthority("ROLE_" + role.toUpperCase(Locale.ROOT)));
+            if (role == null) {
+                return List.of();
+            }
+            SimpleGrantedAuthority own = new SimpleGrantedAuthority("ROLE_" + role.toUpperCase(Locale.ROOT));
+            return PREVIEW_STUDENT_ROLE.equals(role)
+                    ? List.of(own, new SimpleGrantedAuthority("ROLE_STUDENT"))
+                    : List.of(own);
         });
         return converter;
     }

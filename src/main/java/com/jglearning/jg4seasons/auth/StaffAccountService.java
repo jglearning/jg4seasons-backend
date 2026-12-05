@@ -216,7 +216,7 @@ class StaffAccountService implements StaffAccounts {
         return switch (role) {
             case TEACHER -> StaffRole.TEACHER;
             case ADMIN -> StaffRole.ADMIN;
-            case STUDENT, SUPERADMIN -> throw new IllegalStateException("교사 계정이 아니다: " + role);
+            case STUDENT, PREVIEW_STUDENT, SUPERADMIN -> throw new IllegalStateException("교사 계정이 아니다: " + role);
         };
     }
 

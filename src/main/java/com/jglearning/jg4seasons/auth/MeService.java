@@ -50,7 +50,7 @@ public class MeService {
         return new MeResponse(
                 user.getId(),
                 user.getName(),
-                user.getRole().value(),
+                user.getRole().responseValue(),
                 new MeResponse.AcademyRef(academyId, academies.nameOf(academyId)));
     }
 }

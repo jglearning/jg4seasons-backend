@@ -34,6 +34,8 @@ import com.jglearning.archfixture.listening.web.NoAccessRuleController;
 import com.jglearning.archfixture.listening.web.PackagePrivateEntityController;
 import com.jglearning.archfixture.listening.web.RepoCallingController;
 import com.jglearning.archfixture.listening.web.ResponseBodyController;
+import com.jglearning.archfixture.teacher.PreviewBypasser;
+import com.jglearning.archfixture.teacher.PreviewStudentService;
 import com.jglearning.archfixture.teacher.ScheduleBypasser;
 import com.jglearning.archfixture.teacher.ScopeBypasser;
 import com.jglearning.archfixture.teacher.ScopeNarrower;
@@ -310,6 +312,36 @@ class ArchitectureRulesFixtureTest {
     @Test
     void TeacherScope는_진도표_api를_부를_수_있다() {
         assertThat(violates(ArchitectureRules.classSchedulesOnlyThroughTeacherScope(FIXTURE_BASE), TeacherScope.class))
+                .isFalse();
+    }
+
+    // 미리보기 쓰기
+
+    @Test
+    void PreviewStudentService_밖에서_미리보기_소속_api를_부르면_잡는다() {
+        assertThat(violates(
+                        ArchitectureRules.classPreviewsOnlyThroughPreviewStudentService(FIXTURE_BASE),
+                        PreviewBypasser.class))
+                .isTrue();
+    }
+
+    @Test
+    void PreviewStudentService_밖에서_미리보기_계정_api를_부르면_잡는다() {
+        assertThat(violates(
+                        ArchitectureRules.previewAccountsOnlyThroughPreviewStudentService(FIXTURE_BASE),
+                        PreviewBypasser.class))
+                .isTrue();
+    }
+
+    @Test
+    void PreviewStudentService는_미리보기_api를_부를_수_있다() {
+        assertThat(violates(
+                        ArchitectureRules.classPreviewsOnlyThroughPreviewStudentService(FIXTURE_BASE),
+                        PreviewStudentService.class))
+                .isFalse();
+        assertThat(violates(
+                        ArchitectureRules.previewAccountsOnlyThroughPreviewStudentService(FIXTURE_BASE),
+                        PreviewStudentService.class))
                 .isFalse();
     }
 

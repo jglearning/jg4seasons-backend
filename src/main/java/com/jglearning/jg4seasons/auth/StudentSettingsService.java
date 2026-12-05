@@ -64,7 +64,7 @@ public class StudentSettingsService {
         }
         users.findByAcademyIdAndId(academyId, userId)
                 .filter(User::isActive)
-                .filter(found -> found.getRole() == UserRole.STUDENT)
+                .filter(found -> found.getRole().actsAsStudent())
                 .filter(found -> academies.isActive(academyId))
                 .orElseThrow(() -> new ApiException(CommonErrorCode.UNAUTHORIZED));
     }
