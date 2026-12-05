@@ -450,6 +450,15 @@ class MarginTableTest(unittest.TestCase):
                 bm.read_margins(self.path)
             self.assertIn(key, str(e.exception))
 
+    def test_숫자가_아닌_칸은_줄_번호와_함께_오류(self):
+        write_margins(self.path, [("audio/X/X_p1_us_w.mp3", 5230, 400, 350), ("audio/X/X_p1_us_m.mp3", 5100, "400ms", 0)])
+        rows = self.path.read_text(encoding="utf-8").splitlines()
+        n = next(i for i, line in enumerate(rows, start=1) if "400ms" in line)
+        with self.assertRaises(ValueError) as e:
+            bm.read_margins(self.path)
+        self.assertIn(f"{n}행", str(e.exception))
+        self.assertIn("400ms", str(e.exception))
+
     def test_같은_키가_두_번이면_오류(self):
         write_margins(self.path, [("audio/X/X_p1_us_w.mp3", 5230, 400, 350)] * 2)
         with self.assertRaises(ValueError) as e:

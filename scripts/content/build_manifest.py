@@ -182,7 +182,10 @@ def read_margins(path):
                 raise ValueError(f"{path} {n}행: 칸이 {len(cols)}개다(4개여야 한다)")
             if cols[0] in rows:
                 raise ValueError(f"{path} {n}행: {cols[0]}가 두 번 있다")
-            rows[cols[0]] = (int(cols[1]), int(cols[2]), int(cols[3]))
+            try:
+                rows[cols[0]] = (int(cols[1]), int(cols[2]), int(cols[3]))
+            except ValueError:
+                raise ValueError(f"{path} {n}행: 숫자가 아닌 칸이 있다: {cols[1:]}") from None
     if header is None:
         raise ValueError(f"{path}: 머리 줄이 없다")
     keys = [c.split(" ", 1)[0] for c in conditions]
