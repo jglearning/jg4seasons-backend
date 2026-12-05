@@ -64,6 +64,12 @@ class MarginsTest(unittest.TestCase):
         full = [(0.0, 500.0), (1300.0, None)]
         self.assertEqual((400, 350), mm.margins(full, SENTENCE_FILE, SENTENCE_FILE, 1750, [1000]))
 
+    def test_문장이_하나면_반올림해도_lead_문장_tail_합이_길이(self):
+        # lead 400.5(.5는 짝수 쪽으로): 따로 반올림하면 400 + 1000 + 350 = 1750 ≠ 1751 → manifest 단계에서 회차 실패
+        full = [(0.0, 500.5), (1300.0, None)]
+        lead, tail = mm.margins(full, SENTENCE_FILE, SENTENCE_FILE, 1751, [1000])
+        self.assertEqual(1751, lead + 1000 + tail)
+
     def test_여백이_200부터_700ms_밖이면_오류(self):
         # lead 150: 지문 음원 첫 말소리 250
         full = [(0.0, 250.0), (1050.0, 1990.0), (2790.0, 3730.0), (4530.0, None)]

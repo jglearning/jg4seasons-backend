@@ -92,10 +92,10 @@ def margins(full, first, last, duration_ms, sentence_ms):
     onset = _first_onset(full)
     if onset is None:
         raise ValueError("지문 음원에 앞 무음이 없음")
-    lead = onset - (_first_onset(first) or 0.0)
+    lead = round(onset - (_first_onset(first) or 0.0))
     n = len(sentence_ms)
     if n == 1:
-        tail = duration_ms - lead - sentence_ms[0]
+        tail = duration_ms - lead - sentence_ms[0]  # 반올림한 lead로: 합이 지문 길이와 정확히 같아야 함(PassageTimings)
     else:
         tail_end = _end_silence(full, duration_ms, "지문 음원") - _end_silence(last, sentence_ms[-1], "마지막 문장 파일")
         last_lead = _first_onset(last) or 0.0
