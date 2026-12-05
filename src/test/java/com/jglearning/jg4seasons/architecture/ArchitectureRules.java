@@ -6,6 +6,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.jglearning.jg4seasons.auth.api.AcademyStudents;
 import com.jglearning.jg4seasons.auth.api.PreviewAccounts;
+import com.jglearning.jg4seasons.auth.api.PreviewSessions;
 import com.jglearning.jg4seasons.clazz.api.ClassPreviews;
 import com.jglearning.jg4seasons.clazz.api.ClassSchedules;
 import com.jglearning.jg4seasons.infra.persistence.AcademyScoped;
@@ -393,6 +394,11 @@ final class ArchitectureRules {
     /** 미리보기 학생 계정 api(PreviewAccounts)는 auth 밖에서 {base}.teacher.PreviewStudentService만 참조한다(ADR 0047) */
     static ArchRule previewAccountsOnlyThroughPreviewStudentService(String basePackage) {
         return onlyPreviewStudentService(basePackage, ".auth..", PreviewAccounts.class);
+    }
+
+    /** 미리보기 세션 api(PreviewSessions — 교사 세션을 끊고 학생 쿠키를 만든다)는 auth 밖에서 {base}.teacher.PreviewStudentService만 참조한다(ADR 0047·0048) */
+    static ArchRule previewSessionsOnlyThroughPreviewStudentService(String basePackage) {
+        return onlyPreviewStudentService(basePackage, ".auth..", PreviewSessions.class);
     }
 
     private static ArchRule onlyPreviewStudentService(String basePackage, String homePackage, Class<?> api) {
