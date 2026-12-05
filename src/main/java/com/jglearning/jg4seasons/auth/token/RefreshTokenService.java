@@ -105,6 +105,11 @@ public class RefreshTokenService {
         tokens.killAllOf(userId, RefreshTokenRepository.floor(clock.instant()));
     }
 
+    /** 그 사용자의 세션 하나(access JWT sid = refresh 행 id)만 끊는다. 없거나 다른 사용자 행이면 무시(ADR 0048) */
+    public void revokeSession(long userId, long sessionId) {
+        tokens.killSession(sessionId, userId, RefreshTokenRepository.floor(clock.instant()));
+    }
+
     private Optional<AuthUser> activeOwner(long userId) {
         // 운영자(superadmin + 학원 없음) 또는 학원 계정(superadmin 아님 + 학원 정지 아님) — 로그인과 같은 기준(ADR 0032). 둘 다 아닌 행(학원이 붙은
         // superadmin 등 데이터 오류)은 회전 전에 걸러 부수효과 없이 거부
