@@ -10,12 +10,13 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Component;
 
-/** access JWT 발급. claims: sub(user id), role(소문자), aca(학원 id, 없으면 생략), iat, exp(30분). */
+/** access JWT 발급. claims: sub(user id), role(소문자), aca(학원 id, 없으면 생략), sid(refresh 행 id), iat, exp(30분). */
 @Component
 public class JwtIssuer {
 
     public static final String ROLE = "role";
     public static final String ACADEMY = "aca";
+    public static final String SESSION = "sid";
 
     private final JwtEncoder encoder;
     private final Clock clock;
@@ -25,7 +26,8 @@ public class JwtIssuer {
         this.clock = clock;
     }
 
-    public String issueAccess(long userId, UserRole role, Long academyId) {
+    /** sessionId: 함께 발급한 refresh 행 id(ADR 0048). null이면 sid 없음 — 운영 코드는 늘 넘긴다 */
+    public String issueAccess(long userId, UserRole role, Long academyId, Long sessionId) {
         Instant now = clock.instant();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .subject(Long.toString(userId))
@@ -34,6 +36,9 @@ public class JwtIssuer {
                 .expiresAt(now.plus(SessionTtl.ACCESS));
         if (academyId != null) {
             claims.claim(ACADEMY, academyId);
+        }
+        if (sessionId != null) {
+            claims.claim(SESSION, sessionId);
         }
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();

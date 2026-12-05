@@ -54,10 +54,15 @@ public class RefreshTokenService {
     }
 
     public String create(long userId, String userAgent, Duration ttl) {
+        return issueSession(userId, userAgent, ttl).value();
+    }
+
+    /** 새 refresh 행 저장. 값(쿠키)과 행 id(access JWT sid, ADR 0048)를 함께 돌려준다 */
+    IssuedRefresh issueSession(long userId, String userAgent, Duration ttl) {
         String plain = RandomTokens.next();
-        tokens.save(new RefreshToken(
+        RefreshToken saved = tokens.save(new RefreshToken(
                 userId, RandomTokens.sha256Hex(plain), clock.instant().plus(ttl), truncate(userAgent)));
-        return plain;
+        return new IssuedRefresh(plain, saved.id());
     }
 
     public RefreshOutcome rotate(String presented) {
@@ -86,8 +91,8 @@ public class RefreshTokenService {
         }
         token.markRotated(now);
         Duration ttl = SessionTtl.refreshFor(owner.get().role());
-        String next = create(token.userId(), token.userAgent(), ttl);
-        return new RefreshOutcome.Rotated(owner.get(), next, ttl);
+        IssuedRefresh next = issueSession(token.userId(), token.userAgent(), ttl);
+        return new RefreshOutcome.Rotated(owner.get(), next.value(), next.id(), ttl);
     }
 
     /** 로그아웃: 이 토큰을 유예 없이 끊는다. 없거나 이미 끊긴 토큰은 무시 */

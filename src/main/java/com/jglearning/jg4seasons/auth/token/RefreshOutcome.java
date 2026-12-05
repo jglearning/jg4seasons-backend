@@ -7,7 +7,8 @@ import java.time.Duration;
 public sealed interface RefreshOutcome {
 
     /** 새 refresh 발급. 옛 토큰은 폐기(유예 판정용 시각 기록) */
-    record Rotated(AuthUser owner, String newRefresh, Duration refreshTtl) implements RefreshOutcome {
+    record Rotated(AuthUser owner, String newRefresh, long newSessionId, Duration refreshTtl)
+            implements RefreshOutcome {
         @Override
         public String toString() {
             return "Rotated[owner=" + owner.id() + "]";

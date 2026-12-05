@@ -26,18 +26,19 @@ public class TokenIssuer {
     /** 로그인: 새 refresh를 저장하고 묶음을 만든다. academyId는 운영자면 null(JWT aca 없음) */
     public IssuedTokens issue(long userId, UserRole role, Long academyId, String userAgent) {
         Duration ttl = SessionTtl.refreshFor(role);
+        IssuedRefresh refresh = refreshTokens.issueSession(userId, userAgent, ttl);
         return new IssuedTokens(
-                jwtIssuer.issueAccess(userId, role, academyId),
-                refreshTokens.create(userId, userAgent, ttl),
+                jwtIssuer.issueAccess(userId, role, academyId, refresh.id()),
+                refresh.value(),
                 RandomTokens.next(),
                 ttl,
                 audioScopes.of(userId, role, academyId));
     }
 
-    /** refresh 회전: 새 refresh는 RefreshTokenService.rotate가 이미 저장했다 */
-    public IssuedTokens afterRotation(AuthUser owner, String newRefresh, Duration refreshTtl) {
+    /** refresh 회전: 새 refresh는 RefreshTokenService.rotate가 이미 저장했다. newSessionId = 그 행 id(sid) */
+    public IssuedTokens afterRotation(AuthUser owner, String newRefresh, long newSessionId, Duration refreshTtl) {
         return new IssuedTokens(
-                jwtIssuer.issueAccess(owner.id(), owner.role(), owner.academyId()),
+                jwtIssuer.issueAccess(owner.id(), owner.role(), owner.academyId(), newSessionId),
                 newRefresh,
                 RandomTokens.next(),
                 refreshTtl,
