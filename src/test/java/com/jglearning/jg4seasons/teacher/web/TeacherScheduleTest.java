@@ -313,6 +313,89 @@ class TeacherScheduleTest {
         assertThat(rows()).element(1).isEqualTo("2 L2-B1-02 2026-11-10 cancelled null");
     }
 
+    // 지난 수업 편집의 영향(ADR 0049)
+
+    @Test
+    void 지난_수업을_미래로_옮기면_그날까지_잠기고_진도는_남는다() {
+        long studentId = data.student(academyId, "김학생");
+        data.enroll(classId, studentId);
+        jdbc.update(
+                "insert into lesson_progress (student_id, lesson_id, status, required_done, required_total)"
+                        + " values (?, ?, 'in_progress', 1, 6)",
+                studentId,
+                data.lessonId("L2-B1-01"));
+        assertThat(studentLesson(studentId, "L2-B1-01"))
+                .bodyJson()
+                .extractingPath("$.completion.status")
+                .isEqualTo("in_progress");
+
+        // 뒤 수업(오늘 11-10)보다 뒤로 가므로 밀기 필수 — 오늘 회차도 함께 미래로
+        assertThat(update(1, "{\"scheduledDate\":\"2026-11-17\",\"shiftFollowing\":true}"))
+                .hasStatusOk();
+
+        assertThat(rows())
+                .containsExactly(
+                        "1 L2-B1-01 2026-11-17 scheduled null",
+                        "2 L2-B1-02 2026-11-19 scheduled null",
+                        "3 L2-B1-03 2026-11-24 scheduled null");
+        assertThat(studentLesson(studentId, "L2-B1-01")).hasStatus(423);
+        assertThat(studentLesson(studentId, "L2-B1-02")).as("오늘 회차였음").hasStatus(423);
+
+        clock.set(Instant.parse("2026-11-17T03:00:00Z"));
+        MvcTestResult reopened = studentLesson(studentId, "L2-B1-01");
+        assertThat(reopened).hasStatusOk();
+        assertThat(reopened)
+                .bodyJson()
+                .extractingPath("$.completion.status")
+                .as("옮기기 전 진도 그대로")
+                .isEqualTo("in_progress");
+    }
+
+    @Test
+    void 지난_수업을_밀며_휴강하면_지난_뒤_회차도_한_칸씩_밀린다() {
+        // 오늘 11-13(금): 11-05·11-10·11-12 모두 지난 행
+        clock.set(Instant.parse("2026-11-13T03:00:00Z"));
+        long studentId = data.student(academyId, "김학생");
+        data.enroll(classId, studentId);
+
+        assertThat(cancel(1, "{\"shiftFollowing\":true}")).hasStatusOk();
+
+        assertThat(rows())
+                .containsExactly(
+                        "1 L2-B1-01 2026-11-05 cancelled null",
+                        "2 L2-B1-01 2026-11-10 scheduled null",
+                        "3 L2-B1-02 2026-11-12 scheduled null",
+                        "4 L2-B1-03 2026-11-17 scheduled null");
+        assertThat(studentLesson(studentId, "L2-B1-01")).hasStatusOk();
+        assertThat(studentLesson(studentId, "L2-B1-02")).hasStatusOk();
+        assertThat(studentLesson(studentId, "L2-B1-03"))
+                .as("지난 행(11-12)이던 회차가 11-17로 밀려 다시 잠김")
+                .hasStatus(423);
+    }
+
+    @Test
+    void 휴강한_지난_회차는_밀린_수업에서_빠진다() {
+        long studentId = data.student(academyId, "김학생");
+        data.enroll(classId, studentId);
+        String cell = "$.cells['" + studentId + "']";
+        MvcTestResult before = mvc.get()
+                .uri("/api/v1/teacher/classes/" + classId + "/matrix")
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
+                .exchange();
+        assertThat(before)
+                .bodyJson()
+                .extractingPath(cell + "['L2-B1-01'].overdue")
+                .isEqualTo(true);
+
+        assertThat(cancel(1, "{\"shiftFollowing\":false}")).hasStatusOk();
+
+        MvcTestResult after = mvc.get()
+                .uri("/api/v1/teacher/classes/" + classId + "/matrix")
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
+                .exchange();
+        assertThat(after).bodyJson().extractingPath(cell).asMap().doesNotContainKey("L2-B1-01");
+    }
+
     // 4.6 날짜·메모 변경
 
     @Test
