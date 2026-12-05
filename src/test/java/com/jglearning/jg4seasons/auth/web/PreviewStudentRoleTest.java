@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 미리보기 학생 역할(ADR 0047, #112): 학생 경로는 열리고 교사 경로는 403, 응답 role은 student. */
@@ -68,16 +69,29 @@ class PreviewStudentRoleTest {
     }
 
     @Test
-    void 미리보기_학생의_me는_student() {
-        assertThat(mvc.get().uri("/api/v1/me").cookie(access()).exchange())
-                .hasStatusOk()
-                .bodyJson()
-                .extractingPath("$.role")
-                .isEqualTo("student");
+    void 미리보기_학생의_me는_student이고_preview_true() {
+        MvcTestResult me = mvc.get().uri("/api/v1/me").cookie(access()).exchange();
+
+        assertThat(me).hasStatusOk().bodyJson().extractingPath("$.role").isEqualTo("student");
+        assertThat(me).bodyJson().extractingPath("$.preview").isEqualTo(true);
     }
 
     @Test
-    void 미리보기_학생의_refresh_응답_role은_student() {
+    void 실제_학생의_me는_preview_false() {
+        long studentId = new TestData(jdbc).student(academyId, "김학생");
+
+        assertThat(mvc.get()
+                        .uri("/api/v1/me")
+                        .cookie(cookies.studentAccess(studentId, academyId))
+                        .exchange())
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.preview")
+                .isEqualTo(false);
+    }
+
+    @Test
+    void 미리보기_학생의_refresh_응답은_student이고_preview_true() {
         String refresh = tokens.issue(previewId, UserRole.PREVIEW_STUDENT, academyId, "test")
                 .refresh();
         assertThat(mvc.post()
@@ -86,8 +100,10 @@ class PreviewStudentRoleTest {
                         .exchange())
                 .hasStatusOk()
                 .bodyJson()
-                .extractingPath("$.role")
-                .isEqualTo("student");
+                .satisfies(body -> {
+                    assertThat(body).extractingPath("$.role").isEqualTo("student");
+                    assertThat(body).extractingPath("$.preview").isEqualTo(true);
+                });
     }
 
     @Test

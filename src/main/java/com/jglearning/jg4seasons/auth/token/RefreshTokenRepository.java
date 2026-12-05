@@ -23,6 +23,12 @@ interface RefreshTokenRepository extends Repository<RefreshToken, Long> {
             + " where t.userId = :userId and t.expiresAt > :now")
     int killAllOf(@Param("userId") long userId, @Param("now") Instant now);
 
+    /** 그 사용자의 그 세션(행) 하나만 끊는다(ADR 0048). 다른 사용자 행이면 0 */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update RefreshToken t set t.revokedAt = coalesce(t.revokedAt, :now), t.expiresAt = :now"
+            + " where t.id = :id and t.userId = :userId and t.expiresAt > :now")
+    int killSession(@Param("userId") long userId, @Param("id") long id, @Param("now") Instant now);
+
     /** killAllOf에 넘기는 시각은 초를 내린다(RefreshToken.floorToSecond 참고) */
     static Instant floor(Instant now) {
         return RefreshToken.floorToSecond(now);

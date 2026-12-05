@@ -45,8 +45,8 @@ public class SessionService {
         // 소유자(활성 사용자 + 운영자이거나 학원 정지 아닌 학원 계정)는 RefreshTokenService가 회전 전에 확인한다
         RefreshOutcome outcome = refreshTokens.rotate(presented);
         if (outcome instanceof RefreshOutcome.Rotated rotated) {
-            IssuedTokens tokens =
-                    tokenIssuer.afterRotation(rotated.owner(), rotated.newRefresh(), rotated.refreshTtl());
+            IssuedTokens tokens = tokenIssuer.afterRotation(
+                    rotated.owner(), rotated.newRefresh(), rotated.newSessionId(), rotated.refreshTtl());
             return new RefreshResult.Rotated(me(rotated.owner()), tokens);
         }
         if (outcome instanceof RefreshOutcome.GraceReuse grace) {
@@ -69,6 +69,7 @@ public class SessionService {
                 owner.role().responseValue(),
                 owner.academyId() == null
                         ? null
-                        : new MeResponse.AcademyRef(owner.academyId(), academies.nameOf(owner.academyId())));
+                        : new MeResponse.AcademyRef(owner.academyId(), academies.nameOf(owner.academyId())),
+                owner.role() == UserRole.PREVIEW_STUDENT);
     }
 }

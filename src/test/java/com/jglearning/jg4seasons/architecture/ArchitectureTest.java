@@ -53,4 +53,8 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule 미리보기_계정_쓰기는_PreviewStudentService만_부른다 =
             ArchitectureRules.previewAccountsOnlyThroughPreviewStudentService(BASE);
+
+    @ArchTest
+    static final ArchRule 미리보기_세션_쿠키는_PreviewStudentService만_부른다 =
+            ArchitectureRules.previewSessionsOnlyThroughPreviewStudentService(BASE);
 }

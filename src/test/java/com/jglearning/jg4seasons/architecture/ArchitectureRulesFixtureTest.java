@@ -334,6 +334,14 @@ class ArchitectureRulesFixtureTest {
     }
 
     @Test
+    void PreviewStudentService_밖에서_미리보기_세션_api를_부르면_잡는다() {
+        assertThat(violates(
+                        ArchitectureRules.previewSessionsOnlyThroughPreviewStudentService(FIXTURE_BASE),
+                        PreviewBypasser.class))
+                .isTrue();
+    }
+
+    @Test
     void PreviewStudentService는_미리보기_api를_부를_수_있다() {
         assertThat(violates(
                         ArchitectureRules.classPreviewsOnlyThroughPreviewStudentService(FIXTURE_BASE),
@@ -341,6 +349,10 @@ class ArchitectureRulesFixtureTest {
                 .isFalse();
         assertThat(violates(
                         ArchitectureRules.previewAccountsOnlyThroughPreviewStudentService(FIXTURE_BASE),
+                        PreviewStudentService.class))
+                .isFalse();
+        assertThat(violates(
+                        ArchitectureRules.previewSessionsOnlyThroughPreviewStudentService(FIXTURE_BASE),
                         PreviewStudentService.class))
                 .isFalse();
     }

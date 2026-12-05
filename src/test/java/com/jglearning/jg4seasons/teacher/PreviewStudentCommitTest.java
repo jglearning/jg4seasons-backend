@@ -15,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -46,11 +47,33 @@ class PreviewStudentCommitTest {
     @AfterEach
     void cleanUp() {
         String classes = "(select id from (select id from `class` where academy_id = " + academyId + ") c)";
+        String users = "(select id from (select id from `user` where academy_id = " + academyId + ") u)";
+        jdbc.update("delete from audit_log where academy_id = ?", academyId);
+        jdbc.update("delete from refresh_token where user_id in " + users);
         jdbc.update("delete from class_preview where academy_id = ?", academyId);
         jdbc.update("delete from class_teacher where class_id in " + classes);
         jdbc.update("delete from `class` where academy_id = ?", academyId);
         jdbc.update("delete from `user` where academy_id = ?", academyId);
         jdbc.update("delete from academy where id = ?", academyId);
+    }
+
+    /** 시험 트랜잭션 없이: 서비스가 스스로 트랜잭션을 열어야 MANDATORY인 세션·감사 로그가 동작한다 */
+    @Test
+    void 트랜잭션_밖에서_들어가기와_처음부터_다시가_커밋된다() {
+        long classId = new TestData(jdbc).clazz(academyId, "L2-B1", "커밋 반", TestData.uniqueAccessCode(), "active");
+        new TestData(jdbc).assignTeacher(classId, teacherId);
+
+        PreviewEntry entered = service.enter(academyId, teacherId, null, classId, null);
+        PreviewEntry reset = service.resetAndEnter(academyId, teacherId, null, classId, null);
+
+        assertThat(entered.cookies()).extracting(ResponseCookie::getName).contains("access", "refresh", "csrf");
+        assertThat(reset.studentId()).isNotEqualTo(entered.studentId());
+        assertThat(jdbc.queryForList(
+                        "select action from audit_log where academy_id = ? order by id", String.class, academyId))
+                .containsExactly("PREVIEW_ENTER", "PREVIEW_RESET");
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from refresh_token where user_id = ?", Long.class, reset.studentId()))
+                .isEqualTo(1);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.auth;
 
+import com.jglearning.jg4seasons.auth.api.PreviewAccounts;
 import com.jglearning.jg4seasons.infra.persistence.AcademyScoped;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -90,7 +91,7 @@ public class User implements AcademyScoped {
     }
 
     /** 미리보기 학생 이름. 학생 화면 위쪽에 표시 */
-    static final String PREVIEW_STUDENT_NAME = "미리보기 학생";
+    static final String PREVIEW_STUDENT_NAME = PreviewAccounts.STUDENT_NAME;
 
     void changeSchool(String school) {
         this.school = school;

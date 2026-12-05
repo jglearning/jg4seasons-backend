@@ -59,6 +59,11 @@ public class RefreshToken {
         return revokedAt;
     }
 
+    /** 세션 id(access JWT sid, ADR 0048). 저장 뒤에만 있다 */
+    long id() {
+        return id;
+    }
+
     long userId() {
         return userId;
     }

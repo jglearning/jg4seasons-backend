@@ -35,7 +35,7 @@ public class MeService {
                     .filter(AuthUser::isOperator)
                     .orElseThrow(() -> new ApiException(CommonErrorCode.UNAUTHORIZED));
             return new MeResponse(
-                    operator.id(), operator.name(), operator.role().value(), null);
+                    operator.id(), operator.name(), operator.role().value(), null, false);
         }
         User user = users.findByAcademyIdAndId(academyId, userId)
                 .filter(User::isActive)
@@ -51,6 +51,7 @@ public class MeService {
                 user.getId(),
                 user.getName(),
                 user.getRole().responseValue(),
-                new MeResponse.AcademyRef(academyId, academies.nameOf(academyId)));
+                new MeResponse.AcademyRef(academyId, academies.nameOf(academyId)),
+                user.getRole() == UserRole.PREVIEW_STUDENT);
     }
 }

@@ -113,6 +113,7 @@ class OperatorAuthTest {
         assertThat(me).hasStatusOk();
         assertThat(me).bodyJson().extractingPath("$.role").isEqualTo("superadmin");
         assertThat(me).bodyJson().extractingPath("$.academy").isNull();
+        assertThat(me).bodyJson().extractingPath("$.preview").isEqualTo(false);
 
         MvcTestResult refreshed = mvc.post()
                 .uri("/api/v1/auth/refresh")

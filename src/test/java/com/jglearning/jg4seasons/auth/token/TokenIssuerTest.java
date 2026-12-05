@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
+import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.UserRole;
 import com.jglearning.jg4seasons.auth.persistence.AuthUser;
 import com.jglearning.jg4seasons.infra.audio.AudioScope;
@@ -86,6 +87,14 @@ class TokenIssuerTest {
         assertThat(issued.csrf()).matches("^[A-Za-z0-9_-]{43}$");
     }
 
+    @Test
+    void 로그인_access의_sid는_같이_저장한_refresh_행_id() {
+        IssuedTokens issued = tokens.issue(userId, UserRole.TEACHER, academyId, null);
+
+        assertThat(AuthCookieSupport.sidOf(decoder, issued.access()))
+                .isEqualTo(AuthCookieSupport.refreshRowId(jdbc, issued.refresh()));
+    }
+
     /** 연계 학원으로 바꾸고 학생을 L2-B1 반에 넣는다(사용권은 늘 기간 안) */
     private void partnerStudentInL2B1() {
         TestData data = new TestData(jdbc);
@@ -111,7 +120,7 @@ class TokenIssuerTest {
         partnerStudentInL2B1();
 
         IssuedTokens rotated = tokens.afterRotation(
-                new AuthUser(userId, academyId, UserRole.STUDENT, "사용자"), "new-refresh", Duration.ofDays(90));
+                new AuthUser(userId, academyId, UserRole.STUDENT, "사용자"), "new-refresh", 5L, Duration.ofDays(90));
 
         assertThat(rotated.audioScope()).isEqualTo(AudioScope.book("L2-B1"));
     }

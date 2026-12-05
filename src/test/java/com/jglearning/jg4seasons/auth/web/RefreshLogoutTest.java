@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +50,9 @@ class RefreshLogoutTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    JwtDecoder decoder;
 
     long academyId;
     long studentId;
@@ -110,8 +114,31 @@ class RefreshLogoutTest {
         assertThat(result).bodyJson().extractingPath("$.id").asNumber().isEqualTo((int) studentId);
         assertThat(result).bodyJson().extractingPath("$.role").isEqualTo("student");
         assertThat(result).bodyJson().extractingPath("$.academy.name").isEqualTo("테스트 학원");
+        assertThat(result).bodyJson().extractingPath("$.preview").isEqualTo(false);
         assertThat(refreshOf(result.getResponse().getCookies()).getValue())
                 .isNotEqualTo(refreshOf(loginCookies).getValue());
+    }
+
+    private long sid(Cookie[] cookies) {
+        return AuthCookieSupport.sidOf(
+                decoder, cookie(cookies, "access").orElseThrow().getValue());
+    }
+
+    @Test
+    void 학생_로그인_access의_sid는_같이_받은_refresh_행_id() {
+        assertThat(sid(loginCookies))
+                .isEqualTo(AuthCookieSupport.refreshRowId(
+                        jdbc, refreshOf(loginCookies).getValue()));
+    }
+
+    @Test
+    void refresh_회전_뒤_access의_sid는_새_행_id() {
+        Cookie[] rotated = refresh(refreshOf(loginCookies)).getResponse().getCookies();
+
+        assertThat(sid(rotated))
+                .isEqualTo(
+                        AuthCookieSupport.refreshRowId(jdbc, refreshOf(rotated).getValue()))
+                .isNotEqualTo(sid(loginCookies));
     }
 
     @Test
