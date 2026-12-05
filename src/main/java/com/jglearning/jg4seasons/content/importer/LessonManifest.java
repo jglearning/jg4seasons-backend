@@ -174,6 +174,14 @@ public record LessonManifest(String code, List<Passage> passages, List<Word> wor
                     throw new IllegalArgumentException(
                             at + ": 문장 길이 " + sentenceMs.size() + "개, 문장 " + sentences.size() + "개");
                 }
+                // 여백 없는 옛 manifest를 받으면 옛 시각이 다시 들어간다(ADR 0046). 상한은 PassageTimings가 본다
+                if (track.leadMs() == null || track.tailMs() == null) {
+                    throw new IllegalArgumentException(at + ": 앞뒤 여백(leadMs·tailMs)이 없다 — 여백 표로 manifest를 다시 만들어야 한다");
+                }
+                if (track.leadMs() < 0 || track.tailMs() < 0) {
+                    throw new IllegalArgumentException(
+                            at + ": 앞뒤 여백은 0 이상이어야 한다: " + track.leadMs() + ", " + track.tailMs());
+                }
             }
         }
     }
@@ -181,8 +189,12 @@ public record LessonManifest(String code, List<Passage> passages, List<Word> wor
     /** speaker는 대화문의 화자, 내레이션이면 null. 칸 검사는 {@link Passage}가 한다 */
     public record Sentence(int no, String text, String speaker) {}
 
-    /** 지문 트랙 하나(목소리 하나). sentenceMs는 문장 파일마다의 길이. 칸 검사는 {@link Passage}가 한다 */
-    public record Track(String voice, String fileKey, int durationMs, List<Integer> sentenceMs) {
+    /**
+     * 지문 트랙 하나(목소리 하나). sentenceMs는 문장 파일마다의 길이, leadMs·tailMs는 지문 음원의 앞뒤 여백(ADR 0046, 필수 — 없으면 null로 받아 {@link Passage}가
+     * 거부). 칸 검사는 {@link Passage}가 한다
+     */
+    public record Track(
+            String voice, String fileKey, int durationMs, List<Integer> sentenceMs, Integer leadMs, Integer tailMs) {
         public Track {
             sentenceMs = sentenceMs == null ? null : Collections.unmodifiableList(new ArrayList<>(sentenceMs));
         }

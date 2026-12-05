@@ -10,10 +10,10 @@
         { "no": 2, "text": "“It’s so high!” she says.", "speaker": "Mia" }
       ],
       "tracks": [
-        { "voice": "us_w", "fileKey": "audio/L1-B1-01/L1-B1-01_p1_us_w.mp3", "durationMs": 3800, "sentenceMs": [1500, 1500] },
-        { "voice": "us_m", "fileKey": "audio/L1-B1-01/L1-B1-01_p1_us_m.mp3", "durationMs": 3900, "sentenceMs": [1550, 1550] },
-        { "voice": "uk_w", "fileKey": "audio/L1-B1-01/L1-B1-01_p1_uk_w.mp3", "durationMs": 3700, "sentenceMs": [1450, 1450] },
-        { "voice": "uk_m", "fileKey": "audio/L1-B1-01/L1-B1-01_p1_uk_m.mp3", "durationMs": 4000, "sentenceMs": [1600, 1600] }
+        { "voice": "us_w", "fileKey": "audio/L1-B1-01/L1-B1-01_p1_us_w.mp3", "durationMs": 3800, "sentenceMs": [1500, 1500], "leadMs": 400, "tailMs": 300 },
+        { "voice": "us_m", "fileKey": "audio/L1-B1-01/L1-B1-01_p1_us_m.mp3", "durationMs": 3900, "sentenceMs": [1550, 1550], "leadMs": 0, "tailMs": 0 },
+        { "voice": "uk_w", "fileKey": "audio/L1-B1-01/L1-B1-01_p1_uk_w.mp3", "durationMs": 3700, "sentenceMs": [1450, 1450], "leadMs": 0, "tailMs": 0 },
+        { "voice": "uk_m", "fileKey": "audio/L1-B1-01/L1-B1-01_p1_uk_m.mp3", "durationMs": 4000, "sentenceMs": [1600, 1600], "leadMs": 0, "tailMs": 0 }
       ]
     },
     {
@@ -24,10 +24,10 @@
         { "no": 1, "text": "It rains all day.", "speaker": null }
       ],
       "tracks": [
-        { "voice": "us_w", "fileKey": "audio/L1-B1-01/L1-B1-01_p2_us_w.mp3", "durationMs": 1200, "sentenceMs": [1200] },
-        { "voice": "us_m", "fileKey": "audio/L1-B1-01/L1-B1-01_p2_us_m.mp3", "durationMs": 1250, "sentenceMs": [1250] },
-        { "voice": "uk_w", "fileKey": "audio/L1-B1-01/L1-B1-01_p2_uk_w.mp3", "durationMs": 1150, "sentenceMs": [1150] },
-        { "voice": "uk_m", "fileKey": "audio/L1-B1-01/L1-B1-01_p2_uk_m.mp3", "durationMs": 1300, "sentenceMs": [1300] }
+        { "voice": "us_w", "fileKey": "audio/L1-B1-01/L1-B1-01_p2_us_w.mp3", "durationMs": 1200, "sentenceMs": [1200], "leadMs": 0, "tailMs": 0 },
+        { "voice": "us_m", "fileKey": "audio/L1-B1-01/L1-B1-01_p2_us_m.mp3", "durationMs": 1250, "sentenceMs": [1250], "leadMs": 0, "tailMs": 0 },
+        { "voice": "uk_w", "fileKey": "audio/L1-B1-01/L1-B1-01_p2_uk_w.mp3", "durationMs": 1150, "sentenceMs": [1150], "leadMs": 0, "tailMs": 0 },
+        { "voice": "uk_m", "fileKey": "audio/L1-B1-01/L1-B1-01_p2_uk_m.mp3", "durationMs": 1300, "sentenceMs": [1300], "leadMs": 0, "tailMs": 0 }
       ]
     }
   ],

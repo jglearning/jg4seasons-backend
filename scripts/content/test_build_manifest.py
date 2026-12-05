@@ -299,5 +299,251 @@ class PassageTitleTest(unittest.TestCase):
         self.assertIn("L3-B1-01 지문 4", self.errors[0])
 
 
+class FindFilesTest(unittest.TestCase):
+    """자료 찾기 함수(이슈 #110 — 여백 측정 스크립트와 함께 씀). 출력은 떼기 전과 같다"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_레벨_폴더_아래_폴더는_모두_회차로_정렬해_찾는다(self):
+        (self.root / "2_그린 Green" / "02회 · 둘").mkdir(parents=True)
+        (self.root / "2_그린 Green" / "01회 · 하나").mkdir(parents=True)
+        (self.root / "1_민트 Mint" / "보충1회 · 보충").mkdir(parents=True)
+        (self.root / "2_그린 Green" / "메모.txt").write_text("x", encoding="utf-8")
+        (self.root / "최종결과물" / "01회 · 아님").mkdir(parents=True)  # 숫자로 시작하지 않는 폴더는 레벨이 아니다
+        (self.root / "_목록.json").write_text("{}", encoding="utf-8")
+        found = [f"{d.parent.name}/{d.name}" for d in bm.find_lessons(self.root)]
+        self.assertEqual(["1_민트 Mint/보충1회 · 보충", "2_그린 Green/01회 · 하나", "2_그린 Green/02회 · 둘"], found)
+
+    def test_지문_폴더는_번호로_찾고_번호_없는_핵심_지문은_1번(self):
+        lesson = self.root / "01회 · 하나"
+        (lesson / "지문1 · 첫째").mkdir(parents=True)
+        (lesson / "지문2 · 둘째").mkdir()
+        (lesson / "단어").mkdir()
+        (lesson / "지문3 · 파일").write_text("x", encoding="utf-8")  # 폴더가 아니면 지문이 아니다
+        self.assertEqual({1: "지문1 · 첫째", 2: "지문2 · 둘째"},
+                         {no: d.name for no, d in bm.passage_dirs(lesson).items()})
+        navy = self.root / "01회 · 네이비"
+        (navy / bm.CORE_PASSAGE_DIR).mkdir(parents=True)
+        self.assertEqual({1: bm.CORE_PASSAGE_DIR}, {no: d.name for no, d in bm.passage_dirs(navy).items()})
+
+    def sentence(self, pdir, name):
+        mp3(pdir / "2_문장별" / name)
+
+    def test_문장_파일은_목소리별로_번호순(self):
+        pdir = self.root / "지문1 · 첫째"
+        for no in range(10, 0, -1):  # 글자순이면 10이 2보다 앞선다
+            self.sentence(pdir, f"{no}번 문장 · 영어 · 미국 여자.mp3")
+            self.sentence(pdir, f"{no}번 문장 · 영어 · 영국 남자.mp3")
+        files = bm.sentence_files(pdir, "미국 여자", 10, "X 지문 1 us_w")
+        self.assertEqual([], [f for f in files if "미국 여자" not in f.name])
+        self.assertEqual(list(range(1, 11)), [int(f.name.split("번")[0]) for f in files])
+
+    def test_문장_파일_번호가_빠지거나_겹치면_오류(self):
+        pdir = self.root / "지문1 · 첫째"
+        self.sentence(pdir, "1번 문장 · 영어 · 미국 여자.mp3")
+        self.sentence(pdir, "3번 문장 · 영어 · 미국 여자.mp3")
+        with self.assertRaises(ValueError) as e:
+            bm.sentence_files(pdir, "미국 여자", 2, "X 지문 1 us_w")
+        self.assertEqual("X 지문 1 us_w: 문장 파일 번호 [1, 3] ≠ 1~2", str(e.exception))
+        self.sentence(pdir, "2번 문장 · 영어 · 미국 여자.mp3")
+        self.sentence(pdir, "3번 문장 수정 · 영어 · 미국 여자.mp3")
+        with self.assertRaises(ValueError) as e:
+            bm.sentence_files(pdir, "미국 여자", 3, "X 지문 1 us_w")
+        self.assertIn("[1, 2, 3, 3]", str(e.exception))
+
+    def test_지문_음원_키(self):
+        self.assertEqual("audio/L2-B1-05/L2-B1-05_p1_us_w.mp3", bm.passage_key("L2-B1-05", 1, "us_w"))
+
+
+class PassageTrackTest(unittest.TestCase):
+    """지문 트랙 한 개 manifest 칸(이슈 #110, ADR 0046). 문장 3개 × 1000ms, 지문 5230ms, 여백 400·350 → 간격 740"""
+
+    def track(self, duration=5230, sentence_ms=(1000, 1000, 1000), margin=(5230, 400, 350)):
+        return bm.passage_track("X", 1, "us_w", duration, list(sentence_ms), margin)
+
+    def test_여백을_넣고_칸_순서는_목소리_키_길이_문장_여백(self):
+        track = self.track()
+        self.assertEqual(["voice", "fileKey", "durationMs", "sentenceMs", "leadMs", "tailMs"], list(track))
+        self.assertEqual({"voice": "us_w", "fileKey": "audio/X/X_p1_us_w.mp3", "durationMs": 5230,
+                          "sentenceMs": [1000, 1000, 1000], "leadMs": 400, "tailMs": 350}, track)
+        self.assertEqual(740, bm.passage_gap(track))
+
+    def test_여백_표에_없으면_오류(self):
+        with self.assertRaises(ValueError) as e:
+            self.track(margin=None)
+        self.assertIn("여백 표에 없다", str(e.exception))
+
+    def test_표의_길이가_지금_음원_길이와_다르면_오류(self):
+        with self.assertRaises(ValueError) as e:
+            self.track(margin=(5200, 400, 350))  # 측정 뒤 음원을 다시 만든 경우
+        self.assertIn("5200", str(e.exception))
+        self.assertIn("5230", str(e.exception))
+
+    def test_여백이_0부터_1000ms_밖이면_오류(self):
+        for margin in ((5230, -1, 350), (5230, 400, 1001)):
+            with self.assertRaises(ValueError) as e:
+                self.track(margin=margin)
+            self.assertIn("0~1000", str(e.exception))
+
+    def test_여백_경계_0과_1000은_통과(self):
+        self.assertEqual(0, self.track(duration=4000, margin=(4000, 0, 1000))["leadMs"])
+
+    def test_여백을_뺀_간격이_0부터_3000ms_밖이면_오류(self):
+        with self.assertRaises(ValueError) as e:
+            self.track(sentence_ms=(1500, 1500, 1500))  # (5230 - 750 - 4500) / 2 < 0
+        self.assertIn("간격", str(e.exception))
+        with self.assertRaises(ValueError):
+            self.track(duration=8000, sentence_ms=(100, 100), margin=(8000, 400, 350))  # 간격 7050
+        # 여백을 빼지 않으면 범위 안(615)인 것도 여백을 빼면 음수
+        with self.assertRaises(ValueError):
+            self.track(duration=4230, margin=(4230, 1000, 1000))
+
+    def test_문장이_하나면_여백과_문장의_합이_길이와_같아야_한다(self):
+        self.assertEqual(350, self.track(duration=1750, sentence_ms=[1000], margin=(1750, 400, 350))["tailMs"])
+        self.assertIsNone(bm.passage_gap(self.track(duration=1000, sentence_ms=[1000], margin=(1000, 0, 0))))
+        with self.assertRaises(ValueError):
+            self.track(duration=1750, sentence_ms=[1000], margin=(1750, 400, 300))
+
+
+def write_margins(path, rows, conditions=None, header="fileKey\tdurationMs\tleadMs\ttailMs"):
+    """여백 표(measure_margins.py 출력 모양). rows: (키, 길이, lead, tail)"""
+    import measure_margins as mm
+    lines = mm.conditions("measure", "img@sha256:abc", "ffmpeg version 시험", "2026-12-05T00:00:00Z")
+    if conditions is not None:
+        lines = conditions
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines + [header] + ["\t".join(map(str, r)) for r in rows]) + "\n", encoding="utf-8")
+    return path
+
+
+class MarginTableTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "margins.tsv"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_키별_길이와_여백과_측정_조건을_읽는다(self):
+        write_margins(self.path, [("audio/X/X_p1_us_w.mp3", 5230, 400, 350), ("audio/X/X_p1_us_m.mp3", 5100, 0, 0)])
+        table, conditions = bm.read_margins(self.path)
+        self.assertEqual({"audio/X/X_p1_us_w.mp3": (5230, 400, 350), "audio/X/X_p1_us_m.mp3": (5100, 0, 0)}, table)
+        self.assertEqual(list(bm.MARGIN_CONDITION_KEYS), [c.split(" ", 1)[0] for c in conditions])
+
+    def test_머리_줄이_다르면_오류(self):
+        write_margins(self.path, [], header="fileKey\tleadMs\ttailMs")
+        with self.assertRaises(ValueError) as e:
+            bm.read_margins(self.path)
+        self.assertIn("머리", str(e.exception))
+
+    def test_측정_조건_줄이_하나라도_없으면_오류(self):
+        import measure_margins as mm
+        full = mm.conditions("measure", "img", "ffmpeg", "t")
+        for i, key in enumerate(bm.MARGIN_CONDITION_KEYS):
+            write_margins(self.path, [], conditions=full[:i] + full[i + 1:])
+            with self.assertRaises(ValueError) as e:
+                bm.read_margins(self.path)
+            self.assertIn(key, str(e.exception))
+
+    def test_숫자가_아닌_칸은_줄_번호와_함께_오류(self):
+        write_margins(self.path, [("audio/X/X_p1_us_w.mp3", 5230, 400, 350), ("audio/X/X_p1_us_m.mp3", 5100, "400ms", 0)])
+        rows = self.path.read_text(encoding="utf-8").splitlines()
+        n = next(i for i, line in enumerate(rows, start=1) if "400ms" in line)
+        with self.assertRaises(ValueError) as e:
+            bm.read_margins(self.path)
+        self.assertIn(f"{n}행", str(e.exception))
+        self.assertIn("400ms", str(e.exception))
+
+    def test_같은_키가_두_번이면_오류(self):
+        write_margins(self.path, [("audio/X/X_p1_us_w.mp3", 5230, 400, 350)] * 2)
+        with self.assertRaises(ValueError) as e:
+            bm.read_margins(self.path)
+        self.assertIn("audio/X/X_p1_us_w.mp3", str(e.exception))
+
+
+class MainMarginsTest(unittest.TestCase):
+    """main 전체: 회차 둘(05·06회, 각 지문 1개·문장 2개). 표 값이 범위 밖인 회차만 실패"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.source, self.book, self.out = root / "자료", root / "새", root / "출력"
+        self.table = root / "margins.tsv"
+        self.keys = {}
+        for no in (5, 6):
+            self.lesson(no)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def lesson(self, no):
+        import json
+        folder = f"{no:02d}회 · 시험"
+        code = f"L2-B1-{no:02d}"
+        lesson = self.source / "2_그린 Green" / folder
+        (lesson / "자료").mkdir(parents=True)
+        script = {"회차ID": code, "어휘": [],
+                  "지문": [{"지문ID": f"{code}-P1", "제목": "Kites",
+                           "문장": [{"번호": i, "영어": "It flies.", "화자": ""} for i in (1, 2)]}]}
+        (lesson / "자료" / "음원 원고.json").write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
+        (lesson / "단어").mkdir()
+        (lesson / "단어" / "단어 목록.txt").write_text(LESSON_HEADER, encoding="utf-8-sig")
+        pdir = lesson / "지문1 · 시험"
+        for voice, name in bm.VOICES.items():
+            full = mp3(pdir / "1_지문 전체" / f"1 전체 · 영어 · {name}.mp3", frames=120)
+            for i in (1, 2):
+                mp3(pdir / "2_문장별" / f"{i}번 문장 · 영어 · {name}.mp3", frames=40)
+            self.keys[bm.passage_key(code, 1, voice)] = bm.mp3_ms(full)
+        book = self.book / "2_그린 Green" / folder / "단어"
+        book.mkdir(parents=True)
+        (book / "단어 목록.txt").write_text(BOOK_HEADER + "01 | kite | 명 | 연 | 32 | A red kite. | \n",
+                                          encoding="utf-8-sig")
+        mp3(book / "01 kite · 영어 · 미국 여자.mp3")
+
+    def run_main(self):
+        bm.main([str(self.source), str(self.out), "--book-words", str(self.book), "--margins", str(self.table)])
+
+    def manifest(self, code):
+        import json
+        return json.loads((self.out / "manifest" / f"{code}.json").read_text(encoding="utf-8"))
+
+    def test_표의_여백이_manifest_트랙에_들어간다(self):
+        write_margins(self.table, [(k, d, 400, 350) for k, d in self.keys.items()])
+        self.run_main()
+        tracks = self.manifest("L2-B1-05")["passages"][0]["tracks"]
+        self.assertEqual([(400, 350)] * 4, [(t["leadMs"], t["tailMs"]) for t in tracks])
+
+    def test_표_값이_범위_밖인_회차만_실패하고_다른_회차는_만들어진다(self):
+        write_margins(self.table, [(k, d, 400, 1001 if "L2-B1-06_p1_uk_m" in k else 350)
+                                   for k, d in self.keys.items()])
+        (self.out / "manifest").mkdir(parents=True)
+        (self.out / "manifest" / "L2-B1-06.json").write_text("{}", encoding="utf-8")  # 지난 실행의 manifest
+        with self.assertRaises(SystemExit) as e:
+            self.run_main()
+        self.assertEqual(1, e.exception.code)
+        self.assertEqual(400, self.manifest("L2-B1-05")["passages"][0]["tracks"][0]["leadMs"])
+        self.assertFalse((self.out / "manifest" / "L2-B1-06.json").exists())
+
+    def test_표에_없는_트랙이_있는_회차는_실패(self):
+        write_margins(self.table, [(k, d, 400, 350) for k, d in self.keys.items() if "L2-B1-06_p1_us_m" not in k])
+        with self.assertRaises(SystemExit) as e:
+            self.run_main()
+        self.assertEqual(1, e.exception.code)
+        self.assertTrue((self.out / "manifest" / "L2-B1-05.json").exists())
+        self.assertFalse((self.out / "manifest" / "L2-B1-06.json").exists())
+
+    def test_측정_조건_줄이_없는_표는_회차를_하나도_만들지_않는다(self):
+        write_margins(self.table, [(k, d, 400, 350) for k, d in self.keys.items()], conditions=[])
+        with self.assertRaises(SystemExit) as e:
+            self.run_main()
+        self.assertEqual(1, e.exception.code)
+        self.assertFalse((self.out / "manifest" / "L2-B1-05.json").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

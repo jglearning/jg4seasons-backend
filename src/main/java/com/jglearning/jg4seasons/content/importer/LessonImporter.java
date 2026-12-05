@@ -59,7 +59,7 @@ public class LessonImporter {
                 try {
                     timings.put(
                             passageVariant(passage.no(), track.voice()),
-                            PassageTimings.of(track.sentenceMs(), track.durationMs()));
+                            PassageTimings.of(track.sentenceMs(), track.durationMs(), track.leadMs(), track.tailMs()));
                 } catch (IllegalArgumentException e) {
                     return ImportResult.rejected(
                             code, "지문 " + passage.no() + " " + track.voice() + ": " + e.getMessage());

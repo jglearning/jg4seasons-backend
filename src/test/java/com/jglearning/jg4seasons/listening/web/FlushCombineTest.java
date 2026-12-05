@@ -2,6 +2,7 @@ package com.jglearning.jg4seasons.listening.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
@@ -203,6 +204,115 @@ class FlushCombineTest {
                 .containsEntry("covered_ms", 7_900);
         assertThat(passageRow(1).get("completed_at")).isNotNull();
         assertThat(new BigDecimal("0.9")).as("이 테스트의 전제: 0.9는 이 레벨의 기준").isEqualByComparingTo(threshold());
+    }
+
+    /**
+     * 지문 1의 문장 시각을 앞뒤 여백을 넣은 값으로 바꾼다(ADR 0046 다시 import와 같은 결과, 음원 길이·문장 길이는 그대로). us_w·us_m 10초: 여백 400·350,
+     * 간격 125 → [400,3400] [3525,6525] [6650,9650]. uk_m 14초: 여백 400·400, 간격 600 → [400,4400] [5000,7000] [7600,13600]
+     */
+    private void addMarginsToPassage1() {
+        int[][] ten = {{400, 3_400}, {3_525, 6_525}, {6_650, 9_650}};
+        int[][] fourteen = {{400, 4_400}, {5_000, 7_000}, {7_600, 13_600}};
+        Map<String, int[][]> timings = Map.of("p1:us_w", ten, "p1:us_m", ten, "p1:uk_m", fourteen);
+        timings.forEach((key, sentences) -> {
+            for (int no = 1; no <= sentences.length; no++) {
+                int updated = jdbc.update(
+                        "update sentence_timing st join sentence s on s.id = st.sentence_id"
+                                + " set st.start_ms = ?, st.end_ms = ? where st.track_id = ? and s.no = ?",
+                        sentences[no - 1][0],
+                        sentences[no - 1][1],
+                        tracks.get(key),
+                        no);
+                assertThat(updated).as(key + " 문장 " + no).isEqualTo(1);
+            }
+        });
+    }
+
+    private String detail() {
+        MvcTestResult result = mvc.get()
+                .uri("/api/v1/student/lessons/" + CODE)
+                .cookie(cookies.studentAccess(studentId, academyId))
+                .exchange();
+        assertThat(result).hasStatusOk();
+        return body(result);
+    }
+
+    private static <T> T read(String json, String path) {
+        return JsonPath.read(json, path);
+    }
+
+    @Test
+    void 시각이_바뀌어도_완료한_지문은_완료_유지() {
+        // 옛 시각: us_w [0,4000] + uk_m [6000,14000]→us_w [5000,10000] = 9000ms = 0.9 → 완료
+        flush("p1:us_w", seg(0, 4_000));
+        assertThat(flush("p1:uk_m", seg(6_000, 14_000)))
+                .bodyJson()
+                .extractingPath("$.passage.completed")
+                .isEqualTo(true);
+        addMarginsToPassage1();
+
+        // 새 시각: uk_m 6000(문장 2 가운데)→us_w 5025 → [0,4000] + [5025,10000] = 8975ms < 0.9
+        MvcTestResult result = flush("p1:us_w", seg(0, 100));
+
+        assertThat(result).bodyJson().extractingPath("$.passage.completed").isEqualTo(true);
+        assertThat(result).bodyJson().extractingPath("$.lesson.requiredDone").isEqualTo(1);
+        assertThat(passageRow(1))
+                .as("다시 합산은 새 시각으로 — 값은 기준 아래로 내려가도 완료 시각은 그대로")
+                .containsEntry("merged_ranges", "[[0, 4000], [5025, 10000]]")
+                .containsEntry("covered_ms", 8_975);
+        assertThat(passageRow(1).get("completed_at")).hasToString("2026-11-10T03:00");
+        assertThat((Boolean) read(detail(), "$.passages[0].completed")).isTrue();
+    }
+
+    @Test
+    void 시각이_바뀐_뒤_완료_전_지문은_새_시각으로_다시_합산() {
+        flush("p1:us_w", seg(0, 3_000));
+        flush("p1:uk_m", seg(10_000, 14_000)); // 옛 시각: uk_m 10000(문장 3의 1/3)→us_w 8000
+        assertThat(passageRow(1)).containsEntry("merged_ranges", "[[0, 3000], [8000, 10000]]");
+        addMarginsToPassage1();
+
+        // 새 시각: uk_m 10000 = 문장 3 [7600,13600]의 0.4 → us_w 문장 3 [6650,9650]의 0.4 = 7850
+        MvcTestResult result = flush("p1:uk_m", seg(13_000, 13_500));
+
+        assertThat(result).bodyJson().extractingPath("$.passage.completed").isEqualTo(false);
+        assertThat(passageRow(1))
+                .containsEntry("merged_ranges", "[[0, 3000], [7850, 10000]]")
+                .containsEntry("covered_ms", 5_150);
+    }
+
+    @Test
+    void 중간까지_들은_지문은_시각만_바뀌면_청취율이_그대로() {
+        // us_w로 직접 들은 [8000,10000]을 uk_m으로 옮긴 구간이 uk_m으로 직접 들은 구간([5000,6000])에 묻히지 않게 둠
+        flush("p1:us_w", seg(0, 3_000), seg(8_000, 10_000));
+        flush("p1:uk_m", seg(5_000, 6_000));
+        String before = detail();
+        assertThat(read(before, "$.passages[0].voices[1].combinedRanges").toString())
+                .as("옛 시각에서 uk_m으로 옮긴 합친 구간")
+                .isEqualTo("[[0,4000],[5000,6000],[10000,14000]]");
+
+        addMarginsToPassage1(); // flush 없음 — 다시 import 직후
+
+        String after = detail();
+        for (String path : new String[] {
+            "$.passages[0].coverage",
+            "$.passages[0].completed",
+            "$.passages[0].voices[0].coverage",
+            "$.passages[0].voices[0].heardRanges",
+            "$.passages[0].voices[1].coverage",
+            "$.passages[0].voices[1].heardRanges",
+            "$.passages[0].voices[0].combinedRanges"
+        }) {
+            assertThat(read(after, path).toString())
+                    .as(path)
+                    .isEqualTo(read(before, path).toString());
+        }
+        // 기준이 아닌 목소리(uk_m)는 저장된 기준 시간축 구간 [0,3000]·[3500,5000]·[8000,10000]을 새 시각으로 옮겨 바로 바뀐다:
+        // 3000 = us_w 문장 1 [400,3400]의 2600/3000 → uk_m 문장 1 [400,4400]에서 3466(내림) → 3866
+        // 3500 = us_w 간격 [3400,3525]의 100/125 → uk_m 간격 [4400,5000]에서 480 → 4880
+        // 5000 = us_w 문장 2 [3525,6525]의 1475/3000 → uk_m 문장 2 [5000,7000]에서 983(내림) → 5983. 직접 들은 [5000,6000]과 합침
+        // 8000 = us_w 문장 3 [6650,9650]의 1350/3000 → uk_m 문장 3 [7600,13600]에서 2700 → 10300(옛 시각에서는 10000)
+        assertThat(read(after, "$.passages[0].voices[1].combinedRanges").toString())
+                .isEqualTo("[[0,3866],[4880,6000],[10300,14000]]");
     }
 
     private static String body(MvcTestResult result) {
