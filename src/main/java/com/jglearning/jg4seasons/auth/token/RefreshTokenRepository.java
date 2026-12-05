@@ -27,7 +27,7 @@ interface RefreshTokenRepository extends Repository<RefreshToken, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update RefreshToken t set t.revokedAt = coalesce(t.revokedAt, :now), t.expiresAt = :now"
             + " where t.id = :id and t.userId = :userId and t.expiresAt > :now")
-    int killSession(@Param("id") long id, @Param("userId") long userId, @Param("now") Instant now);
+    int killSession(@Param("userId") long userId, @Param("id") long id, @Param("now") Instant now);
 
     /** killAllOf에 넘기는 시각은 초를 내린다(RefreshToken.floorToSecond 참고) */
     static Instant floor(Instant now) {

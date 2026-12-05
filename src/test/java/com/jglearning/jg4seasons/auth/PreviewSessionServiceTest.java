@@ -18,7 +18,10 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 미리보기 학생 쿠키 발급 + 이 기기 교사 세션 폐기(ADR 0047·0048). */
 @IntegrationTest
 @Transactional
+@ExtendWith(OutputCaptureExtension.class)
 class PreviewSessionServiceTest {
 
     @Autowired
@@ -110,12 +114,32 @@ class PreviewSessionServiceTest {
     }
 
     @Test
-    void sid가_없으면_교사_세션을_끊지_않고_진행() {
+    void sid가_없으면_교사_세션을_끊지_않고_진행하고_그렇게_로그에_남긴다(CapturedOutput output) {
         long device = teacherDevice();
 
         assertThat(sessions.open(academyId, previewId, teacherId, null, null)).isNotEmpty();
 
         assertThat(revoked(device)).isFalse();
+        assertThat(output).contains("access has no sid, staff session kept staffId=" + teacherId);
+    }
+
+    @Test
+    void sid_행이_이미_끊겼으면_그렇게_로그에_남긴다(CapturedOutput output) {
+        long device = teacherDevice();
+        jdbc.update("update refresh_token set revoked_at = now(), expires_at = now() where id = ?", device);
+
+        assertThat(sessions.open(academyId, previewId, teacherId, device, null)).isNotEmpty();
+
+        assertThat(output).contains("staff session not live staffId=" + teacherId + " sid=" + device);
+    }
+
+    @Test
+    void 끊으면_끊지_못했다는_로그는_없다(CapturedOutput output) {
+        long device = teacherDevice();
+
+        sessions.open(academyId, previewId, teacherId, device, null);
+
+        assertThat(output).doesNotContain("staff session not live staffId=" + teacherId + " ");
     }
 
     @Test

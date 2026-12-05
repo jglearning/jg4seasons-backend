@@ -105,9 +105,11 @@ public class RefreshTokenService {
         tokens.killAllOf(userId, RefreshTokenRepository.floor(clock.instant()));
     }
 
-    /** 그 사용자의 세션 하나(access JWT sid = refresh 행 id)만 끊는다. 없거나 다른 사용자 행이면 무시(ADR 0048) */
-    public void revokeSession(long userId, long sessionId) {
-        tokens.killSession(sessionId, userId, RefreshTokenRepository.floor(clock.instant()));
+    /**
+     * 그 사용자의 세션 하나(access JWT sid = refresh 행 id)만 끊는다(ADR 0048). 끊었으면 true. 이미 끊김·만료·다른 사용자 행이면 바꾸지 않고 false
+     */
+    public boolean revokeSession(long userId, long sessionId) {
+        return tokens.killSession(userId, sessionId, RefreshTokenRepository.floor(clock.instant())) == 1;
     }
 
     private Optional<AuthUser> activeOwner(long userId) {
