@@ -531,8 +531,9 @@ class MainMarginsTest(unittest.TestCase):
 
     def test_표에_없는_트랙이_있는_회차는_실패(self):
         write_margins(self.table, [(k, d, 400, 350) for k, d in self.keys.items() if "L2-B1-06_p1_us_m" not in k])
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit) as e:
             self.run_main()
+        self.assertEqual(1, e.exception.code)
         self.assertTrue((self.out / "manifest" / "L2-B1-05.json").exists())
         self.assertFalse((self.out / "manifest" / "L2-B1-06.json").exists())
 

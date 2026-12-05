@@ -80,6 +80,17 @@ class MarginsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             mm.margins(FULL, SENTENCE_FILE, SENTENCE_FILE, TOTAL + 400, SENTENCES)
 
+    def test_tail이_200보다_작거나_lead가_700보다_크면_오류(self):
+        # tail 150: 지문 음원 길이만 200 줄임(끝 무음으로 잡은 예상 위치는 그대로 맞음)
+        with self.assertRaises(ValueError) as e:
+            mm.margins(FULL, SENTENCE_FILE, SENTENCE_FILE, TOTAL - 200, SENTENCES)
+        self.assertIn("tail 150", str(e.exception))
+        # lead 750: 지문 음원 전체를 350 뒤로
+        late = [(0.0, 850.0), (1650.0, 2590.0), (3390.0, 4330.0), (5130.0, None)]
+        with self.assertRaises(ValueError) as e:
+            mm.margins(late, SENTENCE_FILE, SENTENCE_FILE, TOTAL + 350, SENTENCES)
+        self.assertIn("lead 750", str(e.exception))
+
     def test_여백_경계_200과_700은_통과(self):
         full = [(0.0, 300.0), (1100.0, 2040.0), (2840.0, 3780.0), (4580.0, None)]  # lead 200
         self.assertEqual((200, 700), mm.margins(full, SENTENCE_FILE, SENTENCE_FILE, TOTAL - 200 + 350, SENTENCES))
@@ -218,6 +229,27 @@ class RunTest(unittest.TestCase):
         self.assertTrue(self.table.exists())
         self.fake_ffmpeg([(1300.0, None)])  # 앞 무음 없음 → 모든 트랙 실패
         self.assertEqual(1, self.run_main())
+        self.assertFalse(self.table.exists())
+
+    def test_한_목소리만_실패해도_표를_쓰지_않는다(self):
+        # 나머지 세 목소리는 정상: 실패 조건이 "남은 행이 없을 때"로 바뀌면 이 시험이 잡는다
+        sms = mm.mp3_ms(next(self.source.rglob("1번 문장 · 영어 · 미국 여자.mp3")))
+        s2, s3 = 400 + sms + 740, 400 + 2 * (sms + 740)
+        good = [(0.0, 500.0), (400.0 + sms, s2 + 100.0), (s2 + sms, s3 + 100.0), (s3 + sms - 100.0, None)]
+
+        def run(source, paths):
+            sil = {p: (([(1300.0, None)] if "영국 남자" in p else good) if "전체" in p else SENTENCE_FILE)
+                   for p in paths}
+            return sil, "ffmpeg version 시험", "x@sha256:abc"
+        self.assertEqual(0, self.run_main("--zero"))
+        mm.run_ffmpeg = run
+        self.assertEqual(1, self.run_main())
+        self.assertFalse(self.table.exists())
+
+    def test_only는_그_회차만_재고_없는_코드면_실패(self):
+        self.assertEqual(0, self.run_main("--only", "L2-B1-05", "--zero"))
+        self.assertEqual(4, sum(1 for line in self.lines() if line.startswith("audio/")))
+        self.assertEqual(1, self.run_main("--only", "L2-B1-05,L2-B1-99", "--zero"))
         self.assertFalse(self.table.exists())
 
     def test_측정_중_예외가_나도_지난_표를_지운다(self):
