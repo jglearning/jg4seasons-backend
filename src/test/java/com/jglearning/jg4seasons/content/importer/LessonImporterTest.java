@@ -64,8 +64,10 @@ class LessonImporterTest {
                         lessonId()))
                 .containsExactly(
                         "p1:us_w", "p1:us_m", "p1:uk_w", "p1:uk_m", "p2:us_w", "p2:us_m", "p2:uk_w", "p2:uk_m");
-        // 간격 (3800 - 3000) / 1 = 800
-        assertThat(timings("p1:us_w")).containsExactly(new TimeRange(0, 1500), new TimeRange(2300, 3800));
+        // 여백 400·300(ADR 0046): 간격 (3800 - 400 - 300 - 3000) / 1 = 100
+        assertThat(timings("p1:us_w")).containsExactly(new TimeRange(400, 1900), new TimeRange(2000, 3500));
+        // 여백 0·0: 0027 식과 같은 값. 간격 (3900 - 3100) / 1 = 800
+        assertThat(timings("p1:us_m")).containsExactly(new TimeRange(0, 1550), new TimeRange(2350, 3900));
         assertThat(timings("p2:uk_m")).containsExactly(new TimeRange(0, 1300));
         assertThat(jdbc.queryForList(
                         "select s.speaker from sentence s join passage p on p.id = s.passage_id"
@@ -329,7 +331,37 @@ class LessonImporterTest {
 
         assertThat(result.status()).isEqualTo(Status.IMPORTED);
         assertThat(passageTitle(1)).isEqualTo("The Blue Kite");
-        assertThat(timings("p1:us_w")).containsExactly(new TimeRange(0, 1400), new TimeRange(2200, 3800));
+        // 여백 400·300, 간격 100
+        assertThat(timings("p1:us_w")).containsExactly(new TimeRange(400, 1800), new TimeRange(1900, 3500));
+    }
+
+    @Test
+    void 여백만_바뀌면_청취_기록이_있어도_시각만_고치고_행_id는_그대로다() throws IOException {
+        importer.importLesson(manifest());
+        listen("p1:us_w");
+        List<Long> before = rowIds();
+
+        // 여백 400·300 → 450·350, 간격 (3800 - 800 - 3000) / 1 = 0
+        String[] wider = {"\"leadMs\": 400, \"tailMs\": 300", "\"leadMs\": 450, \"tailMs\": 350"};
+        ImportResult result = importer.importLesson(manifest(wider));
+
+        assertThat(result.status()).isEqualTo(Status.IMPORTED);
+        assertThat(timings("p1:us_w")).containsExactly(new TimeRange(450, 1950), new TimeRange(1950, 3450));
+        assertThat(timings("p1:us_m")).containsExactly(new TimeRange(0, 1550), new TimeRange(2350, 3900));
+        assertThat(duration("p1:us_w")).isEqualTo(3800);
+        assertThat(rowIds()).containsExactlyInAnyOrderElementsOf(before);
+        assertThat(importer.importLesson(manifest(wider)).status()).isEqualTo(Status.UNCHANGED);
+    }
+
+    @Test
+    void 여백이_범위_밖이면_아무것도_넣지_않고_거부한다() throws IOException {
+        ImportResult result = importer.importLesson(
+                manifest("\"leadMs\": 400, \"tailMs\": 300", "\"leadMs\": 1001, \"tailMs\": 300"));
+
+        assertThat(result.status()).isEqualTo(Status.REJECTED);
+        assertThat(result.reason()).contains("지문 1").contains("us_w").contains("여백");
+        assertThat(jdbc.queryForObject("select count(*) from passage where lesson_id = ?", Integer.class, lessonId()))
+                .isZero();
     }
 
     @Test
@@ -396,7 +428,7 @@ class LessonImporterTest {
                         String.class,
                         lessonId()))
                 .containsExactly("kite", "all day", "everyone", "puddle");
-        assertThat(timings("p1:us_w")).containsExactly(new TimeRange(0, 1500), new TimeRange(2300, 3800));
+        assertThat(timings("p1:us_w")).containsExactly(new TimeRange(400, 1900), new TimeRange(2000, 3500));
     }
 
     @Test

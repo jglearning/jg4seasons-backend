@@ -138,12 +138,38 @@ class LessonManifestTest {
     }
 
     @Test
+    void 트랙_앞뒤_여백을_읽는다() throws IOException {
+        LessonManifest.Track usW =
+                readWith(null, null).passages().getFirst().tracks().getFirst();
+
+        assertThat(usW.leadMs()).isEqualTo(400);
+        assertThat(usW.tailMs()).isEqualTo(300);
+    }
+
+    @Test
+    void 여백_칸이_없으면_지문과_목소리와_함께_거부() {
+        // 여백 없는 옛 manifest로 옛 시각이 다시 들어가지 않게(ADR 0046)
+        assertRejected("\"sentenceMs\": [1500, 1500], \"leadMs\": 400,", "\"sentenceMs\": [1500, 1500],", "지문 1 us_w");
+        assertRejected("\"leadMs\": 400, \"tailMs\": 300", "\"leadMs\": 400", "leadMs·tailMs");
+    }
+
+    @Test
+    void 여백이_null이면_거부() {
+        assertRejected("\"leadMs\": 400, \"tailMs\": 300", "\"leadMs\": 400, \"tailMs\": null", "지문 1 us_w");
+    }
+
+    @Test
+    void 여백이_음수면_거부() {
+        assertRejected("\"leadMs\": 400, \"tailMs\": 300", "\"leadMs\": -1, \"tailMs\": 300", "지문 1 us_w");
+    }
+
+    @Test
     void 목소리가_4개가_아니면_거부() {
         assertRejected(
                 "{ \"voice\": \"uk_m\", \"fileKey\": \"audio/L1-B1-01/L1-B1-01_p2_uk_m.mp3\", \"durationMs\": 1300,"
-                        + " \"sentenceMs\": [1300] }",
+                        + " \"sentenceMs\": [1300], \"leadMs\": 0, \"tailMs\": 0 }",
                 "{ \"voice\": \"uk_w\", \"fileKey\": \"audio/L1-B1-01/L1-B1-01_p2_uk_w.mp3\", \"durationMs\": 1300,"
-                        + " \"sentenceMs\": [1300] }",
+                        + " \"sentenceMs\": [1300], \"leadMs\": 0, \"tailMs\": 0 }",
                 "지문 2");
     }
 
