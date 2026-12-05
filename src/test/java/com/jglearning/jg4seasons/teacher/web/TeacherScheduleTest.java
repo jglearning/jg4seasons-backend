@@ -292,7 +292,13 @@ class TeacherScheduleTest {
     @Test
     void 반_시작일보다_앞_날짜는_400() {
         // 반 시작일 11-01(TestData.clazz). 첫 행은 앞 수업 행이 없어 이 하한만 걸린다 — 밀기를 켜도 마찬가지
-        assertValidation(update(1, "{\"scheduledDate\":\"2026-10-31\",\"shiftFollowing\":true}"), "scheduledDate");
+        MvcTestResult before = update(1, "{\"scheduledDate\":\"2026-10-31\",\"shiftFollowing\":true}");
+        assertValidation(before, "scheduledDate");
+        assertThat(before)
+                .bodyJson()
+                .extractingPath("$.errors[0].message")
+                .as("진도표 응답에 시작일이 없어 문구로 알림")
+                .isEqualTo("반 시작일(2026-11-01)보다 앞 날짜는 고를 수 없어요");
         assertThat(update(1, "{\"scheduledDate\":\"2026-11-01\"}")).as("시작일 당일").hasStatusOk();
     }
 

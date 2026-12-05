@@ -103,7 +103,8 @@ final class ScheduleEdit {
             throw ApiException.validation("scheduledDate", "휴강한 수업은 날짜를 바꿀 수 없어요");
         }
         if (newDate.isBefore(classStart)) {
-            throw ApiException.validation("scheduledDate", "반 시작일보다 앞 날짜는 고를 수 없어요");
+            // 시작일은 진도표 응답(4.5)에 없어 문구로 알린다. 입력값이 아니라 서버 값
+            throw ApiException.validation("scheduledDate", "반 시작일(" + classStart + ")보다 앞 날짜는 고를 수 없어요");
         }
         Row previous = heldBefore(out, k);
         if (previous != null && !newDate.isAfter(previous.date())) {
