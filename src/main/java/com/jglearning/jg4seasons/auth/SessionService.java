@@ -69,6 +69,7 @@ public class SessionService {
                 owner.role().responseValue(),
                 owner.academyId() == null
                         ? null
-                        : new MeResponse.AcademyRef(owner.academyId(), academies.nameOf(owner.academyId())));
+                        : new MeResponse.AcademyRef(owner.academyId(), academies.nameOf(owner.academyId())),
+                owner.role() == UserRole.PREVIEW_STUDENT);
     }
 }
