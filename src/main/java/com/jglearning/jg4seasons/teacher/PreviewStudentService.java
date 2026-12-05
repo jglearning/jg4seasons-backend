@@ -61,7 +61,8 @@ public class PreviewStudentService {
         if (scoped.clazz().status() != ClassStatus.ACTIVE) {
             throw new ApiException(CommonErrorCode.NOT_FOUND, "반을 찾을 수 없어요");
         }
-        previews.lockClass(academyId, classId);
-        return scoped.clazz().classId();
+        long scopedClassId = scoped.clazz().classId();
+        previews.lockClass(academyId, scopedClassId); // 범위 확인을 거친 id로만 잠그고 쓴다
+        return scopedClassId;
     }
 }
