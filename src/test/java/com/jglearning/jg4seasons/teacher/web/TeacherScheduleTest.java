@@ -386,6 +386,25 @@ class TeacherScheduleTest {
     }
 
     @Test
+    void 과거로_당기며_밀면_아직_안_한_회차가_열린다() {
+        long studentId = data.student(academyId, "김학생");
+        data.enroll(classId, studentId);
+        assertThat(studentLesson(studentId, "L2-B1-03")).as("11-12 수업 — 아직 잠김").hasStatus(423);
+
+        assertThat(update(2, "{\"scheduledDate\":\"2026-11-06\",\"shiftFollowing\":true}"))
+                .hasStatusOk();
+
+        assertThat(rows())
+                .containsExactly(
+                        "1 L2-B1-01 2026-11-05 scheduled null",
+                        "2 L2-B1-02 2026-11-06 scheduled null",
+                        "3 L2-B1-03 2026-11-10 scheduled null");
+        assertThat(studentLesson(studentId, "L2-B1-03"))
+                .as("오늘로 당겨져 열림(ADR 0049)")
+                .hasStatusOk();
+    }
+
+    @Test
     void 휴강한_지난_회차는_밀린_수업에서_빠진다() {
         long studentId = data.student(academyId, "김학생");
         data.enroll(classId, studentId);
