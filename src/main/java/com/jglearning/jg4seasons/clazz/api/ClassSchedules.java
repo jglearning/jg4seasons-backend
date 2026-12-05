@@ -15,13 +15,13 @@ public interface ClassSchedules {
     List<ScheduleEntry> schedule(long academyId, long classId, LocalDate today);
 
     /**
-     * 한 행의 날짜·메모 변경(4.6). today = 학원 날짜(응답 status·사용권). 없는 seq 404, 반 시작일 전·순서 위반·휴강 행 날짜 변경 400(지난 행도 된다, ADR 0049). 같은 반 편집은 반 행
+     * 한 행의 날짜·메모 변경(4.6). today = 학원 날짜(응답 status·사용권). 지난 행도 바꿀 수 있다(ADR 0049). 없는 seq 404, 반 시작일 전·순서 위반·휴강 행 날짜 변경 400. 같은 반 편집은 반 행
      * 잠금으로 줄 세운다. 바뀐 뒤 진도표 전체(seq 다시 매김)
      */
     List<ScheduleEntry> reschedule(long academyId, long classId, int seq, ScheduleChange change, LocalDate today);
 
     /**
-     * 휴강(4.7). shiftFollowing이면 같은 회차를 새 행으로 다음 수업일에. 이미 휴강한 행이면 그대로. 없는 seq 404(지난 행도 된다, ADR 0049). 바뀐 뒤 진도표
+     * 휴강(4.7). shiftFollowing이면 같은 회차를 새 행으로 다음 수업일에. 이미 휴강한 행이면 그대로. 지난 행도 휴강할 수 있다(ADR 0049). 없는 seq 404. 바뀐 뒤 진도표
      * 전체
      */
     List<ScheduleEntry> cancel(
