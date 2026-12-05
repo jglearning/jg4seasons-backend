@@ -282,12 +282,13 @@ class FlushCombineTest {
 
     @Test
     void 중간까지_들은_지문은_시각만_바뀌면_청취율이_그대로() {
-        flush("p1:us_w", seg(0, 3_000));
-        flush("p1:uk_m", seg(10_000, 14_000));
+        // us_w로 직접 들은 [8000,10000]을 uk_m으로 옮긴 구간이 uk_m으로 직접 들은 구간([5000,6000])에 묻히지 않게 둠
+        flush("p1:us_w", seg(0, 3_000), seg(8_000, 10_000));
+        flush("p1:uk_m", seg(5_000, 6_000));
         String before = detail();
         assertThat(read(before, "$.passages[0].voices[1].combinedRanges").toString())
                 .as("옛 시각에서 uk_m으로 옮긴 합친 구간")
-                .isEqualTo("[[0,4000],[10000,14000]]");
+                .isEqualTo("[[0,4000],[5000,6000],[10000,14000]]");
 
         addMarginsToPassage1(); // flush 없음 — 다시 import 직후
 
@@ -305,12 +306,13 @@ class FlushCombineTest {
                     .as(path)
                     .isEqualTo(read(before, path).toString());
         }
-        // 기준이 아닌 목소리(uk_m)는 저장된 기준 시간축 구간 [0,3000]·[8000,10000]을 새 시각으로 옮겨 바로 바뀐다:
+        // 기준이 아닌 목소리(uk_m)는 저장된 기준 시간축 구간 [0,3000]·[3500,5000]·[8000,10000]을 새 시각으로 옮겨 바로 바뀐다:
         // 3000 = us_w 문장 1 [400,3400]의 2600/3000 → uk_m 문장 1 [400,4400]에서 3466(내림) → 3866
-        // 8000 = us_w 문장 3 [6650,9650]의 1350/3000 → uk_m 문장 3 [7600,13600]에서 2700 → 10300. 화면 값은 여기에 uk_m으로
-        // 직접 들은 [10000,14000]을 한 번 더 합쳐(StudentLessonService) [10000,14000]
+        // 3500 = us_w 간격 [3400,3525]의 100/125 → uk_m 간격 [4400,5000]에서 480 → 4880
+        // 5000 = us_w 문장 2 [3525,6525]의 1475/3000 → uk_m 문장 2 [5000,7000]에서 983(내림) → 5983. 직접 들은 [5000,6000]과 합침
+        // 8000 = us_w 문장 3 [6650,9650]의 1350/3000 → uk_m 문장 3 [7600,13600]에서 2700 → 10300(옛 시각에서는 10000)
         assertThat(read(after, "$.passages[0].voices[1].combinedRanges").toString())
-                .isEqualTo("[[0,3866],[10000,14000]]");
+                .isEqualTo("[[0,3866],[4880,6000],[10300,14000]]");
     }
 
     private static String body(MvcTestResult result) {
