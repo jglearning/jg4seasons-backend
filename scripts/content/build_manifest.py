@@ -122,25 +122,54 @@ def read_script(lesson_dir):
     return script, db_code(script["회차ID"])
 
 
+# --- 자료 찾기(여백 측정 measure_margins.py도 씀) -----------------------------------------------
+
+def find_lessons(source):
+    """레벨 폴더(숫자로 시작) 아래 폴더를 모두 회차 폴더로 본다. 이름 규칙 검사는 부르는 쪽이 한다(조용히 건너뛰지 않게)"""
+    return sorted(d for level in source.iterdir() if level.is_dir() and level.name[:1].isdigit()
+                  for d in level.iterdir() if d.is_dir())
+
+
+def passage_dirs(lesson_dir):
+    """{지문 번호: 지문 폴더}"""
+    found = {}
+    for d in lesson_dir.iterdir():
+        pm = re.match(r"^지문(\d+) · ", d.name)
+        if d.is_dir() and pm:
+            found[int(pm.group(1))] = d
+        elif d.is_dir() and d.name == CORE_PASSAGE_DIR:
+            found[1] = d  # 지문이 하나뿐인 레벨(네이비)은 번호 없는 폴더 하나
+    return found
+
+
+def sentence_files(pdir, voice_name, count, where):
+    """한 목소리의 문장 파일을 번호순으로. 번호가 정확히 1..count가 아니면 ValueError(메시지 앞에 where)"""
+    files = sorted((pdir / "2_문장별").glob(f"*번 문장*· 영어 · {voice_name}.mp3"),
+                   key=lambda f: int(f.name.split("번", 1)[0]))
+    # 개수만 보면 빠진 번호와 겹친 번호("3번 문장 수정")가 서로 가려진다 → 번호가 정확히 1..n인지
+    numbers = [int(f.name.split("번", 1)[0]) for f in files]
+    if numbers != list(range(1, count + 1)):
+        raise ValueError(f"{where}: 문장 파일 번호 {numbers} ≠ 1~{count}")
+    return files
+
+
+def passage_key(code, no, voice):
+    return f"audio/{code}/{code}_p{no}_{voice}.mp3"
+
+
 def build_lesson(lesson_dir, script, code, book_dir, out, gaps, link, word_tests=None):
     m = LESSON_DIR.match(lesson_dir.name)
     if not m:
         raise LessonError(f"회차 폴더 이름 규칙이 아니다: {lesson_dir.name}")
     errors = []
 
-    passage_dirs = {}
-    for d in lesson_dir.iterdir():
-        pm = re.match(r"^지문(\d+) · ", d.name)
-        if d.is_dir() and pm:
-            passage_dirs[int(pm.group(1))] = d
-        elif d.is_dir() and d.name == CORE_PASSAGE_DIR:
-            passage_dirs[1] = d  # 지문이 하나뿐인 레벨(네이비)은 번호 없는 폴더 하나
+    pdirs = passage_dirs(lesson_dir)
     passages = []
     files = []  # (원본, 키)
     for p in sorted(script["지문"], key=lambda x: int(x["지문ID"].rsplit("-P", 1)[1])):
         no = int(p["지문ID"].rsplit("-P", 1)[1])
         where = f"{code} 지문 {no}"
-        pdir = passage_dirs.get(no)
+        pdir = pdirs.get(no)
         if pdir is None:
             raise LessonError(f"{where}: 지문 폴더 없음")
         title = passage_title(code, p["제목"], where, errors)
@@ -156,15 +185,13 @@ def build_lesson(lesson_dir, script, code, book_dir, out, gaps, link, word_tests
         tracks = []
         for voice, name in VOICES.items():
             full = one_file(pdir / "1_지문 전체", f"* 전체 · 영어 · {name}.mp3", where)
-            sentence_files = sorted((pdir / "2_문장별").glob(f"*번 문장*· 영어 · {name}.mp3"),
-                                    key=lambda f: int(f.name.split("번", 1)[0]))
-            # 개수만 보면 빠진 번호와 겹친 번호("3번 문장 수정")가 서로 가려진다 → 번호가 정확히 1..n인지
-            numbers = [int(f.name.split("번", 1)[0]) for f in sentence_files]
-            if numbers != list(range(1, len(sentences) + 1)):
-                errors.append(f"{where} {voice}: 문장 파일 번호 {numbers} ≠ 1~{len(sentences)}")
+            try:
+                files_of_voice = sentence_files(pdir, name, len(sentences), f"{where} {voice}")
+            except ValueError as e:
+                errors.append(str(e))
                 continue
             duration = mp3_ms(full)
-            sentence_ms = [mp3_ms(f) for f in sentence_files]
+            sentence_ms = [mp3_ms(f) for f in files_of_voice]
             n = len(sentence_ms)
             if n == 0:
                 errors.append(f"{where} {voice}: 문장이 없다")
@@ -178,7 +205,7 @@ def build_lesson(lesson_dir, script, code, book_dir, out, gaps, link, word_tests
                 gaps.append((gap, f"{where} {voice}"))
                 if not GAP_MIN_MS <= gap <= GAP_MAX_MS:
                     errors.append(f"{where} {voice}: 문장 사이 간격 {gap:.0f}ms가 범위 밖")
-            key = f"audio/{code}/{code}_p{no}_{voice}.mp3"
+            key = passage_key(code, no, voice)
             files.append((full, key))
             tracks.append({"voice": voice, "fileKey": key, "durationMs": duration, "sentenceMs": sentence_ms})
         passages.append({
@@ -433,8 +460,7 @@ def main():
     (args.out / "manifest").mkdir(parents=True, exist_ok=True)
 
     # 레벨 폴더 아래 폴더는 모두 회차 폴더여야 한다. 이름 규칙이 다르면 조용히 건너뛰지 않고 실패로 보고한다
-    lessons = sorted(d for level in args.source.iterdir() if level.is_dir() and level.name[:1].isdigit()
-                     for d in level.iterdir() if d.is_dir())
+    lessons = find_lessons(args.source)
     try:
         word_tests = read_word_tests(args.word_test)
     except ValueError as e:  # 파일이 깨졌으면 회차별로 모을 이유가 없다

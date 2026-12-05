@@ -299,5 +299,66 @@ class PassageTitleTest(unittest.TestCase):
         self.assertIn("L3-B1-01 지문 4", self.errors[0])
 
 
+class FindFilesTest(unittest.TestCase):
+    """자료 찾기 함수(이슈 #110 — 여백 측정 스크립트와 함께 씀). 출력은 떼기 전과 같다"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_레벨_폴더_아래_폴더는_모두_회차로_정렬해_찾는다(self):
+        (self.root / "2_그린 Green" / "02회 · 둘").mkdir(parents=True)
+        (self.root / "2_그린 Green" / "01회 · 하나").mkdir(parents=True)
+        (self.root / "1_민트 Mint" / "보충1회 · 보충").mkdir(parents=True)
+        (self.root / "2_그린 Green" / "메모.txt").write_text("x", encoding="utf-8")
+        (self.root / "최종결과물" / "01회 · 아님").mkdir(parents=True)  # 숫자로 시작하지 않는 폴더는 레벨이 아니다
+        (self.root / "_목록.json").write_text("{}", encoding="utf-8")
+        found = [f"{d.parent.name}/{d.name}" for d in bm.find_lessons(self.root)]
+        self.assertEqual(["1_민트 Mint/보충1회 · 보충", "2_그린 Green/01회 · 하나", "2_그린 Green/02회 · 둘"], found)
+
+    def test_지문_폴더는_번호로_찾고_번호_없는_핵심_지문은_1번(self):
+        lesson = self.root / "01회 · 하나"
+        (lesson / "지문1 · 첫째").mkdir(parents=True)
+        (lesson / "지문2 · 둘째").mkdir()
+        (lesson / "단어").mkdir()
+        (lesson / "지문3 · 파일").write_text("x", encoding="utf-8")  # 폴더가 아니면 지문이 아니다
+        self.assertEqual({1: "지문1 · 첫째", 2: "지문2 · 둘째"},
+                         {no: d.name for no, d in bm.passage_dirs(lesson).items()})
+        navy = self.root / "01회 · 네이비"
+        (navy / bm.CORE_PASSAGE_DIR).mkdir(parents=True)
+        self.assertEqual({1: bm.CORE_PASSAGE_DIR}, {no: d.name for no, d in bm.passage_dirs(navy).items()})
+
+    def sentence(self, pdir, name):
+        mp3(pdir / "2_문장별" / name)
+
+    def test_문장_파일은_목소리별로_번호순(self):
+        pdir = self.root / "지문1 · 첫째"
+        for no in range(10, 0, -1):  # 글자순이면 10이 2보다 앞선다
+            self.sentence(pdir, f"{no}번 문장 · 영어 · 미국 여자.mp3")
+            self.sentence(pdir, f"{no}번 문장 · 영어 · 영국 남자.mp3")
+        files = bm.sentence_files(pdir, "미국 여자", 10, "X 지문 1 us_w")
+        self.assertEqual([], [f for f in files if "미국 여자" not in f.name])
+        self.assertEqual(list(range(1, 11)), [int(f.name.split("번")[0]) for f in files])
+
+    def test_문장_파일_번호가_빠지거나_겹치면_오류(self):
+        pdir = self.root / "지문1 · 첫째"
+        self.sentence(pdir, "1번 문장 · 영어 · 미국 여자.mp3")
+        self.sentence(pdir, "3번 문장 · 영어 · 미국 여자.mp3")
+        with self.assertRaises(ValueError) as e:
+            bm.sentence_files(pdir, "미국 여자", 2, "X 지문 1 us_w")
+        self.assertEqual("X 지문 1 us_w: 문장 파일 번호 [1, 3] ≠ 1~2", str(e.exception))
+        self.sentence(pdir, "2번 문장 · 영어 · 미국 여자.mp3")
+        self.sentence(pdir, "3번 문장 수정 · 영어 · 미국 여자.mp3")
+        with self.assertRaises(ValueError) as e:
+            bm.sentence_files(pdir, "미국 여자", 3, "X 지문 1 us_w")
+        self.assertIn("[1, 2, 3, 3]", str(e.exception))
+
+    def test_지문_음원_키(self):
+        self.assertEqual("audio/L2-B1-05/L2-B1-05_p1_us_w.mp3", bm.passage_key("L2-B1-05", 1, "us_w"))
+
+
 if __name__ == "__main__":
     unittest.main()
