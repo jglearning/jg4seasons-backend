@@ -104,6 +104,30 @@ class ParseTest(unittest.TestCase):
         self.assertEqual({"a/1.mp3": [(0.0, 400.0), (1250.0, None)], "a/2.mp3": [(0.0, 100.0)], "a/3.mp3": []},
                          mm.parse_silences(text))
 
+    def test_음수_시작은_0으로(self):
+        # mp3 앞 지연으로 첫 무음 시작이 음수로 찍혀도 앞 무음으로 본다(버리면 앞 무음 0으로 계산됨)
+        text = "#a/1.mp3\nsilence_start: -0.0013\nsilence_end: 0.1\n"
+        self.assertEqual({"a/1.mp3": [(0.0, 100.0)]}, mm.parse_silences(text))
+
+    def test_시작_없는_끝이나_끝_없이_다시_시작하면_오류(self):
+        for text in ("#a/1.mp3\nsilence_end: 0.1\n",
+                     "#a/1.mp3\nsilence_start: 0\nsilence_end: 0.1\nsilence_end: 0.3\n",
+                     "#a/1.mp3\nsilence_start: 0\nsilence_start: 0.5\n"):
+            with self.assertRaises(ValueError) as e:
+                mm.parse_silences(text)
+            self.assertIn("a/1.mp3", str(e.exception))
+
+    def test_grep_식은_음수와_지수_표기도_잡는다(self):
+        import re
+        lines = ["[Parsed_silencedetect_0 @ 0x1] silence_start: -0.0013",
+                 "[Parsed_silencedetect_0 @ 0x1] silence_end: 1.5e-05 | silence_duration: 1.5e-05",
+                 "[Parsed_silencedetect_0 @ 0x1] silence_start: 1.641208"]
+        found = [re.search(mm.SILENCE_GREP, line).group(0) for line in lines]
+        self.assertEqual(["silence_start: -0.0013", "silence_end: 1.5e-05", "silence_start: 1.641208"], found)
+        (s1, e1), (s2, e2) = mm.parse_silences("#a\n" + "\n".join(found))["a"]
+        self.assertEqual((0.0, 1641.208, None), (s1, s2, e2))
+        self.assertAlmostEqual(0.015, e1)
+
 
 class RunTest(unittest.TestCase):
     """main 전체: 자료 폴더는 지어낸 회차 하나(지문 1개, 문장 3개, 목소리 4개)"""
@@ -188,6 +212,18 @@ class RunTest(unittest.TestCase):
         self.assertTrue(self.table.exists())
         self.fake_ffmpeg([(1300.0, None)])  # 앞 무음 없음 → 모든 트랙 실패
         self.assertEqual(1, self.run_main())
+        self.assertFalse(self.table.exists())
+
+    def test_측정_중_예외가_나도_지난_표를_지운다(self):
+        # docker가 꺼졌거나 깨진 mp3: 실패 목록이 아니라 예외로 끝나도 지난 표로 manifest를 만들면 안 된다
+        self.assertEqual(0, self.run_main("--zero"))
+        self.assertTrue(self.table.exists())
+
+        def down(*_):
+            raise FileNotFoundError("docker")
+        mm.run_ffmpeg = down
+        with self.assertRaises(FileNotFoundError):
+            self.run_main()
         self.assertFalse(self.table.exists())
 
     def test_무음_기록이_빠진_파일이_있으면_실패(self):
