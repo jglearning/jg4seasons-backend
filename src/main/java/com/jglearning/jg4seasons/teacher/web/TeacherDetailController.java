@@ -148,6 +148,6 @@ public class TeacherDetailController {
                 Principals.academyId(jwt),
                 Principals.userId(jwt),
                 studentId,
-                request == null ? null : request.chosen());
+                request == null ? null : request.personalCode());
     }
 }

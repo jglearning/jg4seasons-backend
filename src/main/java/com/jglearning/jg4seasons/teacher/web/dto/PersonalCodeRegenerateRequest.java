@@ -14,8 +14,8 @@ public record PersonalCodeRegenerateRequest(
         @Nullable
         String personalCode) {
 
-    /** 지정한 번호, 지정 안 함이면 null */
-    public @Nullable String chosen() {
-        return personalCode == null || personalCode.isEmpty() ? null : personalCode;
+    /** 빈 문자열 = 지정 안 함. 접근자가 늘 정리된 값(null 또는 4자리)을 준다. @Pattern은 null을 통과시켜 검사 결과는 같다 */
+    public PersonalCodeRegenerateRequest {
+        personalCode = personalCode == null || personalCode.isEmpty() ? null : personalCode;
     }
 }

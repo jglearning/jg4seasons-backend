@@ -31,5 +31,11 @@ public record StudentCreateRequest(
                             + " 같은 요청 안 중복은 400, 학원에서 이미 쓰면 409 PERSONAL_CODE_TAKEN",
                     example = "0423")
             @Pattern(regexp = "^([0-9]{4})?$", message = "개인 코드는 숫자 4자리예요")
-            String personalCode) {}
+            String personalCode) {
+
+        /** 빈 문자열 = 지정 안 함(학교·학년의 "빈 값 = 없음"과 같은 규칙, ADR 0050). @Pattern은 null을 통과시켜 검사 결과는 같다 */
+        public StudentCreateItem {
+            personalCode = personalCode == null || personalCode.isEmpty() ? null : personalCode;
+        }
+    }
 }

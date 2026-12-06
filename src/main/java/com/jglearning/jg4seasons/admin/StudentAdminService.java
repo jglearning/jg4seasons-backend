@@ -38,7 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -91,7 +90,7 @@ public class StudentAdminService {
      */
     public StudentCreatedResponse create(long academyId, long actorId, long classId, StudentCreateRequest request) {
         List<NewStudent> newStudents = request.students().stream()
-                .map(s -> new NewStudent(s.name(), s.school(), s.grade(), chosenCode(s.personalCode())))
+                .map(s -> new NewStudent(s.name(), s.school(), s.grade(), s.personalCode()))
                 .toList();
         academies.lockForAdminWrite(academyId);
         staff.requireActiveAdmin(academyId, actorId);
@@ -196,11 +195,6 @@ public class StudentAdminService {
                             clazz == null ? null : new StudentSearchClass(clazz.id(), clazz.name()));
                 })
                 .toList());
-    }
-
-    /** 빈 문자열 = 지정 안 함(학교·학년의 "빈 값 = 없음"과 같은 규칙, ADR 0050). 형식은 요청 검사(@Pattern)가 이미 봤다 */
-    private static @Nullable String chosenCode(@Nullable String raw) {
-        return raw == null || raw.isEmpty() ? null : raw;
     }
 
     /** 같은 요청에서 두 학생에게 같은 번호 → 400, 두 번째 학생 칸. 빈 칸은 null로 바꾼 뒤라 여러 개여도 된다 */
