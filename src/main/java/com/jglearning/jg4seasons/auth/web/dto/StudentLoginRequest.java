@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.auth.web.dto;
 
+import com.jglearning.jg4seasons.auth.api.PersonalCodes;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -19,5 +20,12 @@ public record StudentLoginRequest(
                 description = "개인 코드. 문자열 숫자 4자리, 0으로 시작할 수 있다",
                 example = "0423")
         @NotNull
-        @Pattern(regexp = "^[0-9]{4}$", message = "개인 코드는 숫자 4자리예요")
-        String personalCode) {}
+        @Pattern(regexp = PersonalCodes.REGEXP, message = PersonalCodes.MESSAGE)
+        String personalCode) {
+
+    /** 평문 개인 코드를 남기지 않는다(ADR-22). 가입 코드는 반 공용이라 남긴다 */
+    @Override
+    public String toString() {
+        return "StudentLoginRequest[code=" + code + "]";
+    }
+}

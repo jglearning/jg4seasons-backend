@@ -5,6 +5,7 @@ import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.teacher.TeacherDetailService;
 import com.jglearning.jg4seasons.teacher.TeacherScheduleService;
 import com.jglearning.jg4seasons.teacher.TeacherStudentService;
+import com.jglearning.jg4seasons.teacher.web.dto.PersonalCodeRegenerateRequest;
 import com.jglearning.jg4seasons.teacher.web.dto.PersonalCodeResponse;
 import com.jglearning.jg4seasons.teacher.web.dto.SessionCancelRequest;
 import com.jglearning.jg4seasons.teacher.web.dto.SessionListResponse;
@@ -19,6 +20,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -134,10 +136,18 @@ public class TeacherDetailController {
             summary = "개인 코드 재발급",
             description = "교사는 담당 반에 지금 소속인 학생만, 관리자는 학원 안 어느 반이든 지금 소속인 학생 — 그 밖(다른 학원·담당 아님·퇴원·반 없음)은 404."
                     + " 새 코드(숫자 4자리, 0으로 시작 가능) 평문은 이 응답에서만(다시 볼 수 없음). 옛 코드는 바로 무효, 그 학생의 refresh는 모두 끊긴다"
-                    + "(남은 access는 최대 30분). 감사 로그. 요청한 교사가 비활성화됐으면 401. X-CSRF 필요")
+                    + "(남은 access는 최대 30분). 감사 로그. 요청한 교사가 비활성화됐으면 401. X-CSRF 필요. 본문(선택) personalCode로 새 번호를"
+                    + " 정할 수 있다(숫자 4자리, 본문·칸이 없거나 빈 문자열이면 무작위): 학원에서 이미 쓰는 번호(그 학생의 지금 번호 포함)는 409"
+                    + " PERSONAL_CODE_TAKEN, 아무것도 바뀌지 않는다. 담당 범위 404가 409보다 먼저. 감사 detail에 chosen: true(번호 없음)")
     @PostMapping("/api/v1/teacher/students/{studentId}/personal-code/regenerate")
     public PersonalCodeResponse regeneratePersonalCode(
-            @AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long studentId) {
-        return students.regeneratePersonalCode(Principals.academyId(jwt), Principals.userId(jwt), studentId);
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable @Positive long studentId,
+            @RequestBody(required = false) @Valid @Nullable PersonalCodeRegenerateRequest request) {
+        return students.regeneratePersonalCode(
+                Principals.academyId(jwt),
+                Principals.userId(jwt),
+                studentId,
+                request == null ? null : request.personalCode());
     }
 }

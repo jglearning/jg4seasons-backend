@@ -37,6 +37,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,17 +84,19 @@ public class StudentAdminService {
 
     /**
      * 반이 없으면 404, active가 아니면 409 CLASS_NOT_ACTIVE, 사용 기간 밖 403 LICENSE_INACTIVE·학생 수 초과 409 LICENSE_SEATS_FULL(ADR 0031) — 모두
-     * 아무도 만들지 않는다(트랜잭션 롤백). 학원 잠금이 동시 등록을 줄 세워 학생 수 한도를 지킨다
+     * 아무도 만들지 않는다(트랜잭션 롤백). 학원 잠금이 동시 등록을 줄 세워 학생 수 한도를 지킨다. 지정 개인 코드(ADR 0050): 관리자·반 범위 확인(401·404) 뒤
+     * 같은 요청 안 중복 400, 학원에서 이미 쓰면 auth가 409 PERSONAL_CODE_TAKEN(아무도 만들지 않음). 번호 409는 학생을 만들 때 나므로 반 상태·사용권 오류(등록
+     * 단계)보다 먼저 나온다
      */
     public StudentCreatedResponse create(long academyId, long actorId, long classId, StudentCreateRequest request) {
+        List<NewStudent> newStudents = request.students().stream()
+                .map(s -> new NewStudent(s.name(), s.school(), s.grade(), s.personalCode()))
+                .toList();
         academies.lockForAdminWrite(academyId);
         staff.requireActiveAdmin(academyId, actorId);
         roster.currentStudentIds(academyId, classId); // 다른 학원 반이면 학생을 만들기 전에 404
-        List<IssuedCode> issued = students.create(
-                academyId,
-                request.students().stream()
-                        .map(s -> new NewStudent(s.name(), s.school(), s.grade()))
-                        .toList());
+        requireDistinctCodes(newStudents);
+        List<IssuedCode> issued = students.create(academyId, newStudents);
         roster.enroll(
                 academyId, classId, issued.stream().map(IssuedCode::studentId).toList(), today(academyId));
         return new StudentCreatedResponse(
@@ -192,6 +195,17 @@ public class StudentAdminService {
                             clazz == null ? null : new StudentSearchClass(clazz.id(), clazz.name()));
                 })
                 .toList());
+    }
+
+    /** 같은 요청에서 두 학생에게 같은 번호 → 400, 두 번째 학생 칸. 빈 칸은 null로 바꾼 뒤라 여러 개여도 된다 */
+    private static void requireDistinctCodes(List<NewStudent> newStudents) {
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < newStudents.size(); i++) {
+            String code = newStudents.get(i).personalCode();
+            if (code != null && !seen.add(code)) {
+                throw ApiException.validation("students[" + i + "].personalCode", "같은 개인 코드를 두 학생에게 줄 수 없어요");
+            }
+        }
     }
 
     private LocalDate today(long academyId) {

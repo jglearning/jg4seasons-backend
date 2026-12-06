@@ -13,6 +13,11 @@ public enum AuthErrorCode implements ErrorCode {
     LOCKED(HttpStatus.LOCKED, "잠시 후 다시 시도해 주세요"),
     /** 교사 계정: 로그인 아이디가 이미 있다(전체 학원에서 고유) */
     LOGIN_ID_TAKEN(HttpStatus.CONFLICT, "이미 쓰고 있는 아이디예요"),
+    /**
+     * 등록(5.2)·한 명 재발급(4.8)에서 지정한 개인 코드를 학원 안에서 이미 쓴다(퇴원생·그 학생의 지금 번호 포함, ADR 0050). 등록은 확장 필드
+     * indexes(겹친 학생 항목 번호). 번호는 문구·확장 필드에 싣지 않는다
+     */
+    PERSONAL_CODE_TAKEN(HttpStatus.CONFLICT, "이미 쓰고 있는 개인 코드예요"),
     /** 교사 계정: 자기 계정 비활성화(학원에 관리자가 0명이 되지 않게) */
     SELF_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, "자기 계정은 바꿀 수 없는 항목이에요"),
     /** 가입 코드 확인·찍기 과다 */

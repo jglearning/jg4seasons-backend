@@ -24,6 +24,13 @@ public interface StudentAccounts {
      */
     List<IssuedCode> regenerate(long academyId, List<Long> studentIds);
 
+    /**
+     * 한 학생을 지정한 번호로 재발급(ADR 0050). 형식이 틀리면 IllegalArgumentException(호출자가 400으로 먼저 막음). 학원에서 쓰는 번호(그 학생의 지금
+     * 번호 포함)면 409 PERSONAL_CODE_TAKEN — 아무것도 바뀌지 않는다. 그 밖은 regenerate와 같다(학생 아님·다른 학원 404, 옛 번호 무효, refresh 모두
+     * 끊김)
+     */
+    IssuedCode regenerateAs(long academyId, long studentId, String personalCode);
+
     StudentAccount find(long academyId, long studentId);
 
     /** 그 학원 학생만, 이름 순(같으면 id 순). 학원 밖·없는 id는 빠진다 */

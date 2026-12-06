@@ -213,6 +213,164 @@ class StudentAccountsTest {
         assertThat(issued.personalCode()).isEqualTo("5555");
     }
 
+    private StudentAccountService withCodes(Integer... codes) {
+        return new StudentAccountService(
+                users,
+                identities,
+                hasher,
+                refreshTokens,
+                new PersonalCodeGenerator(PersonalCodeGeneratorTest.fixed(codes)),
+                clock);
+    }
+
+    private int userCount() {
+        return jdbc.queryForObject("select count(*) from `user` where academy_id = ?", Integer.class, academyId);
+    }
+
+    @Test
+    void 지정한_코드로_만들고_그_코드로_해시가_저장된다() {
+        IssuedCode issued = accounts.create(academyId, List.of(new NewStudent("가", null, null, "0423")))
+                .get(0);
+
+        assertThat(issued.personalCode()).isEqualTo("0423");
+        assertThat(identifierOf(issued.studentId())).isEqualTo(hasher.hash(academyId, "0423"));
+    }
+
+    @Test
+    void 비우면_무작위로_발급한다() {
+        IssuedCode issued = withCodes(6161)
+                .create(academyId, List.of(new NewStudent("가", null, null, null)))
+                .get(0);
+
+        assertThat(issued.personalCode()).isEqualTo("6161");
+    }
+
+    @Test
+    void 무작위는_같은_요청의_지정_코드를_피한다() {
+        // 앞 학생의 무작위 값이 뒤 학생의 지정 값을 가져가지 않아야 한다
+        List<IssuedCode> issued = withCodes(1111, 2222)
+                .create(academyId, List.of(new NewStudent("가", null, null), new NewStudent("나", null, null, "1111")));
+
+        assertThat(issued).extracting(IssuedCode::personalCode).containsExactly("2222", "1111");
+    }
+
+    @Test
+    void 학원에서_쓰는_코드를_지정하면_409이고_아무도_만들지_않는다() {
+        accounts.create(academyId, List.of(new NewStudent("가", null, null, "5555")));
+        accounts.create(academyId, List.of(new NewStudent("나", null, null, "6666")));
+        int before = userCount();
+
+        // 확인이 저장보다 먼저인지: 같은 트랜잭션 안 행 수로 본다
+        assertThatThrownBy(() -> accounts.create(
+                        academyId,
+                        List.of(
+                                new NewStudent("다", null, null),
+                                new NewStudent("라", null, null, "5555"),
+                                new NewStudent("마", null, null, "7777"),
+                                new NewStudent("바", null, null, "6666"))))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.errorCode()).isEqualTo(AuthErrorCode.PERSONAL_CODE_TAKEN);
+                    assertThat(e.extensions()).containsEntry("indexes", List.of(1, 3));
+                    // 평문 번호는 문구·확장 필드에 없다
+                    assertThat(e.getMessage()).doesNotContain("5555").doesNotContain("6666");
+                    assertThat(e.extensions().values().toString())
+                            .doesNotContain("5555")
+                            .doesNotContain("6666");
+                });
+        assertThat(userCount()).isEqualTo(before);
+    }
+
+    @Test
+    void 퇴원생의_코드도_사용_중이다() {
+        IssuedCode left = accounts.create(academyId, List.of(new NewStudent("가", null, null, "8080")))
+                .get(0);
+        accounts.change(
+                academyId,
+                left.studentId(),
+                new StudentChange(
+                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(AccountStatus.INACTIVE)));
+
+        assertCode(
+                () -> accounts.create(academyId, List.of(new NewStudent("나", null, null, "8080"))),
+                AuthErrorCode.PERSONAL_CODE_TAKEN);
+    }
+
+    @Test
+    void 다른_학원의_같은_숫자는_지정할_수_있다() {
+        long other = data.academy("다른 학원");
+        accounts.create(other, List.of(new NewStudent("가", null, null, "3333")));
+
+        IssuedCode issued = accounts.create(academyId, List.of(new NewStudent("나", null, null, "3333")))
+                .get(0);
+
+        assertThat(issued.personalCode()).isEqualTo("3333");
+    }
+
+    @Test
+    void 같은_묶음에_같은_지정_코드는_IllegalArgumentException() {
+        // 요청 안 중복은 admin이 400으로 먼저 막는다 — auth는 호출자 버그로 방어만
+        assertThatThrownBy(() -> accounts.create(
+                        academyId,
+                        List.of(new NewStudent("가", null, null, "1212"), new NewStudent("나", null, null, "1212"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageNotContaining("1212");
+    }
+
+    @Test
+    void 지정_코드_형식이_틀리면_IllegalArgumentException이고_메시지에_값이_없다() {
+        for (String bad : List.of("123", "12345", "12a4", "１２３４", "", " 123")) {
+            assertThatThrownBy(() -> new NewStudent("가", null, null, bad))
+                    .as(bad)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .satisfies(e -> {
+                        if (!bad.isEmpty()) {
+                            assertThat(e.getMessage()).doesNotContain(bad);
+                        }
+                    });
+        }
+    }
+
+    @Test
+    void 번호를_정해_재발급하면_그_번호로_바뀐다() {
+        IssuedCode before = accounts.create(academyId, List.of(new NewStudent("가", null, null, "1111")))
+                .get(0);
+
+        IssuedCode after = accounts.regenerateAs(academyId, before.studentId(), "0423");
+
+        assertThat(after.studentId()).isEqualTo(before.studentId());
+        assertThat(after.personalCode()).isEqualTo("0423");
+        assertThat(identifierOf(before.studentId())).isEqualTo(hasher.hash(academyId, "0423"));
+    }
+
+    @Test
+    void 지금_자기_번호로_재발급하면_409() {
+        IssuedCode before = accounts.create(academyId, List.of(new NewStudent("가", null, null, "1111")))
+                .get(0);
+
+        assertCode(
+                () -> accounts.regenerateAs(academyId, before.studentId(), "1111"), AuthErrorCode.PERSONAL_CODE_TAKEN);
+    }
+
+    @Test
+    void 다른_학생이_쓰는_번호로_재발급하면_409이고_그대로다() {
+        accounts.create(academyId, List.of(new NewStudent("가", null, null, "2222")));
+        IssuedCode target = accounts.create(academyId, List.of(new NewStudent("나", null, null, "3333")))
+                .get(0);
+
+        assertCode(
+                () -> accounts.regenerateAs(academyId, target.studentId(), "2222"), AuthErrorCode.PERSONAL_CODE_TAKEN);
+        assertThat(identifierOf(target.studentId())).isEqualTo(hasher.hash(academyId, "3333"));
+    }
+
+    @Test
+    void 다른_학원_학생을_번호를_정해_재발급하면_404() {
+        long other = data.academy("다른 학원");
+        IssuedCode stranger =
+                accounts.create(other, List.of(new NewStudent("가", null, null))).get(0);
+
+        assertCode(() -> accounts.regenerateAs(academyId, stranger.studentId(), "0423"), CommonErrorCode.NOT_FOUND);
+    }
+
     @Test
     void 이름이_공백만이거나_30자를_넘으면_400이고_아무도_만들지_않는다() {
         Integer before = jdbc.queryForObject("select count(*) from `user`", Integer.class);
@@ -258,6 +416,20 @@ class StudentAccountsTest {
         refreshTokens.create(other.studentId(), "phone", SessionTtl.STUDENT_REFRESH);
 
         accounts.regenerate(academyId, List.of(target.studentId()));
+
+        assertThat(revoked(target.studentId())).isTrue();
+        assertThat(revoked(other.studentId())).isFalse();
+    }
+
+    @Test
+    void 번호를_정해_재발급해도_그_학생의_refresh가_모두_끊기고_다른_학생은_그대로() {
+        IssuedCode target = createOne("김민준");
+        IssuedCode other = createOne("이서연");
+        refreshTokens.create(target.studentId(), "phone", SessionTtl.STUDENT_REFRESH);
+        refreshTokens.create(target.studentId(), "tablet", SessionTtl.STUDENT_REFRESH);
+        refreshTokens.create(other.studentId(), "phone", SessionTtl.STUDENT_REFRESH);
+
+        accounts.regenerateAs(academyId, target.studentId(), "0423");
 
         assertThat(revoked(target.studentId())).isTrue();
         assertThat(revoked(other.studentId())).isFalse();

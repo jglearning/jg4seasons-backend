@@ -145,6 +145,21 @@ class StudentAdminContractTest {
     }
 
     @Test
+    void 지정_코드_형식이_틀리면_400() {
+        String url = "/api/v1/admin/classes/1/students";
+        // 숫자 4자리 문자열만: 짧음·김·글자 섞임·전각 숫자·앞 공백
+        for (String bad : List.of("\"123\"", "\"12345\"", "\"12a4\"", "\"１２３４\"", "\" 123\"", "\"  \"")) {
+            assertValidation(
+                    asAdmin(HttpMethod.POST, url, "{\"students\":[{\"name\":\"a\",\"personalCode\":" + bad + "}]}"),
+                    "students[0].personalCode");
+        }
+        // 문자열 칸에 숫자는 엄격 JSON이 막는다(0으로 시작하는 번호가 사라지지 않게)
+        MvcTestResult number = asAdmin(HttpMethod.POST, url, "{\"students\":[{\"name\":\"a\",\"personalCode\":1234}]}");
+        assertThat(number).hasStatus(400);
+        assertThat(number).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");
+    }
+
+    @Test
     void 명세에_없는_칸은_400() {
         // 학생 개인정보는 이름·학교·학년만 — 전화 같은 칸은 받지 않는다
         MvcTestResult result = asAdmin(

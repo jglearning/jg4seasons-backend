@@ -14,6 +14,7 @@ import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import com.jglearning.jg4seasons.teacher.web.dto.PersonalCodeResponse;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,7 +46,12 @@ public class TeacherStudentService {
         this.auditLogger = auditLogger;
     }
 
-    public PersonalCodeResponse regeneratePersonalCode(long academyId, long actorId, long studentId) {
+    /**
+     * chosenCode: 지정한 새 번호(ADR 0050), null이면 무작위. 범위 확인(404)을 번호 확인(409)보다 먼저 한다 — 담당 아닌 학생에게 번호를 넣어 보며 그 번호를
+     * 쓰는지 알아낼 수 없게. 감사 detail에는 지정 여부(chosen)만
+     */
+    public PersonalCodeResponse regeneratePersonalCode(
+            long academyId, long actorId, long studentId, @Nullable String chosenCode) {
         academies.lockForAdminWrite(academyId);
         StaffRole role = staff.requireActiveStaff(academyId, actorId);
         boolean allowed = switch (role) {
@@ -55,14 +61,16 @@ public class TeacherStudentService {
         if (!allowed) {
             throw new ApiException(CommonErrorCode.NOT_FOUND, "담당 반 학생이 아니에요");
         }
-        IssuedCode issued = students.regenerate(academyId, List.of(studentId)).get(0);
+        IssuedCode issued = chosenCode == null
+                ? students.regenerate(academyId, List.of(studentId)).get(0)
+                : students.regenerateAs(academyId, studentId, chosenCode);
         auditLogger.record(
                 academyId,
                 actorId,
                 AuditAction.PERSONAL_CODE_REGENERATE,
                 AuditTarget.STUDENT,
                 studentId,
-                Map.of("via", "teacher"));
+                chosenCode == null ? Map.of("via", "teacher") : Map.of("via", "teacher", "chosen", true));
         return new PersonalCodeResponse(issued.studentId(), issued.name(), issued.personalCode());
     }
 }

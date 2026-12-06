@@ -302,6 +302,16 @@ class RosterImportCheckTest {
     }
 
     @Test
+    void 명단_가져오기는_개인_코드를_받지_않는다() {
+        // 학생 등록(5.2)과 달리 지정 칸이 없다(ADR 0050) — 보내면 무시하지 않고 400
+        MvcTestResult result = check(
+                "[{\"existingClassId\":" + greenId + ",\"students\":[{\"name\":\"가\",\"personalCode\":\"0423\"}]}]");
+
+        assertThat(result).hasStatus(400);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");
+    }
+
+    @Test
     void 형식_오류는_400() {
         MvcTestResult result =
                 check("[{\"existingClassId\":" + greenId + ",\"students\":" + studentsJson("가", 51) + "}]");
