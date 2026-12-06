@@ -331,6 +331,47 @@ class StudentAccountsTest {
     }
 
     @Test
+    void 번호를_정해_재발급하면_그_번호로_바뀐다() {
+        IssuedCode before = accounts.create(academyId, List.of(new NewStudent("가", null, null, "1111")))
+                .get(0);
+
+        IssuedCode after = accounts.regenerateAs(academyId, before.studentId(), "0423");
+
+        assertThat(after.studentId()).isEqualTo(before.studentId());
+        assertThat(after.personalCode()).isEqualTo("0423");
+        assertThat(identifierOf(before.studentId())).isEqualTo(hasher.hash(academyId, "0423"));
+    }
+
+    @Test
+    void 지금_자기_번호로_재발급하면_409() {
+        IssuedCode before = accounts.create(academyId, List.of(new NewStudent("가", null, null, "1111")))
+                .get(0);
+
+        assertCode(
+                () -> accounts.regenerateAs(academyId, before.studentId(), "1111"), AuthErrorCode.PERSONAL_CODE_TAKEN);
+    }
+
+    @Test
+    void 다른_학생이_쓰는_번호로_재발급하면_409이고_그대로다() {
+        accounts.create(academyId, List.of(new NewStudent("가", null, null, "2222")));
+        IssuedCode target = accounts.create(academyId, List.of(new NewStudent("나", null, null, "3333")))
+                .get(0);
+
+        assertCode(
+                () -> accounts.regenerateAs(academyId, target.studentId(), "2222"), AuthErrorCode.PERSONAL_CODE_TAKEN);
+        assertThat(identifierOf(target.studentId())).isEqualTo(hasher.hash(academyId, "3333"));
+    }
+
+    @Test
+    void 다른_학원_학생을_번호를_정해_재발급하면_404() {
+        long other = data.academy("다른 학원");
+        IssuedCode stranger =
+                accounts.create(other, List.of(new NewStudent("가", null, null))).get(0);
+
+        assertCode(() -> accounts.regenerateAs(academyId, stranger.studentId(), "0423"), CommonErrorCode.NOT_FOUND);
+    }
+
+    @Test
     void 이름이_공백만이거나_30자를_넘으면_400이고_아무도_만들지_않는다() {
         Integer before = jdbc.queryForObject("select count(*) from `user`", Integer.class);
 

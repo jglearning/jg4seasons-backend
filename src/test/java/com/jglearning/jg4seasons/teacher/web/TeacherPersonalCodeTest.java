@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import com.jglearning.jg4seasons.IntegrationTest;
+import com.jglearning.jg4seasons.PlainCodeOutput;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.UserRole;
@@ -18,7 +19,10 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -28,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 4.8 교사 개인 코드 재발급(T-04): 담당 반 학생만(관리자는 학원 안 소속 학생 전부 — 결정 K). 새 코드로 실제 입장까지 본다. */
 @IntegrationTest
 @Transactional
+@ExtendWith(OutputCaptureExtension.class)
 class TeacherPersonalCodeTest {
 
     /** 학생 로그인 잠금 카운터((반, IP), 인메모리)가 테스트끼리 섞이지 않게 요청마다 다른 IP */
@@ -87,6 +92,114 @@ class TeacherPersonalCodeTest {
 
     private MvcTestResult regenerate(long studentId) {
         return regenerate(teacherId, UserRole.TEACHER, studentId);
+    }
+
+    /** 본문을 실어 재발급(ADR 0050) */
+    private MvcTestResult regenerateWith(long studentId, String body) {
+        return mvc.post()
+                .uri("/api/v1/teacher/students/" + studentId + "/personal-code/regenerate")
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId), AuthCookieSupport.csrf())
+                .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
+    }
+
+    private IssuedCode studentWith(long classId, String name, String code) {
+        IssuedCode issued = students.create(academyId, List.of(new NewStudent(name, null, null, code)))
+                .get(0);
+        em.flush();
+        data.enroll(classId, issued.studentId());
+        return issued;
+    }
+
+    @Test
+    void 번호를_정해_재발급하면_그_번호로_입장되고_옛_번호는_401() throws Exception {
+        IssuedCode before = studentWith(taughtClass, "김민준", "1111");
+
+        MvcTestResult result = regenerateWith(before.studentId(), "{\"personalCode\":\"0423\"}");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.personalCode").isEqualTo("0423");
+        assertThat(login(taughtCode, "0423")).hasStatusOk();
+        assertThat(login(taughtCode, "1111")).hasStatus(401);
+    }
+
+    @Test
+    void 본문이_없거나_칸이_없거나_비면_무작위() throws Exception {
+        IssuedCode a = student(academyId, taughtClass, "가");
+        IssuedCode b = student(academyId, taughtClass, "나");
+        IssuedCode c = student(academyId, taughtClass, "다");
+
+        for (MvcTestResult result : List.of(
+                regenerate(a.studentId()),
+                regenerateWith(b.studentId(), "{}"),
+                regenerateWith(c.studentId(), "{\"personalCode\":\"\"}"))) {
+            assertThat(result).hasStatusOk();
+            String code = read(result, "$.personalCode");
+            assertThat(code).matches("[0-9]{4}");
+        }
+    }
+
+    @Test
+    void 사용_중인_번호면_409이고_옛_번호로_계속_입장된다(CapturedOutput output) throws Exception {
+        studentWith(otherClass, "이서연", "0423");
+        IssuedCode target = studentWith(taughtClass, "김민준", "1111");
+        int mark = output.getAll().length();
+
+        MvcTestResult result = regenerateWith(target.studentId(), "{\"personalCode\":\"0423\"}");
+        String during = output.getAll().substring(mark);
+
+        assertThat(result).hasStatus(409);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("PERSONAL_CODE_TAKEN");
+        String detail = read(result, "$.detail");
+        String title = read(result, "$.title");
+        assertThat(detail + title).doesNotContain("0423");
+        assertThat(during).contains("PERSONAL_CODE_TAKEN"); // 이 요청의 4xx 로그를 잡았는지
+        assertThat(PlainCodeOutput.printsCode(during, "0423")).as("로그에 평문 번호").isFalse();
+        assertThat(login(taughtCode, "1111")).hasStatusOk();
+        assertThat(auditCount()).isZero();
+    }
+
+    @Test
+    void 번호_형식이_틀리면_400() {
+        IssuedCode target = student(academyId, taughtClass, "김민준");
+
+        for (String bad : List.of("\"123\"", "\"１２３４\"", "\" 123\"", "1234")) {
+            MvcTestResult result = regenerateWith(target.studentId(), "{\"personalCode\":" + bad + "}");
+            assertThat(result).as(bad).hasStatus(400);
+            assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");
+        }
+        assertThat(regenerateWith(target.studentId(), "{\"personalCode\":\"12a4\"}"))
+                .bodyJson()
+                .extractingPath("$.errors[0].field")
+                .isEqualTo("personalCode");
+    }
+
+    @Test
+    void 담당하지_않는_반_학생은_번호를_정해도_404() {
+        // 409보다 404가 먼저: 담당 아닌 학생에게 번호를 넣어 보며 그 번호를 쓰는지 알아낼 수 없게
+        IssuedCode other = studentWith(otherClass, "이서연", "5555");
+        studentWith(otherClass, "박지호", "6666");
+
+        assertNotFound(regenerateWith(other.studentId(), "{\"personalCode\":\"6666\"}"));
+    }
+
+    @Test
+    void 번호를_정하면_감사_detail에_chosen만_남는다() throws Exception {
+        IssuedCode before = studentWith(taughtClass, "김민준", "1111");
+
+        regenerateWith(before.studentId(), "{\"personalCode\":\"0423\"}");
+        em.flush();
+
+        String detail = jdbc.queryForObject(
+                "select detail from audit_log where academy_id = ? and target_id = ?",
+                String.class,
+                academyId,
+                before.studentId());
+        assertThat(JsonPath.<Boolean>read(detail, "$.chosen")).isTrue();
+        assertThat(JsonPath.<String>read(detail, "$.via")).isEqualTo("teacher");
+        assertThat(detail).doesNotContain("0423");
     }
 
     private MvcTestResult login(String code, String personalCode) {
@@ -228,6 +341,9 @@ class TeacherPersonalCodeTest {
         assertThat(row.get("target_type")).isEqualTo("student");
         assertThat(((Number) row.get("target_id")).longValue()).isEqualTo(before.studentId());
         assertThat(JsonPath.<String>read(row.get("detail").toString(), "$.via")).isEqualTo("teacher");
+        // 무작위 재발급에는 chosen이 없다(지정했을 때만 — ADR 0050)
+        assertThat(JsonPath.<Map<String, Object>>read(row.get("detail").toString(), "$"))
+                .doesNotContainKey("chosen");
         assertThat(row.get("detail").toString()).doesNotContain(newCode);
     }
 

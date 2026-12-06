@@ -4,6 +4,7 @@ import com.jglearning.jg4seasons.auth.api.AcademyStudents;
 import com.jglearning.jg4seasons.auth.api.AccountStatus;
 import com.jglearning.jg4seasons.auth.api.IssuedCode;
 import com.jglearning.jg4seasons.auth.api.NewStudent;
+import com.jglearning.jg4seasons.auth.api.PersonalCodes;
 import com.jglearning.jg4seasons.auth.api.StudentAccount;
 import com.jglearning.jg4seasons.auth.api.StudentAccounts;
 import com.jglearning.jg4seasons.auth.api.StudentChange;
@@ -139,6 +140,29 @@ class StudentAccountService implements StudentAccounts {
         }
         // 마지막에: killAllOf는 flush 뒤 영속성 컨텍스트를 비운다
         studentIds.forEach(refreshTokens::killAllOf);
+        return issued;
+    }
+
+    @Override
+    public IssuedCode regenerateAs(long academyId, long studentId, String personalCode) {
+        PersonalCodes.requireFormat(personalCode);
+        User user = users.findByAcademyIdAndId(academyId, studentId)
+                .filter(StudentAccountService::isStudent)
+                .orElseThrow(StudentAccountService::notFound);
+        String hash = hasher.hash(academyId, personalCode);
+        // 그 학생의 지금 번호도 여기 걸린다 — 재발급은 새 번호(ADR 0050)
+        if (identities.existsByProviderAndIdentifier(AuthProvider.PERSONAL_CODE, hash)) {
+            throw new ApiException(AuthErrorCode.PERSONAL_CODE_TAKEN, "이미 쓰고 있는 개인 코드예요. 다른 번호를 골라 주세요");
+        }
+        Optional<AuthIdentity> identity = identities.findByUserIdAndProvider(studentId, AuthProvider.PERSONAL_CODE);
+        Instant now = issuedAt();
+        if (identity.isPresent()) {
+            identity.get().reissuePersonalCode(hash, now);
+        } else {
+            identities.save(AuthIdentity.personalCode(studentId, hash, now));
+        }
+        IssuedCode issued = new IssuedCode(studentId, user.getName(), personalCode);
+        refreshTokens.killAllOf(studentId); // 마지막에(영속성 컨텍스트를 비운다)
         return issued;
     }
 
