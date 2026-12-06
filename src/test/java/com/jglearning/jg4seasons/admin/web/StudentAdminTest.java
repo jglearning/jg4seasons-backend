@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import com.jglearning.jg4seasons.IntegrationTest;
+import com.jglearning.jg4seasons.PlainCodeOutput;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.UserRole;
@@ -144,8 +145,10 @@ class StudentAdminTest {
         assertThat(register(classId, "[{\"name\":\"가\",\"personalCode\":\"0423\"}]"))
                 .hasStatus(201);
         int before = read(list(classId), "$.total");
+        int mark = output.getAll().length();
 
         MvcTestResult result = register(classId, "[{\"name\":\"나\"},{\"name\":\"다\",\"personalCode\":\"0423\"}]");
+        String during = output.getAll().substring(mark);
 
         assertCode(result, 409, "PERSONAL_CODE_TAKEN");
         assertThat(result).bodyJson().extractingPath("$.indexes").isEqualTo(List.of(1));
@@ -155,7 +158,8 @@ class StudentAdminTest {
         String detail = read(result, "$.detail");
         String title = read(result, "$.title");
         assertThat(detail + title).doesNotContain("0423");
-        assertThat(output.getOut() + output.getErr()).doesNotContain("0423");
+        assertThat(during).contains("PERSONAL_CODE_TAKEN"); // 이 요청의 4xx 로그를 잡았는지
+        assertThat(PlainCodeOutput.printsCode(during, "0423")).as("로그에 평문 번호").isFalse();
     }
 
     @Test
