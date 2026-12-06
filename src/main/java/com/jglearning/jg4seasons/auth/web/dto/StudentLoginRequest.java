@@ -21,4 +21,11 @@ public record StudentLoginRequest(
                 example = "0423")
         @NotNull
         @Pattern(regexp = PersonalCodes.REGEXP, message = PersonalCodes.MESSAGE)
-        String personalCode) {}
+        String personalCode) {
+
+    /** 평문 개인 코드를 남기지 않는다(ADR-22). 가입 코드는 반 공용이라 남긴다 */
+    @Override
+    public String toString() {
+        return "StudentLoginRequest[code=" + code + "]";
+    }
+}

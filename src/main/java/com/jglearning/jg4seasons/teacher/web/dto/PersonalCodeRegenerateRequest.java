@@ -19,4 +19,10 @@ public record PersonalCodeRegenerateRequest(
     public PersonalCodeRegenerateRequest {
         personalCode = personalCode == null || personalCode.isEmpty() ? null : personalCode;
     }
+
+    /** 평문 번호를 남기지 않는다(ADR-22) */
+    @Override
+    public String toString() {
+        return "PersonalCodeRegenerateRequest[chosenCode=" + (personalCode != null) + "]";
+    }
 }
