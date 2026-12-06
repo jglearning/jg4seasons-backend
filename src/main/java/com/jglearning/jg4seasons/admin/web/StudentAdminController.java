@@ -56,6 +56,7 @@ public class StudentAdminController {
                     + " 아닌 반은 409 CLASS_NOT_ACTIVE — 둘 다 아무도 만들지 않는다. 학생마다 personalCode를 지정할 수 있다(숫자 4자리, 없거나"
                     + " 빈 문자열이면 무작위): 같은 요청 안 중복은 400(errors[].field = students[i].personalCode), 학원에서 이미 쓰는"
                     + " 번호(퇴원생 포함)는 409 PERSONAL_CODE_TAKEN + 확장 필드 indexes(겹친 학생 항목 번호, 0부터) — 아무도 만들지 않는다."
+                    + " 오류 순서: 404 → 400 중복 → 409 PERSONAL_CODE_TAKEN → 반 상태·사용권 오류(번호를 고쳐 다시 보내면 반 상태 오류가 날 수 있음)."
                     + " X-CSRF 필요")
     @PostMapping("/classes/{id}/students")
     @ResponseStatus(HttpStatus.CREATED)

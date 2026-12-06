@@ -85,17 +85,18 @@ public class StudentAdminService {
 
     /**
      * 반이 없으면 404, active가 아니면 409 CLASS_NOT_ACTIVE, 사용 기간 밖 403 LICENSE_INACTIVE·학생 수 초과 409 LICENSE_SEATS_FULL(ADR 0031) — 모두
-     * 아무도 만들지 않는다(트랜잭션 롤백). 학원 잠금이 동시 등록을 줄 세워 학생 수 한도를 지킨다. 지정 개인 코드(ADR 0050): 같은 요청 안 중복은 잠금 전에
-     * 400, 학원에서 이미 쓰면 auth가 409 PERSONAL_CODE_TAKEN(아무도 만들지 않음)
+     * 아무도 만들지 않는다(트랜잭션 롤백). 학원 잠금이 동시 등록을 줄 세워 학생 수 한도를 지킨다. 지정 개인 코드(ADR 0050): 관리자·반 범위 확인(401·404) 뒤
+     * 같은 요청 안 중복 400, 학원에서 이미 쓰면 auth가 409 PERSONAL_CODE_TAKEN(아무도 만들지 않음). 번호 409는 학생을 만들 때 나므로 반 상태·사용권 오류(등록
+     * 단계)보다 먼저 나온다
      */
     public StudentCreatedResponse create(long academyId, long actorId, long classId, StudentCreateRequest request) {
         List<NewStudent> newStudents = request.students().stream()
                 .map(s -> new NewStudent(s.name(), s.school(), s.grade(), chosenCode(s.personalCode())))
                 .toList();
-        requireDistinctCodes(newStudents);
         academies.lockForAdminWrite(academyId);
         staff.requireActiveAdmin(academyId, actorId);
         roster.currentStudentIds(academyId, classId); // 다른 학원 반이면 학생을 만들기 전에 404
+        requireDistinctCodes(newStudents);
         List<IssuedCode> issued = students.create(academyId, newStudents);
         roster.enroll(
                 academyId, classId, issued.stream().map(IssuedCode::studentId).toList(), today(academyId));

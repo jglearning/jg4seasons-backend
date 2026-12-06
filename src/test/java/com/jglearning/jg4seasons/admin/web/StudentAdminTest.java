@@ -256,6 +256,13 @@ class StudentAdminTest {
         assertCode(list(otherClass), 404, "NOT_FOUND");
         assertCode(register(otherClass, "[{\"name\":\"김민준\"}]"), 404, "NOT_FOUND");
         assertCode(regenerate(otherClass, "[" + otherStudent + "]"), 404, "NOT_FOUND");
+        // 범위 확인이 지정 번호 검사보다 먼저(ADR 0050 — 4.8과 같은 순서)
+        assertCode(
+                register(
+                        otherClass,
+                        "[{\"name\":\"가\",\"personalCode\":\"1111\"},{\"name\":\"나\",\"personalCode\":\"1111\"}]"),
+                404,
+                "NOT_FOUND");
     }
 
     @Test
