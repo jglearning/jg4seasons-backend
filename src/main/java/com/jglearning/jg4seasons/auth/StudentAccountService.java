@@ -34,7 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 학생 계정과 개인 코드(ADR-22). 평문 코드는 IssuedCode로 돌려줄 뿐 필드·로그에 남기지 않는다.
  *
  * <p>코드 고르기: 한 묶음에서 이미 낸 코드와 묶음 학생들의 옛 코드, 그 학원에서 지금 쓰는 코드(HMAC으로 확인)를 피한다 — 옛 코드가 같은 묶음의 다른 학생에게
- * 넘어가면 새어 나간 옛 코드로 그 학생 계정에 들어갈 수 있다. refresh 끊기(killAllOf)는 영속성 컨텍스트를 비우므로 엔티티 변경을 다 끝낸 뒤 마지막에 부른다.
+ * 넘어가면 새어 나간 옛 코드로 그 학생 계정에 들어갈 수 있다. 등록 때 지정한 코드(ADR 0050)는 무작위 발급 전에 학원 사용 여부를 확인하고 무작위가 피하게
+ * 예약한다. refresh 끊기(killAllOf)는 영속성 컨텍스트를 비우므로 엔티티 변경을 다 끝낸 뒤 마지막에 부른다.
  */
 @Service
 @Transactional
@@ -73,14 +74,36 @@ class StudentAccountService implements StudentAccounts {
                 .map(s -> new NewStudent(
                         name(s.name()),
                         optional(s.school(), "school", SCHOOL_MAX),
-                        optional(s.grade(), "grade", GRADE_MAX)))
+                        optional(s.grade(), "grade", GRADE_MAX),
+                        s.personalCode()))
                 .toList();
+        // 지정 코드(ADR 0050)는 저장 전에 모두 확인하고 예약한다 — 앞 학생의 무작위 값이 뒤 학생의 지정 값을 가져가지 않게
+        Set<String> chosenHashes = new HashSet<>();
+        List<Integer> taken = new ArrayList<>();
+        for (int i = 0; i < cleaned.size(); i++) {
+            String chosen = cleaned.get(i).personalCode();
+            if (chosen == null) {
+                continue;
+            }
+            String hash = hasher.hash(academyId, chosen);
+            if (!chosenHashes.add(hash)) {
+                // 요청 안 중복은 호출자가 400으로 먼저 막는다 — 여기 오면 호출자 버그
+                throw new IllegalArgumentException("같은 묶음에 같은 개인 코드를 지정했다");
+            }
+            if (identities.existsByProviderAndIdentifier(AuthProvider.PERSONAL_CODE, hash)) {
+                taken.add(i);
+            }
+        }
+        if (!taken.isEmpty()) {
+            throw new ApiException(AuthErrorCode.PERSONAL_CODE_TAKEN, "이미 쓰고 있는 개인 코드예요. 다른 번호를 골라 주세요")
+                    .with("indexes", List.copyOf(taken));
+        }
         Instant now = issuedAt();
-        CodePicker picker = new CodePicker(academyId, Set.of());
+        CodePicker picker = new CodePicker(academyId, chosenHashes);
         List<IssuedCode> issued = new ArrayList<>(cleaned.size());
         for (NewStudent student : cleaned) {
             User user = users.save(User.student(academyId, student.name(), student.school(), student.grade()));
-            String code = picker.next();
+            String code = student.personalCode() != null ? student.personalCode() : picker.next();
             identities.save(AuthIdentity.personalCode(user.getId(), hasher.hash(academyId, code), now));
             issued.add(new IssuedCode(user.getId(), user.getName(), code));
         }
