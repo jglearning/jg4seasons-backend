@@ -17,7 +17,10 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 5.2 학생 관리(A-02) 실제 동작: 등록·반 목록·개인 코드 재발급. 발급한 코드로 실제 입장까지 본다. */
 @IntegrationTest
 @Transactional
+@ExtendWith(OutputCaptureExtension.class)
 class StudentAdminTest {
 
     /** 학생 로그인 잠금 카운터((반, IP), 인메모리)가 테스트끼리 섞이지 않게 요청마다 다른 IP */
@@ -121,6 +125,61 @@ class StudentAdminTest {
     private static void assertCode(MvcTestResult result, int status, String code) {
         assertThat(result).hasStatus(status);
         assertThat(result).bodyJson().extractingPath("$.code").isEqualTo(code);
+    }
+
+    @Test
+    void 지정한_코드로_등록하면_그_코드로_입장한다() throws Exception {
+        MvcTestResult created = register(classId, "[{\"name\":\"김민준\",\"personalCode\":\"0423\"}]");
+
+        assertThat(created).hasStatus(201);
+        assertThat(created)
+                .bodyJson()
+                .extractingPath("$.created[0].personalCode")
+                .isEqualTo("0423");
+        assertThat(login(accessCode, "0423")).hasStatusOk();
+    }
+
+    @Test
+    void 사용_중인_코드면_409이고_아무도_등록되지_않는다(CapturedOutput output) throws Exception {
+        assertThat(register(classId, "[{\"name\":\"가\",\"personalCode\":\"0423\"}]"))
+                .hasStatus(201);
+        int before = read(list(classId), "$.total");
+
+        MvcTestResult result = register(classId, "[{\"name\":\"나\"},{\"name\":\"다\",\"personalCode\":\"0423\"}]");
+
+        assertCode(result, 409, "PERSONAL_CODE_TAKEN");
+        assertThat(result).bodyJson().extractingPath("$.indexes").isEqualTo(List.of(1));
+        int after = read(list(classId), "$.total");
+        assertThat(after).isEqualTo(before);
+        // requestId(무작위 hex)에 우연히 들어갈 수 있어 본문 전체가 아니라 사람이 읽는 칸만 본다
+        String detail = read(result, "$.detail");
+        String title = read(result, "$.title");
+        assertThat(detail + title).doesNotContain("0423");
+        assertThat(output.getOut() + output.getErr()).doesNotContain("0423");
+    }
+
+    @Test
+    void 비우면_무작위_발급() throws Exception {
+        MvcTestResult result = register(
+                classId,
+                "[{\"name\":\"가\"},{\"name\":\"나\",\"personalCode\":\"\"},{\"name\":\"다\",\"personalCode\":\"\"}]");
+
+        assertThat(result).hasStatus(201);
+        List<String> codes = read(result, "$.created[*].personalCode");
+        assertThat(codes).hasSize(3).allMatch(code -> code.matches("[0-9]{4}"));
+    }
+
+    @Test
+    void 같은_요청에_같은_코드면_400이고_아무도_등록되지_않는다() throws Exception {
+        MvcTestResult result = register(
+                classId,
+                "[{\"name\":\"가\",\"personalCode\":\"1111\"},{\"name\":\"나\"},{\"name\":\"다\",\"personalCode\":\"1111\"}]");
+
+        assertThat(result).hasStatus(400);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");
+        assertThat(result).bodyJson().extractingPath("$.errors[0].field").isEqualTo("students[2].personalCode");
+        int total = read(list(classId), "$.total");
+        assertThat(total).isZero();
     }
 
     @Test
