@@ -96,9 +96,13 @@ class TeacherPersonalCodeTest {
 
     /** 본문을 실어 재발급(ADR 0050) */
     private MvcTestResult regenerateWith(long studentId, String body) {
+        return regenerateWith(teacherId, UserRole.TEACHER, studentId, body);
+    }
+
+    private MvcTestResult regenerateWith(long actorId, UserRole role, long studentId, String body) {
         return mvc.post()
                 .uri("/api/v1/teacher/students/" + studentId + "/personal-code/regenerate")
-                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId), AuthCookieSupport.csrf())
+                .cookie(cookies.access(actorId, role, academyId), AuthCookieSupport.csrf())
                 .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
@@ -183,6 +187,48 @@ class TeacherPersonalCodeTest {
         studentWith(otherClass, "박지호", "6666");
 
         assertNotFound(regenerateWith(other.studentId(), "{\"personalCode\":\"6666\"}"));
+        assertThat(login(otherCode, "5555")).hasStatusOk();
+        assertThat(auditCount()).isZero();
+    }
+
+    @Test
+    void 다른_학원_학생은_번호를_정해도_404() {
+        long otherAcademy = data.academy("다른 학원");
+        long theirClass = data.clazz(otherAcademy, "L2-B1", "다른 학원 반", TestData.uniqueAccessCode(), "active");
+        data.assignTeacher(theirClass, teacherId);
+        IssuedCode stranger = student(otherAcademy, theirClass, "남");
+        studentWith(taughtClass, "박지호", "6666"); // 우리 학원에서 쓰는 번호여도 404가 먼저
+
+        assertNotFound(regenerateWith(stranger.studentId(), "{\"personalCode\":\"6666\"}"));
+        assertThat(auditCount()).isZero();
+    }
+
+    @Test
+    void 관리자는_담당이_아니어도_번호를_정해_재발급() throws Exception {
+        long adminId = data.staff(academyId, "관리자", "admin");
+        IssuedCode other = studentWith(otherClass, "이서연", "5555");
+
+        MvcTestResult result =
+                regenerateWith(adminId, UserRole.ADMIN, other.studentId(), "{\"personalCode\":\"0423\"}");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.personalCode").isEqualTo("0423");
+        assertThat(login(otherCode, "0423")).hasStatusOk();
+    }
+
+    @Test
+    void 번호를_정해_재발급하면_옛_refresh로_갱신이_401() {
+        IssuedCode before = studentWith(taughtClass, "김민준", "1111");
+        Cookie refresh = Arrays.stream(login(taughtCode, "1111").getResponse().getCookies())
+                .filter(c -> c.getName().equals("refresh"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(regenerateWith(before.studentId(), "{\"personalCode\":\"0423\"}"))
+                .hasStatusOk();
+
+        assertThat(mvc.post().uri("/api/v1/auth/refresh").cookie(refresh).exchange())
+                .hasStatus(401);
     }
 
     @Test

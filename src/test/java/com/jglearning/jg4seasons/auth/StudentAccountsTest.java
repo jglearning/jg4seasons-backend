@@ -422,6 +422,20 @@ class StudentAccountsTest {
     }
 
     @Test
+    void 번호를_정해_재발급해도_그_학생의_refresh가_모두_끊기고_다른_학생은_그대로() {
+        IssuedCode target = createOne("김민준");
+        IssuedCode other = createOne("이서연");
+        refreshTokens.create(target.studentId(), "phone", SessionTtl.STUDENT_REFRESH);
+        refreshTokens.create(target.studentId(), "tablet", SessionTtl.STUDENT_REFRESH);
+        refreshTokens.create(other.studentId(), "phone", SessionTtl.STUDENT_REFRESH);
+
+        accounts.regenerateAs(academyId, target.studentId(), "0423");
+
+        assertThat(revoked(target.studentId())).isTrue();
+        assertThat(revoked(other.studentId())).isFalse();
+    }
+
+    @Test
     void 코드가_없던_학생도_재발급으로_코드가_생긴다() {
         long seeded = data.student(academyId, "코드 없는 학생");
 
