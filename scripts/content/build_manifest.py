@@ -415,7 +415,29 @@ def read_book_words(word_dir, code, errors):
     return words
 
 
-WORD_TEST_COLUMNS = ["lesson_code", "section", "no", "book_page", "prompt", "answer", "hint"]
+WORD_TEST_COLUMNS = ["lesson_code", "section", "no", "book_page", "prompt", "answer", "hint", "accepted"]
+
+
+def accepted_answers(cell):
+    """허용 답 칸 → 목록. | 로 나누고 원소마다 앞뒤 공백 정리(뜻 정답에 쉼표가 들어가 구분자는 |). 빈 칸이면 빈 목록"""
+    raw = cell.strip()
+    return [text.strip() for text in raw.split("|")] if raw else []
+
+
+def accepted_problems(item, cell):
+    """허용 답 검사(앱 LessonManifest.WordTestItem과 같은 기준). 빈 원소는 버리지 않고 실패 — 끝 | 는 추출 누락의 흔적이다"""
+    problems, seen = [], set()
+    for text in item["accepted"]:
+        if not text:
+            problems.append(f"허용 답에 빈 원소가 있다: {cell.strip()}")
+        elif len(text) > TEST_LIMITS["answer"]:
+            problems.append(f"허용 답 {len(text)}자 > {TEST_LIMITS['answer']}: {text[:20]}…")
+        elif text == item["answer"]:
+            problems.append(f"허용 답이 정답과 같다: {text}")
+        elif text in seen:
+            problems.append(f"허용 답이 겹친다: {text}")
+        seen.add(text)
+    return problems
 
 
 def read_word_tests(paths):
@@ -456,13 +478,14 @@ def build_word_tests(rows, code, errors):
             errors.append(f"{where}: 번호가 숫자가 아니다")
             continue
         item = {"section": section, "no": no, "prompt": r["prompt"].strip(), "answer": r["answer"].strip(),
-                "hint": r["hint"].strip() or None, "accepted": []}
+                "hint": r["hint"].strip() or None, "accepted": accepted_answers(r["accepted"])}
         for what, limit in TEST_LIMITS.items():
             value = item[what]
             if what != "hint" and not value:
                 errors.append(f"{where}: {what}이(가) 비었다")
             elif value is not None and len(value) > limit:
                 errors.append(f"{where}: {what} {len(value)}자 > {limit}")
+        errors.extend(f"{where}: {problem}" for problem in accepted_problems(item, r["accepted"]))
         items.append(item)
     items.sort(key=lambda i: (i["section"], i["no"]))
     for section in TEST_SECTIONS:
