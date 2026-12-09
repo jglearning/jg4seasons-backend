@@ -28,6 +28,10 @@ application-local.yml
 application-local.yaml
 application-local.properties
 
+# 교재 자료(단어시험 문항 TSV·확인표). 저장소 밖이나 docs-internal/에만
+*.tsv
+*.xlsx
+
 # Python 캐시(infra/monitoring/alerts, scripts/content)
 __pycache__/
 

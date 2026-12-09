@@ -545,5 +545,95 @@ class MainMarginsTest(unittest.TestCase):
         self.assertFalse((self.out / "manifest" / "L2-B1-05.json").exists())
 
 
+class WordTestTsvTest(unittest.TestCase):
+    """단어시험 문항 TSV(8칸, 허용 답은 | 구분). 값은 지어낸 것"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "items.tsv"
+        self.errors = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def tsv(self, *rows, header=None):
+        """rows: 칸 목록. 머리 행 기본값은 bm.WORD_TEST_COLUMNS"""
+        lines = ["\t".join(header or bm.WORD_TEST_COLUMNS)] + ["\t".join(r) for r in rows]
+        self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return bm.read_word_tests([self.path])
+
+    def build(self, accepted, answer="사과"):
+        tests = self.tsv(["L1-B1-01", "A", "1", "8", "apple", answer, "명", accepted])
+        return bm.build_word_tests(tests["L1-B1-01"], "L1-B1-01", self.errors)
+
+    def test_허용_답은_세로줄로_나누고_공백을_정리한다(self):
+        items = self.build(" 사과나무 | 능금 ")
+        self.assertEqual(["사과나무", "능금"], items[0]["accepted"])
+        self.assertEqual([], self.errors)
+
+    def test_세로줄이_없으면_한_개(self):
+        self.assertEqual(["능금"], self.build("능금")[0]["accepted"])
+
+    def test_빈_칸이면_빈_목록(self):
+        self.assertEqual([], self.build("")[0]["accepted"])
+        self.assertEqual([], self.errors)
+
+    def test_7칸_머리_행은_거부(self):
+        with self.assertRaises(ValueError) as e:
+            self.tsv(["L1-B1-01", "A", "1", "8", "apple", "사과", "명"], header=bm.WORD_TEST_COLUMNS[:7])
+        self.assertIn("머리 행", str(e.exception))
+
+    def test_칸이_7개인_행은_거부(self):
+        with self.assertRaises(ValueError) as e:
+            self.tsv(["L1-B1-01", "A", "1", "8", "apple", "사과", "명"])
+        self.assertIn("2행", str(e.exception))
+
+    def test_빈_원소는_회차_실패(self):
+        for accepted in ("능금|", "능금||사과나무", "| 능금"):
+            with self.subTest(accepted=accepted):
+                self.errors = []
+                self.build(accepted)
+                self.assertEqual(1, len(self.errors))
+                self.assertIn("허용 답", self.errors[0])
+
+    def test_정답과_같은_허용_답은_회차_실패(self):
+        self.build("사과|능금")
+        self.assertEqual(1, len(self.errors))
+        self.assertIn("허용 답", self.errors[0])
+        self.assertIn("L1-B1-01 단어시험 A 1", self.errors[0])
+
+    def test_정답_칸에_공백이_있어도_같은_허용_답은_회차_실패(self):
+        self.build(" 사과 |능금", answer=" 사과 ")
+        self.assertEqual(1, len(self.errors))
+        self.assertIn("정답과 같다", self.errors[0])
+
+    def test_영역_안_번호가_빠지거나_겹치면_회차_실패(self):
+        tests = self.tsv(*[["L1-B1-01", "A", no, "8", f"word{no}", f"뜻{no}", "", ""] for no in ("1", "3", "3")])
+        bm.build_word_tests(tests["L1-B1-01"], "L1-B1-01", self.errors)
+        self.assertEqual(1, len(self.errors))
+        self.assertIn("빠짐 [2]", self.errors[0])
+        self.assertIn("겹침 [3]", self.errors[0])
+
+    def test_같은_문항_안_중복은_회차_실패(self):
+        self.build("능금| 능금")
+        self.assertEqual(1, len(self.errors))
+        self.assertIn("허용 답", self.errors[0])
+
+    def test_허용_답_100자는_통과_101자는_실패(self):
+        self.build("가" * 100)
+        self.assertEqual([], self.errors)
+        self.build("가" * 101)
+        self.assertEqual(1, len(self.errors))
+        self.assertIn("허용 답", self.errors[0])
+
+    def test_따옴표가_있어도_칸이_합쳐지지_않는다(self):
+        tests = self.tsv(["L1-B1-01", "A", "1", "8", "apple", "사과", "명", '"사과" 나무|(능금)'],
+                         ["L1-B1-01", "A", "2", "8", "pear", "배", "명", ""])
+        items = bm.build_word_tests(tests["L1-B1-01"], "L1-B1-01", self.errors)
+        self.assertEqual(2, len(items))
+        self.assertEqual(['"사과" 나무', "(능금)"], items[0]["accepted"])
+        self.assertEqual([], self.errors)
+
+
 if __name__ == "__main__":
     unittest.main()
