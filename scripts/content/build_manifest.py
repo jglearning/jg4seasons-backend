@@ -15,11 +15,13 @@
   - audio/{회차 코드}/…        S3 키 이름 그대로(하드 링크, 안 되면 복사)
 - 표준 라이브러리만 쓴다. mp3 길이는 프레임을 세서 구한다
 - 오류는 회차별로 모아 마지막에 보이고 종료 코드 1
-- --word-test: 단어시험 문항 TSV(열 lesson_code section no book_page prompt answer hint). 행이 있는 회차만 manifest에
-  wordTests를 넣는다(없는 회차는 칸이 없어 앱이 그 회차 문항을 건드리지 않는다). book_page는 버린다
+- --word-test: 단어시험 문항 TSV(열 lesson_code section no book_page prompt answer hint accepted). 행이 있는 회차만
+  manifest에 wordTests를 넣는다(없는 회차는 칸이 없어 앱이 그 회차 문항을 건드리지 않는다). book_page는 버린다
+  - accepted: 허용 답을 |로 구분, 빈 칸이면 빈 목록. 빈 원소·100자 초과·정답과 같은 값·중복은 그 회차 실패
   - wordTests는 그 회차 모든 영역의 전체 목록이다. 영역별 파일이면 그 회차에 넣을 파일을 모두 준다(여러 번 줄 수 있음).
     하나만 주면 앱이 다른 영역 문항을 지운다
-  - 따옴표를 특별히 다루지 않는다(칸 안의 "는 글자 그대로). 칸 수가 7이 아닌 행은 행 번호와 함께 실패
+  - 따옴표를 특별히 다루지 않는다(칸 안의 "는 글자 그대로). 머리 행이 다르거나(옛 7칸 형식 포함)
+    칸 수가 8이 아닌 행은 행 번호와 함께 실패
 """
 import argparse
 import csv
