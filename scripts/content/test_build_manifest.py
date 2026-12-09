@@ -600,6 +600,19 @@ class WordTestTsvTest(unittest.TestCase):
         self.build("사과|능금")
         self.assertEqual(1, len(self.errors))
         self.assertIn("허용 답", self.errors[0])
+        self.assertIn("L1-B1-01 단어시험 A 1", self.errors[0])
+
+    def test_정답_칸에_공백이_있어도_같은_허용_답은_회차_실패(self):
+        self.build(" 사과 |능금", answer=" 사과 ")
+        self.assertEqual(1, len(self.errors))
+        self.assertIn("정답과 같다", self.errors[0])
+
+    def test_영역_안_번호가_빠지거나_겹치면_회차_실패(self):
+        tests = self.tsv(*[["L1-B1-01", "A", no, "8", f"word{no}", f"뜻{no}", "", ""] for no in ("1", "3", "3")])
+        bm.build_word_tests(tests["L1-B1-01"], "L1-B1-01", self.errors)
+        self.assertEqual(1, len(self.errors))
+        self.assertIn("빠짐 [2]", self.errors[0])
+        self.assertIn("겹침 [3]", self.errors[0])
 
     def test_같은_문항_안_중복은_회차_실패(self):
         self.build("능금| 능금")
