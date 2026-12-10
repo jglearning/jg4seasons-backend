@@ -249,8 +249,8 @@ public class SubmissionStore {
         KeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(
                 "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " image_key, status, total, created_at, updated_at)"
-                        + " values (:client, :student, :lesson, :section, :attempt, :key, :status, :total, :at, :at)",
+                        + " image_key, status, grading_mode, total, created_at, updated_at)"
+                        + " values (:client, :student, :lesson, :section, :attempt, :key, :status, 'ai', :total, :at, :at)",
                 new MapSqlParameterSource()
                         .addValue("client", s.clientId())
                         .addValue("student", s.studentId())

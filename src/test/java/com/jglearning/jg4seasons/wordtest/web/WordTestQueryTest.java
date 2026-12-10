@@ -245,8 +245,8 @@ class WordTestQueryTest {
 
     private long submission(long student, int attempt, String status, Integer score, String createdAtUtc) {
         jdbc.update(
-                "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " image_key, status, score, total, created_at) values (?, ?, ?, 'B', ?, 'homework/k.jpg', ?, ?, 4, ?)",
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " image_key, status, score, total, created_at) values ('ai', ?, ?, ?, 'B', ?, 'homework/k.jpg', ?, ?, 4, ?)",
                 UUID.randomUUID().toString(),
                 student,
                 lessonId,

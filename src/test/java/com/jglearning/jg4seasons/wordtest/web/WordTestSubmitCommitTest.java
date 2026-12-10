@@ -134,8 +134,8 @@ class WordTestSubmitCommitTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         Future<?> holder = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.update(
-                    "insert into word_test_submission (client_submission_id, student_id, lesson_id, section,"
-                            + " attempt_no, image_key, status, total, created_at) values (?, ?, ?, 'B', 1, 'k', 'pending', 1, ?)",
+                    "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section,"
+                            + " attempt_no, image_key, status, total, created_at) values ('ai', ?, ?, ?, 'B', 1, 'k', 'pending', 1, ?)",
                     clientId,
                     studentId,
                     lessonId,

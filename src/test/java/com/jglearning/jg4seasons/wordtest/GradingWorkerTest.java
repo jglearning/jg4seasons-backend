@@ -457,8 +457,8 @@ class GradingWorkerTest {
 
     private long submission(String imageKey) {
         jdbc.update(
-                "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " image_key, status, total, created_at) values (?, ?, ?, 'B',"
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " image_key, status, total, created_at) values ('ai', ?, ?, ?, 'B',"
                         + " ?, ?, 'pending', 4, '2026-11-26 03:00:00')",
                 UUID.randomUUID().toString(),
                 studentId,

@@ -155,9 +155,9 @@ class SubmissionMarksTest {
 
     private long submission(String status, String imageKey) {
         jdbc.update(
-                "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
                         + " image_key, status, total, created_at)"
-                        + " values (?, ?, ?, 'B', ?, ?, ?, 2, '2026-11-26 03:00:00')",
+                        + " values ('ai', ?, ?, ?, 'B', ?, ?, ?, 2, '2026-11-26 03:00:00')",
                 UUID.randomUUID().toString(),
                 studentId,
                 lessonId,

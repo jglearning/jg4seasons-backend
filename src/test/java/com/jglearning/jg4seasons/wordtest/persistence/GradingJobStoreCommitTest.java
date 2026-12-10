@@ -54,8 +54,8 @@ class GradingJobStoreCommitTest {
         academyId = data.academy("작업 학원");
         studentId = data.student(academyId, "작업 학생");
         jdbc.update(
-                "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " status, total, created_at) values (?, ?, ?, 'B', 1, 'pending', 3, ?)",
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " status, total, created_at) values ('ai', ?, ?, ?, 'B', 1, 'pending', 3, ?)",
                 UUID.randomUUID().toString(),
                 studentId,
                 data.lessonId("L2-B1-01"),

@@ -289,8 +289,8 @@ class WordTestImportTest {
     private void answered(String section, int no) {
         long student = data.student(data.academy("시험 학원"), "학생");
         jdbc.update(
-                "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " status, total) values (?, ?, ?, ?, 1, 'graded', 2)",
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " status, total) values ('ai', ?, ?, ?, ?, 1, 'graded', 2)",
                 UUID.randomUUID().toString(),
                 student,
                 lessonId(),
