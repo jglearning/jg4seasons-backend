@@ -1,6 +1,8 @@
 package com.jglearning.jg4seasons.wordtest;
 
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
+import com.jglearning.jg4seasons.academy.api.WordTestGrading;
+import com.jglearning.jg4seasons.content.api.WordTestItem;
 import com.jglearning.jg4seasons.content.api.WordTestItems;
 import com.jglearning.jg4seasons.infra.storage.PhotoStorage;
 import com.jglearning.jg4seasons.infra.storage.StoredPhoto;
@@ -8,6 +10,7 @@ import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
+import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore.NewSubmission;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore.SubmissionRow;
@@ -16,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -23,8 +27,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * D-2 제출. 검사 순서: 기능 → 같은 clientSubmissionId(있으면 기존 제출) → 회차·열림 → 문항 정의 → imageKey 경로 → 올라간 사진의 크기·형식 → 하루 3회. 제출과 채점 작업은
- * 한 트랜잭션. 같은 요청이 동시에 오면 UNIQUE가 하나만 통과시키고 다른 하나는 잠금 읽기로 그 제출을 돌려준다.
+ * D-2 제출. 검사 순서: 기능 → 같은 clientSubmissionId(있으면 기존 제출) → 회차·열림 → 문항 정의 → imageKey 경로 → 올라간 사진의 크기·형식 → 하루 3회. 채점 방식은
+ * 학원 설정을 제출 행에 복사(ADR 0052): AI는 제출과 채점 작업을, 스스로 채점은 제출(confirming)과 빈 표시 칸을 한 트랜잭션으로. 같은 요청이 동시에 오면 UNIQUE가 하나만 통과시키고 다른 하나는 잠금 읽기로 그 제출을 돌려준다.
  *
  * <p>격리 수준 READ_COMMITTED: 시도 번호가 겹쳐 다시 셀 때 상대가 방금 커밋한 번호가 보여야 한다(REPEATABLE READ면 트랜잭션 첫 읽기의 스냅숏을 다시 읽어
  * 같은 번호로 또 충돌한다). 범위를 FOR UPDATE로 잠그지 않는 것은, 빈 범위의 갭 잠금끼리는 서로 막지 않아 두 INSERT가 교착되기 때문
@@ -35,17 +39,19 @@ public class SubmissionService {
     static final long MAX_BYTES = 5L * 1024 * 1024;
     static final int DAILY_LIMIT = 3;
 
-    /** 새로 만들었으면 created = true(202, 늘 pending), 같은 요청이면 false(200, 그 제출의 지금 상태) */
+    /**
+     * 새로 만들었으면 created = true(202 — AI 채점은 pending, 스스로 채점은 confirming), 같은 요청이면 false(200, 그 제출의 지금 상태)
+     */
     public record Result(long id, SubmissionStatus status, boolean created) {
 
         public Result {
-            if (created && status != SubmissionStatus.PENDING) {
-                throw new IllegalArgumentException("새 제출은 pending이어야 한다: " + status);
+            if (created && status != SubmissionStatus.PENDING && status != SubmissionStatus.CONFIRMING) {
+                throw new IllegalArgumentException("새 제출은 pending·confirming이어야 한다: " + status);
             }
         }
 
-        static Result created(long id) {
-            return new Result(id, SubmissionStatus.PENDING, true);
+        static Result created(long id, SubmissionStatus status) {
+            return new Result(id, status, true);
         }
 
         static Result replayed(long id, SubmissionStatus status) {
@@ -57,6 +63,7 @@ public class SubmissionService {
     private final WordTestItems items;
     private final PhotoStorage storage;
     private final SubmissionStore store;
+    private final SelfMarkStore selfMarks;
     private final AcademyDirectory academies;
     private final Clock clock;
 
@@ -65,12 +72,14 @@ public class SubmissionService {
             WordTestItems items,
             PhotoStorage storage,
             SubmissionStore store,
+            SelfMarkStore selfMarks,
             AcademyDirectory academies,
             Clock clock) {
         this.access = access;
         this.items = items;
         this.storage = storage;
         this.store = store;
+        this.selfMarks = selfMarks;
         this.academies = academies;
         this.clock = clock;
     }
@@ -85,7 +94,15 @@ public class SubmissionService {
         }
         long lessonId =
                 access.requireOpenLesson(academyId, studentId, lessonCode).lessonId();
-        int total = items.count(lessonId, section.dbValue());
+        WordTestGrading grading = academies.wordTestGrading(academyId);
+        // 스스로 채점은 칸 행과 total을 한 번 읽은 문항 목록에서 만든다(따로 세면 그 사이 import로 total ≠ 칸 수).
+        // 공유 잠금이라 커밋까지 import의 문항 변경이 끼지 않는다
+        List<Long> itemIds = grading == WordTestGrading.SELF
+                ? items.ofLocked(lessonId, section.dbValue()).stream()
+                        .map(WordTestItem::id)
+                        .toList()
+                : List.of();
+        int total = grading == WordTestGrading.SELF ? itemIds.size() : items.count(lessonId, section.dbValue());
         if (total == 0) {
             throw new ApiException(CommonErrorCode.NOT_FOUND, "이 회차에는 이 영역 시험지가 없어요");
         }
@@ -96,20 +113,34 @@ public class SubmissionService {
         if (store.countSince(studentId, lessonId, section, startOfToday(academyId, now)) >= DAILY_LIMIT) {
             throw new ApiException(CommonErrorCode.DAILY_LIMIT, "이 영역은 하루에 " + DAILY_LIMIT + "번까지 낼 수 있어요");
         }
-        return insert(clientId, studentId, lessonId, section, imageKey, total, now);
+        return insert(clientId, studentId, lessonId, section, imageKey, total, grading, itemIds, now);
     }
 
     /**
      * 시도 번호는 마지막 + 1(READ_COMMITTED라 커밋된 최신 값). 다른 요청이 같은 번호를 먼저 가져갔으면 한 번 다시 센다. 같은 client id가 먼저 커밋됐으면 그 제출
      */
     private Result insert(
-            String clientId, long studentId, long lessonId, Section section, String imageKey, int total, Instant now) {
+            String clientId,
+            long studentId,
+            long lessonId,
+            Section section,
+            String imageKey,
+            int total,
+            WordTestGrading grading,
+            List<Long> itemIds,
+            Instant now) {
         for (int round = 0; ; round++) {
             int attempt = store.maxAttempt(studentId, lessonId, section) + 1;
+            NewSubmission submission =
+                    new NewSubmission(clientId, studentId, lessonId, section, attempt, imageKey, total);
             try {
-                long id = store.insertWithJob(
-                        new NewSubmission(clientId, studentId, lessonId, section, attempt, imageKey, total), now);
-                return Result.created(id);
+                if (grading == WordTestGrading.SELF) {
+                    // 같은 client id가 겹치면 INSERT에서 걸려 칸 행을 만들지 않는다(칸이 두 벌 생기지 않음)
+                    long id = store.insertSelf(submission, now);
+                    selfMarks.createBlank(id, itemIds, now);
+                    return Result.created(id, SubmissionStatus.CONFIRMING);
+                }
+                return Result.created(store.insertWithJob(submission, now), SubmissionStatus.PENDING);
             } catch (DuplicateKeyException e) {
                 if (SubmissionStore.isClientIdConflict(e)) {
                     return store.lockByClientId(clientId)

@@ -87,6 +87,10 @@ class WordTestSubmitCommitTest {
                 "delete from grading_job where submission_id in"
                         + " (select id from word_test_submission where student_id = ?)",
                 studentId);
+        jdbc.update(
+                "delete from word_test_self_mark where submission_id in"
+                        + " (select id from word_test_submission where student_id = ?)",
+                studentId);
         jdbc.update("delete from word_test_submission where student_id = ?", studentId);
         jdbc.update("delete from word_test_item where lesson_id = ?", lessonId);
         jdbc.update("delete from class_session where class_id = ?", classId);
@@ -106,6 +110,24 @@ class WordTestSubmitCommitTest {
         assertThat(results.get(0)[1]).isEqualTo(results.get(1)[1]);
         assertThat(submissions()).isEqualTo(1);
         assertThat(jobs()).isEqualTo(1);
+    }
+
+    @Test
+    void 스스로_채점_학원도_같은_clientSubmissionId_동시_2건은_제출_하나이고_칸이_두_배가_되지_않는다() throws Exception {
+        WordTestUploadTest.enableSelfMarking(jdbc, academyId);
+        String body = body(UUID.randomUUID().toString(), photo());
+
+        List<int[]> results = together(() -> submit(body), () -> submit(body));
+
+        assertThat(List.of(results.get(0)[0], results.get(1)[0])).containsExactlyInAnyOrder(202, 200);
+        assertThat(submissions()).isEqualTo(1);
+        assertThat(jobs()).isZero();
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from word_test_self_mark m join word_test_submission s on s.id = m.submission_id"
+                                + " where s.student_id = ?",
+                        Integer.class,
+                        studentId))
+                .isEqualTo(1);
     }
 
     @Test

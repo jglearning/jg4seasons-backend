@@ -62,12 +62,14 @@ public class WordTestController {
 
     @Operation(
             summary = "단어시험 사진 제출",
-            description = "업로드한 사진을 회차·영역의 답안지로 제출한다. 제출과 채점 작업을 함께 만들고 바로 돌아간다(채점 결과는 제출 조회를 2초 간격으로)."
+            description = "업로드한 사진을 회차·영역의 답안지로 제출한다. 채점 방식은 학원 설정을 따라 제출에 고정된다."
+                    + " AI 채점(ai)은 채점 작업을 함께 만들고 바로 돌아간다(status pending, 결과는 제출 조회를 2초 간격으로)."
+                    + " 스스로 채점(self, 기본)은 작업 없이 status confirming — 정답 조회(answer-key) 뒤 틀린 번호 저장(self-marks)으로 graded."
                     + " 같은 clientSubmissionId를 다시 보내면 새로 만들지 않고 기존 제출을 200으로(다른 학생이 쓴 값이면 400 VALIDATION)."
                     + " 남의 imageKey·올라가지 않은 사진·5MB 초과·JPEG·PNG 아님 400 INVALID_IMAGE, 그 회차·영역 시험지가 없으면 404 NOT_FOUND,"
                     + " 학생·회차·영역별 하루(학원 날짜) 3회 넘으면 429 DAILY_LIMIT. 기능 꺼짐 404 FEATURE_DISABLED, 회차 검사는 업로드 주소와 같다")
     @ApiResponses({
-        @ApiResponse(responseCode = "202", description = "새 제출(status pending)"),
+        @ApiResponse(responseCode = "202", description = "새 제출(AI 채점 pending, 스스로 채점 confirming)"),
         @ApiResponse(responseCode = "200", description = "같은 clientSubmissionId의 기존 제출")
     })
     @PostMapping("/api/v1/word-tests/submissions")

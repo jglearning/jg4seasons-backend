@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.wordtest.persistence;
 
+import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
 import java.sql.ResultSet;
@@ -38,9 +39,10 @@ public class SubmissionStore {
             Integer score,
             int total,
             Instant submittedAt,
-            Instant gradedAt) {}
+            Instant gradedAt,
+            WordTestGrading gradingMode) {}
 
-    /** 새 제출(status pending) */
+    /** 새 제출. 상태·방식은 넣는 메서드가 정한다({@link #insertWithJob} pending·ai, {@link #insertSelf} confirming·self) */
     public record NewSubmission(
             String clientId,
             long studentId,
@@ -66,7 +68,7 @@ public class SubmissionStore {
 
     private static final String COLUMNS =
             "id, client_submission_id, student_id, lesson_id, section, attempt_no, status,"
-                    + " score, total, created_at, graded_at";
+                    + " score, total, created_at, graded_at, grading_mode";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -241,16 +243,34 @@ public class SubmissionStore {
     }
 
     /**
-     * 제출(pending)과 채점 작업(queued, run_after = 제출 시각)을 넣는다. 같은 트랜잭션 안에서만. UNIQUE 위반(같은 client id·같은 시도 번호)은
-     * DuplicateKeyException 그대로 — 제약 이름은 {@link #isClientIdConflict}
+     * 스스로 채점 제출(ADR 0052): status confirming, grading_mode self, 채점 작업 없음. 칸 행은 부르는 쪽이 같은 트랜잭션에서 만든다. UNIQUE 위반은
+     * {@link #insertWithJob}과 같이 DuplicateKeyException 그대로
+     */
+    public long insertSelf(NewSubmission s, Instant now) {
+        return insertRow(s, SubmissionStatus.CONFIRMING, WordTestGrading.SELF, now);
+    }
+
+    /**
+     * AI 채점 제출(pending, grading_mode ai)과 채점 작업(queued, run_after = 제출 시각)을 넣는다. 같은 트랜잭션 안에서만. UNIQUE 위반(같은 client id·같은
+     * 시도 번호)은 DuplicateKeyException 그대로 — 제약 이름은 {@link #isClientIdConflict}
      */
     public long insertWithJob(NewSubmission s, Instant now) {
+        long id = insertRow(s, SubmissionStatus.PENDING, WordTestGrading.AI, now);
+        jdbc.update(
+                "insert into grading_job (submission_id, status, run_after, created_at, updated_at)"
+                        + " values (:submission, 'queued', :at, :at, :at)",
+                Map.of("submission", id, "at", utc(now)));
+        return id;
+    }
+
+    /** 방식은 늘 명시한다 — grading_mode에 기본값이 없다(빠뜨리면 DB가 거부) */
+    private long insertRow(NewSubmission s, SubmissionStatus status, WordTestGrading mode, Instant now) {
         LocalDateTime at = utc(now);
         KeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(
                 "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
                         + " image_key, status, grading_mode, total, created_at, updated_at)"
-                        + " values (:client, :student, :lesson, :section, :attempt, :key, :status, 'ai', :total, :at, :at)",
+                        + " values (:client, :student, :lesson, :section, :attempt, :key, :status, :mode, :total, :at, :at)",
                 new MapSqlParameterSource()
                         .addValue("client", s.clientId())
                         .addValue("student", s.studentId())
@@ -258,17 +278,13 @@ public class SubmissionStore {
                         .addValue("section", s.section().dbValue())
                         .addValue("attempt", s.attemptNo())
                         .addValue("key", s.imageKey())
-                        .addValue("status", SubmissionStatus.PENDING.dbValue())
+                        .addValue("status", status.dbValue())
+                        .addValue("mode", mode.value())
                         .addValue("total", s.total())
                         .addValue("at", at),
                 keys,
                 new String[] {"id"});
-        long id = Objects.requireNonNull(keys.getKey(), "생성된 키 없음").longValue();
-        jdbc.update(
-                "insert into grading_job (submission_id, status, run_after, created_at, updated_at)"
-                        + " values (:submission, 'queued', :at, :at, :at)",
-                Map.of("submission", id, "at", at));
-        return id;
+        return Objects.requireNonNull(keys.getKey(), "생성된 키 없음").longValue();
     }
 
     /** UNIQUE 위반 메시지가 client id 제약이면 true(같은 요청이 동시에 들어온 경우) */
@@ -295,7 +311,8 @@ public class SubmissionStore {
                 rs.getObject("score", Integer.class),
                 rs.getInt("total"),
                 rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
-                graded == null ? null : graded.toInstant(ZoneOffset.UTC));
+                graded == null ? null : graded.toInstant(ZoneOffset.UTC),
+                WordTestGrading.fromValue(rs.getString("grading_mode")));
     }
 
     private static LocalDateTime utc(Instant instant) {

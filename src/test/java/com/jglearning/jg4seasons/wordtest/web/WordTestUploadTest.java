@@ -168,7 +168,16 @@ class WordTestUploadTest {
                 .hasStatusOk();
     }
 
+    /** 단어시험 켜기 + AI 채점(제출에 채점 작업이 생기는 흐름). 채점 방식 기본값은 self라 AI 흐름 테스트는 이것을 쓴다(ADR 0052) */
     static void enableWordTest(JdbcTemplate jdbc, long academyId) {
+        jdbc.update(
+                "update academy set settings = '{\"timezone\":\"Asia/Seoul\",\"features\":{\"wordTest\":true},"
+                        + "\"wordTest\":{\"grading\":\"ai\"}}' where id = ?",
+                academyId);
+    }
+
+    /** 단어시험 켜기, 채점 방식 설정 없음(기본 self — 스스로 채점) */
+    static void enableSelfMarking(JdbcTemplate jdbc, long academyId) {
         jdbc.update(
                 "update academy set settings = '{\"timezone\":\"Asia/Seoul\",\"features\":{\"wordTest\":true}}'"
                         + " where id = ?",
