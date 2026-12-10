@@ -18,6 +18,8 @@
 - --word-test: 단어시험 문항 TSV(열 lesson_code section no book_page prompt answer hint accepted). 행이 있는 회차만
   manifest에 wordTests를 넣는다(없는 회차는 칸이 없어 앱이 그 회차 문항을 건드리지 않는다). book_page는 버린다
   - accepted: 허용 답을 |로 구분, 빈 칸이면 빈 목록. 빈 원소·100자 초과·정답과 같은 값·중복은 그 회차 실패
+  - hint는 영역마다 뜻이 다르다. A 빈칸 또는 품사 한 글자(명), B 인쇄된 첫 글자(g, 숙어 b… w… ~ing) 또는 빈칸,
+    C 빈칸, D x (뜻 · 품사). 어기면 그 회차 실패(앱 import는 B·C·D의 한 글자 첫 글자만 다시 본다)
   - wordTests는 그 회차 모든 영역의 전체 목록이다. 영역별 파일이면 그 회차에 넣을 파일을 모두 준다(여러 번 줄 수 있음).
     하나만 주면 앱이 다른 영역 문항을 지운다
   - 따옴표를 특별히 다루지 않는다(칸 안의 "는 글자 그대로). 머리 행이 다르거나(옛 7칸 형식 포함)
@@ -442,6 +444,31 @@ def accepted_problems(item, cell):
     return problems
 
 
+D_HINT = re.compile(r"^([A-Za-z]) \((.+) · (" + "|".join(BOOK_POS) + r")\)$")
+
+
+def hint_problem(item):
+    """hint 검사. 문제 문구 또는 None.
+
+    A 빈칸·품사 한 글자(BOOK_POS) / C 빈칸 / D 'x (뜻 · 품사)' / B·C·D 한 글자 첫 글자(D는 x)가 정답 첫 글자(대소문자 무시).
+    B 숙어 hint(b… w… ~ing)는 자리표시가 섞여 보지 않는다. 앱 LessonManifest.WordTestItem은 마지막 첫 글자 규칙만 본다
+    """
+    section, hint, answer = item["section"], item["hint"], item["answer"]
+    if section == "A":
+        return None if hint is None or hint in BOOK_POS else f"A 영역 hint가 품사 한 글자가 아니다: {hint}"
+    if section == "C" and hint is not None:
+        return f"C 영역 hint는 빈칸이어야 한다: {hint}"
+    first = hint if hint is not None and len(hint) == 1 else None
+    if section == "D":
+        match = D_HINT.match(hint or "")
+        if not match:
+            return f"D 영역 hint 형식이 'x (뜻 · 품사)'가 아니다: {hint or '(빈칸)'}"
+        first = match.group(1)
+    if first is not None and answer[:1].lower() != first.lower():
+        return f"한 글자 hint {first}가 정답의 첫 글자가 아니다"
+    return None
+
+
 def read_word_tests(paths):
     """단어시험 문항 TSV 여러 개 → {DB 코드: [행]}. 칸이 밀리거나 모자란 행은 파일·행 번호와 함께 ValueError.
 
@@ -487,6 +514,8 @@ def build_word_tests(rows, code, errors):
                 errors.append(f"{where}: {what}이(가) 비었다")
             elif value is not None and len(value) > limit:
                 errors.append(f"{where}: {what} {len(value)}자 > {limit}")
+        if problem := hint_problem(item):
+            errors.append(f"{where}: {problem}")
         errors.extend(f"{where}: {problem}" for problem in accepted_problems(item, r["accepted"]))
         items.append(item)
     items.sort(key=lambda i: (i["section"], i["no"]))
