@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
+import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -80,6 +81,52 @@ class AcademyWordTestFeatureTest {
     @Test
     void 없는_학원은_데이터_오류() {
         assertThatThrownBy(() -> academies.wordTestEnabled(-1)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"timezone\":\"Asia/Seoul\"}",
+                "{\"wordTest\":null}",
+                "{\"wordTest\":{}}",
+                "{\"wordTest\":{\"grading\":null}}",
+                "{\"wordTest\":{\"grading\":\"self\"}}",
+            })
+    void 채점_방식이_없으면_스스로_채점(String json) {
+        // ADR 0052: 설정이 빠진 학원에서 AI 채점이 돌지 않게 기본은 self
+        settings(json);
+
+        assertThat(academies.wordTestGrading(academyId)).isEqualTo(WordTestGrading.SELF);
+    }
+
+    @Test
+    void 채점_방식_ai() {
+        settings("{\"features\":{\"wordTest\":true},\"wordTest\":{\"grading\":\"ai\"}}");
+
+        assertThat(academies.wordTestGrading(academyId)).isEqualTo(WordTestGrading.AI);
+    }
+
+    @Test
+    void settings가_없으면_스스로_채점() {
+        jdbc.update("update academy set settings = null where id = ?", academyId);
+
+        assertThat(academies.wordTestGrading(academyId)).isEqualTo(WordTestGrading.SELF);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"wordTest\":{\"grading\":\"AI\"}}",
+                "{\"wordTest\":{\"grading\":\"manual\"}}",
+                "{\"wordTest\":{\"grading\":1}}",
+                "{\"wordTest\":\"ai\"}",
+                "{\"wordTest\":[\"ai\"]}",
+            })
+    void 채점_방식_형식이_틀리면_데이터_오류(String json) {
+        // 오타("AI")가 조용히 self로 바뀌면 AI로 켠 줄 아는 학원에서 학생이 정답을 보게 된다
+        settings(json);
+
+        assertThatThrownBy(() -> academies.wordTestGrading(academyId)).isInstanceOf(IllegalStateException.class);
     }
 
     private void settings(String json) {

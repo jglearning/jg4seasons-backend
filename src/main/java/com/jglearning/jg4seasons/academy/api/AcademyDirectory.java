@@ -27,6 +27,12 @@ public interface AcademyDirectory {
      */
     boolean wordTestEnabled(long academyId);
 
+    /**
+     * 단어시험 채점 방식(ADR 0052). settings의 {@code wordTest.grading}이 {@code "ai"}면 AI, 없거나 null이면 SELF(기본 — 설정이 빠진 학원에서 AI 채점이
+     * 돌지 않게). 객체가 아닌 wordTest, 문자열이 아니거나 모르는 grading("AI" 등)은 데이터 오류라 IllegalStateException
+     */
+    WordTestGrading wordTestGrading(long academyId);
+
     /** 프리토킹을 켠 학원인가. settings의 {@code features.talk}. 규칙은 wordTestEnabled와 같다(JSON true만 켜짐, 형식 오류는 IllegalStateException) */
     boolean talkEnabled(long academyId);
 
