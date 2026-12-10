@@ -384,6 +384,24 @@ class LessonManifestTest {
                 .hasSize(1);
         assertRejected(WORDS, withWordTests(full("C", "빈칸", "apple", "\"x\"", "")), "첫 글자");
         assertRejected(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"z\"", "")), "첫 글자");
+        assertThat(readWith(WORDS, withWordTests(full("C", "빈칸", "apple", "\"a\"", "")))
+                        .wordTests())
+                .hasSize(1);
+        assertThat(readWith(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"a\"", "")))
+                        .wordTests())
+                .hasSize(1);
+        assertThat(readWith(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"a (사과들 · 명)\"", "")))
+                        .wordTests())
+                .as("D의 뜻·품사 hint는 형식 검사 없이 통과(형식은 manifest 스크립트)")
+                .hasSize(1);
+    }
+
+    @Test
+    void hint에_보이지_않는_문자가_있으면_거부() {
+        // 채점(SpellingJudge.normalize)은 지우고 한 글자로 보는데 검사는 두 글자로 세어 틀린 첫 글자가 지나가던 길
+        for (String hint : List.of("s\\u200B", "s\\u00A0", "\\uFEFFs", "a\\u2060 (사과들 · 명)")) {
+            assertRejected(WORDS, withWordTests(full("B", "사과", "apple", "\"" + hint + "\"", "")), "보이지 않는 문자");
+        }
     }
 
     /** B 영역 문항 */
