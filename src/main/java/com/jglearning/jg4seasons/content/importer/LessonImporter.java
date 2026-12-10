@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 기록이 그대로 이어진다. 다만 청취 기록이 있는 트랙의 길이가 바뀌거나 그 트랙이 없어지면 집계(coverage)가 어긋나므로 그 회차는 아무것도 바꾸지 않고 거부한다. 검사(문장 시각,
  * 기준 데이터, 청취 기록)는 모두 쓰기 전에 한다.
  *
- * <p>단어시험 문항(wordTests)은 (영역, 번호)가 자연키다. manifest에 칸이 없으면 손대지 않는다. 학생 답안이 있는 문항이 지워지거나 정답이 바뀌면 지난 채점의 근거가 바뀌므로
+ * <p>단어시험 문항(wordTests)은 (영역, 번호)가 자연키다. manifest에 칸이 없으면 손대지 않는다. 학생 답안이 있는 문항이 지워지거나 정답이 바뀌면, 또는 학생 표시가 있는 문항이 지워지면(ADR 0052) 지난 채점의 근거가 바뀌므로
  * 회차 전체를 거부한다. 문항의 단어 연결(word_id)은 import마다 다시 계산한다 — 정답과 글자 그대로 같은 단어가 회차에 정확히 하나일 때만 잇는다.
  */
 @Component
@@ -189,7 +189,10 @@ public class LessonImporter {
         return "청취 기록이 있는 트랙: " + String.join(", ", problems);
     }
 
-    /** 답안이 있는 단어시험 문항이 지워지거나 정답이 바뀌면 그 목록, 없으면(또는 manifest에 문항 칸이 없으면) null */
+    /**
+     * 거부할 단어시험 문항 목록, 없으면(또는 manifest에 문항 칸이 없으면) null. AI 답안이 있는 문항은 삭제·정답 변경 모두, 학생 표시만 있는 문항은 삭제만 거부한다(ADR
+     * 0052 — 0단계에서 찾은 정답 오류는 고칠 수 있어야 해서 정답 변경은 허용하고 {@link #upsertWordTests}에서 WARN으로 남긴다)
+     */
     private String wordTestViolation(LessonManifest manifest, long lessonId) {
         if (manifest.wordTests() == null) {
             return null;
@@ -197,23 +200,26 @@ public class LessonImporter {
         Map<String, LessonManifest.WordTestItem> desired = new HashMap<>();
         manifest.wordTests().forEach(item -> desired.put(itemKey(item.section(), item.no()), item));
         Map<Long, String> touched = new LinkedHashMap<>();
+        Set<Long> deleted = new HashSet<>();
         for (WordTestItemRow row : store.wordTestItems(lessonId)) {
             LessonManifest.WordTestItem item = desired.get(itemKey(row.section(), row.no()));
             if (item == null) {
                 touched.put(row.id(), row.section() + " " + row.no() + " 삭제");
+                deleted.add(row.id());
             } else if (!item.answer().equals(row.answer())) {
                 touched.put(row.id(), row.section() + " " + row.no() + " 정답 변경");
             }
         }
         Set<Long> answered = store.wordTestItemsWithAnswers(touched.keySet());
-        if (answered.isEmpty()) {
-            return null;
-        }
+        Set<Long> marked = store.wordTestItemsWithSelfMarks(deleted);
         List<String> problems = touched.entrySet().stream()
-                .filter(e -> answered.contains(e.getKey()))
+                .filter(e -> answered.contains(e.getKey()) || marked.contains(e.getKey()))
                 .map(Map.Entry::getValue)
                 .toList();
-        return "답안이 있는 단어시험 문항: " + String.join(", ", problems);
+        if (problems.isEmpty()) {
+            return null;
+        }
+        return "답안이나 표시가 있는 단어시험 문항: " + String.join(", ", problems);
     }
 
     /** manifest에 없는 행을 외래 키 순서대로 지운다: 시각 → 단어 → 단어 연결 끊기 → 트랙 → 문장 → 지문 */
@@ -449,6 +455,7 @@ public class LessonImporter {
         Map<String, WordTestItemRow> existing = new HashMap<>();
         store.wordTestItems(lessonId).forEach(row -> existing.put(itemKey(row.section(), row.no()), row));
         Map<Long, List<String>> accepted = store.acceptedAnswers(lessonId);
+        warnSelfMarkedAnswerChanges(manifest, existing);
         for (LessonManifest.WordTestItem item : manifest.wordTests()) {
             WordTestItemRow row = existing.remove(itemKey(item.section(), item.no()));
             long id;
@@ -481,6 +488,25 @@ public class LessonImporter {
                     .toList();
             log.info("content import: {} 단어시험 문항 {}개 삭제: {}", manifest.code(), keys.size(), keys);
         }
+    }
+
+    /**
+     * 학생 표시가 있는 문항의 정답 변경을 WARN으로(거부 검사를 통과한 뒤에만 불린다). 지난 점수는 다시 계산하지 않으므로 운영 절차대로 결과 문서에 옮겨 적는다. 콘텐츠라 개인정보 없음
+     */
+    private void warnSelfMarkedAnswerChanges(LessonManifest manifest, Map<String, WordTestItemRow> existing) {
+        Map<Long, String> changed = new LinkedHashMap<>();
+        for (LessonManifest.WordTestItem item : manifest.wordTests()) {
+            WordTestItemRow row = existing.get(itemKey(item.section(), item.no()));
+            if (row != null && !row.answer().equals(item.answer())) {
+                changed.put(row.id(), row.section() + " " + row.no() + " " + row.answer() + " → " + item.answer());
+            }
+        }
+        Set<Long> marked = store.wordTestItemsWithSelfMarks(changed.keySet());
+        changed.forEach((id, change) -> {
+            if (marked.contains(id)) {
+                log.warn("content import: {} 학생 표시가 있는 단어시험 문항 정답 변경: {}", manifest.code(), change);
+            }
+        });
     }
 
     /** 문항마다 정답과 글자 그대로 같은 단어가 회차에 정확히 하나면 잇고, 아니면 끊는다. 못 이은 문항은 로그(콘텐츠라 개인정보 없음) */

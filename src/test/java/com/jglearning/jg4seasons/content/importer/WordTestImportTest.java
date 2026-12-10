@@ -16,17 +16,22 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * manifest의 단어시험 문항(wordTests) 넣기: 칸이 없으면 그대로, 있으면 그 회차 전체 목록. 답안이 있는 문항의 삭제·정답 변경은 회차 전체 거부. 단어 연결(word_id)은 import마다 같은
+ * manifest의 단어시험 문항(wordTests) 넣기: 칸이 없으면 그대로, 있으면 그 회차 전체 목록. 답안이 있는 문항의 삭제·정답 변경과 학생 표시가 있는 문항의 삭제는 회차 전체
+ * 거부, 표시만 있는 문항의 정답 변경은 허용하고 WARN(ADR 0052). 단어 연결(word_id)은 import마다 같은
  * 철자 단어가 회차에 정확히 하나일 때만. 픽스처 단어는 kite·all day·everyone·puddle, 문항은 지어낸 것
  */
 @IntegrationTest
 @Transactional
+@ExtendWith(OutputCaptureExtension.class)
 class WordTestImportTest {
 
     static final String CODE = "L1-B1-01";
@@ -124,7 +129,7 @@ class WordTestImportTest {
                 List.of(new WordTestItem("B", 1, "연", "kites", null, List.of()), ALL_DAY)));
 
         assertThat(result.status()).isEqualTo(Status.REJECTED);
-        assertThat(result.reason()).contains("답안이 있는 단어시험 문항").contains("B 1 정답 변경");
+        assertThat(result.reason()).contains("답안이나 표시가 있는 단어시험 문항").contains("B 1 정답 변경");
         assertThat(items()).contains("B 1 연 kite - kite");
         assertThat(jdbc.queryForObject(
                         "select english from word where lesson_id = ? and sort_order = 4", String.class, lessonId()))
@@ -142,6 +147,70 @@ class WordTestImportTest {
         assertThat(result.status()).isEqualTo(Status.REJECTED);
         assertThat(result.reason()).contains("B 2 삭제");
         assertThat(items()).hasSize(2);
+    }
+
+    @Test
+    void 학생_표시가_있는_문항을_지우면_거부한다() {
+        importer.importLesson(with(KITE, ALL_DAY));
+        long submission = selfMarked("B", 2, true);
+
+        ImportResult result = importer.importLesson(with(KITE));
+
+        assertThat(result.status()).isEqualTo(Status.REJECTED);
+        assertThat(result.reason()).contains("답안이나 표시가 있는 단어시험 문항").contains("B 2 삭제");
+        assertThat(items()).hasSize(2);
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from word_test_self_mark where submission_id = ?", Integer.class, submission))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void 학생_표시만_있는_문항의_정답은_고치고_WARN으로_남긴다(CapturedOutput output) {
+        importer.importLesson(with(KITE, ALL_DAY));
+        long submission = selfMarked("B", 1, true);
+
+        ImportResult result =
+                importer.importLesson(with(new WordTestItem("B", 1, "연", "kites", null, List.of()), ALL_DAY));
+
+        assertThat(result.status()).isEqualTo(Status.IMPORTED);
+        assertThat(items()).contains("B 1 연 kites - -");
+        assertThat(jdbc.queryForObject(
+                        "select wrong from word_test_self_mark where submission_id = ?", Boolean.class, submission))
+                .isTrue();
+        assertThat(jdbc.queryForObject(
+                        "select score from word_test_submission where id = ?", Integer.class, submission))
+                .isEqualTo(1);
+        assertThat(output.getOut())
+                .contains("WARN")
+                .contains("학생 표시가 있는 단어시험 문항 정답 변경")
+                .contains(CODE)
+                .contains("B 1")
+                .contains("kite → kites");
+    }
+
+    @Test
+    void 다른_문항_때문에_거부되면_표시_문항_정답_변경도_남기지_않는다(CapturedOutput output) {
+        importer.importLesson(with(KITE, ALL_DAY));
+        selfMarked("B", 1, true);
+        answered("B", 2);
+
+        ImportResult result = importer.importLesson(with(new WordTestItem("B", 1, "연", "kites", null, List.of())));
+
+        assertThat(result.status()).isEqualTo(Status.REJECTED);
+        assertThat(result.reason()).contains("B 2 삭제").doesNotContain("B 1");
+        assertThat(items()).contains("B 1 연 kite - kite");
+        assertThat(output.getOut()).doesNotContain("학생 표시가 있는 단어시험 문항 정답 변경");
+    }
+
+    @Test
+    void 표시도_답안도_없는_문항은_지운다() {
+        importer.importLesson(with(KITE, ALL_DAY));
+        selfMarked("B", 1, false);
+
+        ImportResult result = importer.importLesson(with(KITE));
+
+        assertThat(result.status()).isEqualTo(Status.IMPORTED);
+        assertThat(items()).containsExactly("B 1 연 kite - kite");
     }
 
     @Test
@@ -283,6 +352,29 @@ class WordTestImportTest {
     private List<Long> itemIds() {
         return jdbc.queryForList(
                 "select id from word_test_item where lesson_id = ? order by section, no", Long.class, lessonId());
+    }
+
+    /** 학생 한 명이 스스로 채점 제출을 내고 그 문항에 표시했다(wrong). 칸은 이 문항 하나뿐 */
+    private long selfMarked(String section, int no, boolean wrong) {
+        long student = data.student(data.academy("표시 학원"), "학생");
+        jdbc.update(
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " status, score, total) values ('self', ?, ?, ?, ?, 1, 'graded', ?, 2)",
+                UUID.randomUUID().toString(),
+                student,
+                lessonId(),
+                section,
+                wrong ? 1 : 2);
+        long submission = jdbc.queryForObject("select last_insert_id()", Long.class);
+        jdbc.update(
+                "insert into word_test_self_mark (submission_id, item_id, wrong)"
+                        + " select ?, id, ? from word_test_item where lesson_id = ? and section = ? and no = ?",
+                submission,
+                wrong,
+                lessonId(),
+                section,
+                no);
+        return submission;
     }
 
     /** 학생 한 명이 그 문항에 답안을 냈다 */
