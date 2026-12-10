@@ -6,13 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** 제출 상태 전이(기획 §5-4). 1단계 허용은 pending → grading → graded | failed 셋뿐, 나머지는 예외 */
+/** 제출 상태 전이(기획 §5-4). AI 채점 pending → grading → graded | failed, 스스로 채점 confirming → graded(ADR 0052). 나머지는 예외 */
 class SubmissionStatusTest {
 
-    static final Set<String> ALLOWED = Set.of("PENDING>GRADING", "GRADING>GRADED", "GRADING>FAILED");
+    static final Set<String> ALLOWED =
+            Set.of("PENDING>GRADING", "GRADING>GRADED", "GRADING>FAILED", "CONFIRMING>GRADED");
 
     @Test
-    void 허용_전이는_셋이고_나머지는_모두_막는다() {
+    void 허용_전이는_넷이고_나머지는_모두_막는다() {
         int allowed = 0;
         for (SubmissionStatus from : SubmissionStatus.values()) {
             for (SubmissionStatus to : SubmissionStatus.values()) {
@@ -23,7 +24,7 @@ class SubmissionStatusTest {
                 }
             }
         }
-        assertThat(allowed).isEqualTo(3);
+        assertThat(allowed).isEqualTo(4);
     }
 
     @Test
