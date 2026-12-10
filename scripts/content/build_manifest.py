@@ -19,7 +19,7 @@
   manifest에 wordTests를 넣는다(없는 회차는 칸이 없어 앱이 그 회차 문항을 건드리지 않는다). book_page는 버린다
   - accepted: 허용 답을 |로 구분, 빈 칸이면 빈 목록. 빈 원소·100자 초과·정답과 같은 값·중복은 그 회차 실패
   - hint는 영역마다 뜻이 다르다. A 빈칸 또는 품사 한 글자(명), B 인쇄된 첫 글자(g, 숙어 b… w… ~ing) 또는 빈칸,
-    C 빈칸, D x (뜻 · 품사). 어기면 그 회차 실패(앱 import는 B·C·D의 한 글자 첫 글자만 다시 본다)
+    C 빈칸, D x (뜻 · 품사). 보이지 않는 문자 금지. 어기면 그 회차 실패(앱 import는 보이지 않는 문자와 B·C·D의 한 글자 첫 글자만 다시 본다)
   - wordTests는 그 회차 모든 영역의 전체 목록이다. 영역별 파일이면 그 회차에 넣을 파일을 모두 준다(여러 번 줄 수 있음).
     하나만 주면 앱이 다른 영역 문항을 지운다
   - 따옴표를 특별히 다루지 않는다(칸 안의 "는 글자 그대로). 머리 행이 다르거나(옛 7칸 형식 포함)
@@ -444,16 +444,24 @@ def accepted_problems(item, cell):
     return problems
 
 
-D_HINT = re.compile(r"^([A-Za-z]) \((.+) · (" + "|".join(BOOK_POS) + r")\)$")
+D_HINT = re.compile(r"^([A-Za-z]) \((\S.*) · (" + "|".join(BOOK_POS) + r")\)$")
+# 채점 정규화(앱 SpellingJudge)가 지우는 폭 없는 문자와 NBSP. 있으면 검사와 채점이 hint 글자 수를 다르게 센다
+HINT_INVISIBLE = re.compile("[​‌‍⁠﻿ ]")
 
 
 def hint_problem(item):
     """hint 검사. 문제 문구 또는 None.
 
-    A 빈칸·품사 한 글자(BOOK_POS) / C 빈칸 / D 'x (뜻 · 품사)' / B·C·D 한 글자 첫 글자(D는 x)가 정답 첫 글자(대소문자 무시).
-    B 숙어 hint(b… w… ~ing)는 자리표시가 섞여 보지 않는다. 앱 LessonManifest.WordTestItem은 마지막 첫 글자 규칙만 본다
+    모든 영역: 보이지 않는 문자 금지. A 빈칸·품사 한 글자(BOOK_POS) / C 빈칸 / D 'x (뜻 · 품사)'이고 x가 정답 첫 글자 /
+    B 한 글자면 정답 첫 글자, 정답이 한 낱말이면 빈칸이거나 한 글자. 첫 글자는 대소문자 무시.
+    B 숙어 hint(b… w… ~ing)는 자리표시가 섞여 보지 않는다. 앱 LessonManifest.WordTestItem은 보이지 않는 문자와
+    B·C·D 한 글자 첫 글자만 다시 본다(C는 여기서 빈칸 검사로 먼저 끝난다)
     """
     section, hint, answer = item["section"], item["hint"], item["answer"]
+    if hint is not None and HINT_INVISIBLE.search(hint):
+        return f"hint에 보이지 않는 문자가 있다: {hint!r}"
+    if section == "B" and hint is not None and len(hint) != 1 and " " not in answer:
+        return f"B 영역 한 낱말 정답의 hint는 빈칸이거나 한 글자여야 한다: {hint}"
     if section == "A":
         return None if hint is None or hint in BOOK_POS else f"A 영역 hint가 품사 한 글자가 아니다: {hint}"
     if section == "C" and hint is not None:

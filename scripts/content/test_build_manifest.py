@@ -595,15 +595,34 @@ class WordTestTsvTest(unittest.TestCase):
 
     def test_C_영역_hint는_빈칸(self):
         self.assertEqual([], self.hint_errors("C", "apple", ""))
-        errors = self.hint_errors("C", "apple", "a")
-        self.assertEqual(1, len(errors))
-        self.assertIn("빈칸", errors[0])
+        for hint in ("a", "x"):
+            with self.subTest(hint=hint):
+                errors = self.hint_errors("C", "apple", hint)
+                self.assertEqual(1, len(errors), "첫 글자 오류가 겹쳐 나오지 않는다")
+                self.assertIn("빈칸", errors[0])
+
+    def test_철자_영역_한_낱말_정답의_hint는_한_글자(self):
+        for hint in ("s…", "ap"):
+            with self.subTest(hint=hint):
+                errors = self.hint_errors("B", "apple", hint)
+                self.assertEqual(1, len(errors))
+                self.assertIn("한 글자", errors[0])
+
+    def test_hint에_보이지_않는_문자가_있으면_회차_실패(self):
+        # 채점 정규화는 지우고 한 글자로 보는데 검사는 두 글자로 세어 틀린 첫 글자가 지나가던 길
+        for section, answer, hint in (("B", "apple", "s​"), ("B", "apple", "﻿s"),
+                                      ("A", "사과", "명⁠"), ("D", "apples", "a‍ (사과들 · 명)")):
+            with self.subTest(section=section, hint=hint):
+                errors = self.hint_errors(section, answer, hint)
+                self.assertEqual(1, len(errors))
+                self.assertIn("보이지 않는 문자", errors[0])
 
     def test_D_영역_hint는_첫_글자와_뜻_품사_형식(self):
         self.assertEqual([], self.hint_errors("D", "apples", "a (사과들 · 명)"))
         self.assertEqual([], self.hint_errors("D", "Apples", "a (사과, 능금 · 명)"))
+        self.assertEqual([], self.hint_errors("D", "apples", "A (사과들 · 명)"))
         cases = {"z (사과들 · 명)": "첫 글자", "a 사과들": "형식", "a (사과들 · 명사)": "형식",
-                 "ab (사과들 · 명)": "형식", "": "형식"}
+                 "ab (사과들 · 명)": "형식", "": "형식", "a (사과들 · 명)x": "형식", "a (  · 명)": "형식"}
         for hint, part in cases.items():
             with self.subTest(hint=hint):
                 errors = self.hint_errors("D", "apples", hint)
