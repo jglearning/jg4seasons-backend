@@ -264,7 +264,7 @@ public record LessonManifest(String code, List<Passage> passages, List<Word> wor
     /**
      * 단어시험 문항 하나. 정답은 이 answer로 채점한다(word와 따로 — 문항 순서가 단어 목록과 다르고 C·D 정답은 word에 없다).
      *
-     * @param hint 인쇄된 첫 글자(a, p... t...), 없으면 null
+     * @param hint 영역마다 뜻이 다르다. A 품사(명), B 인쇄된 첫 글자(a, p... t...), D 첫 글자와 뜻·품사(i (중요성 · 명)). 없으면 null
      * @param accepted 허용 답(두 철자가 모두 표준인 말 등), 없으면 빈 목록
      */
     public record WordTestItem(
@@ -281,9 +281,12 @@ public record LessonManifest(String code, List<Passage> passages, List<Word> wor
             text(where, "answer", answer, TEST_ANSWER_MAX);
             if (hint != null) {
                 text(where, "hint", hint, TEST_HINT_MAX);
-                // 한 글자 hint는 학생 책을 보고 손으로 채운 값 — 정답 첫 글자와 다르면 이어 쓴 학생이 오답이 된다(판정 규칙)
+                // 철자 판정(B·C·D)의 한 글자 hint는 인쇄된 첫 글자 — 정답 첫 글자와 다르면 이어 쓴 학생이 오답이 된다(기획 §5-3).
+                // A의 hint는 품사라 검사하지 않는다. 품사·D 형식 같은 표시용 값은 manifest 스크립트가 검사한다
                 String first = hint.strip();
-                if (first.length() == 1 && !answer.strip().regionMatches(true, 0, first, 0, 1)) {
+                if (!"A".equals(section)
+                        && first.length() == 1
+                        && !answer.strip().regionMatches(true, 0, first, 0, 1)) {
                     throw new IllegalArgumentException(where + ": 한 글자 hint " + hint + "가 정답의 첫 글자가 아니다");
                 }
             }
