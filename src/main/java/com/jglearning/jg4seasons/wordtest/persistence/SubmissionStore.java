@@ -161,6 +161,36 @@ public class SubmissionStore {
                 clientId);
     }
 
+    /**
+     * {@link #findOwned}와 같되 제출 행을 잠근다(FOR UPDATE) — 같은 제출의 표시 저장을 줄 세운다. 부르는 쪽은 READ COMMITTED여야 뒤 요청이 앞 요청이 커밋한 칸을
+     * 읽는다
+     */
+    public Optional<SubmissionRow> lockOwned(long id, long studentId) {
+        return jdbc
+                .query(
+                        "select " + COLUMNS
+                                + " from word_test_submission where id = :id and student_id = :student for update",
+                        Map.of("id", id, "student", studentId),
+                        SubmissionStore::row)
+                .stream()
+                .findFirst();
+    }
+
+    /**
+     * 스스로 채점 제출을 graded로, 점수를 새로. graded_at은 첫 저장 시각만(이미 있으면 그대로). self가 아니거나 confirming·graded가 아니면 아무것도 바꾸지 않고
+     * IllegalStateException(부르는 쪽이 잠근 행을 확인한 뒤라 오면 버그)
+     */
+    public void markSelfGraded(long id, int score, Instant now) {
+        int updated = jdbc.update(
+                "update word_test_submission set status = 'graded', score = :score,"
+                        + " graded_at = coalesce(graded_at, :now), updated_at = :now"
+                        + " where id = :id and grading_mode = 'self' and status in ('confirming', 'graded')",
+                Map.of("id", id, "score", score, "now", utc(now.truncatedTo(ChronoUnit.SECONDS))));
+        if (updated != 1) {
+            throw new IllegalStateException("스스로 채점 graded 전환 실패: 제출 " + id);
+        }
+    }
+
     /** 그 학생의 제출이면(학원 칸이 없어 학생 id 비교가 학원 경계를 겸한다). 남의 것·없는 것 모두 empty */
     public Optional<SubmissionRow> findOwned(long id, long studentId) {
         return jdbc

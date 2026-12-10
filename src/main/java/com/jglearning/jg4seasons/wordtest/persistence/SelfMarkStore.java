@@ -6,6 +6,8 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -34,9 +36,51 @@ public class SelfMarkStore {
                 (rs, i) -> new MarkRow(rs.getLong("item_id"), rs.getObject("wrong", Boolean.class)));
     }
 
+    /** 칸 값을 고친다: wrongItemIds에 든 문항은 true, 나머지는 false(표시 전 NULL이 남지 않음). 행은 지우지 않는다 */
+    public void update(long submissionId, Set<Long> wrongItemIds, Instant now) {
+        MapSqlParameterSource params =
+                new MapSqlParameterSource().addValue("submission", submissionId).addValue("at", utc(now));
+        if (wrongItemIds.isEmpty()) {
+            jdbc.update(
+                    "update word_test_self_mark set wrong = false, updated_at = :at where submission_id = :submission",
+                    params);
+            return;
+        }
+        jdbc.update(
+                "update word_test_self_mark set wrong = (item_id in (:wrong)), updated_at = :at"
+                        + " where submission_id = :submission",
+                params.addValue("wrong", wrongItemIds));
+    }
+
+    /** 저장 한 번 = 이력 한 행. 번호는 오름차순으로 */
+    public void appendHistory(long submissionId, List<Integer> wrongNos, long userId, Instant now) {
+        String json = wrongNos.stream().sorted().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
+        jdbc.update(
+                "insert into word_test_self_mark_history (submission_id, wrong_nos, user_id, created_at, updated_at)"
+                        + " values (:submission, cast(:json as json), :user, :at, :at)",
+                new MapSqlParameterSource()
+                        .addValue("submission", submissionId)
+                        .addValue("json", json)
+                        .addValue("user", userId)
+                        .addValue("at", utc(now)));
+    }
+
+    /** 그 제출의 저장 횟수(이력 행 수) */
+    public int historyCount(long submissionId) {
+        Integer count = jdbc.queryForObject(
+                "select count(*) from word_test_self_mark_history where submission_id = :submission",
+                Map.of("submission", submissionId),
+                Integer.class);
+        return count == null ? 0 : count;
+    }
+
+    private static LocalDateTime utc(Instant now) {
+        return LocalDateTime.ofInstant(now.truncatedTo(ChronoUnit.SECONDS), ZoneOffset.UTC);
+    }
+
     /** 제출의 칸 행을 문항마다 하나씩, 표시 전(NULL)으로 */
     public void createBlank(long submissionId, List<Long> itemIds, Instant now) {
-        LocalDateTime at = LocalDateTime.ofInstant(now.truncatedTo(ChronoUnit.SECONDS), ZoneOffset.UTC);
+        LocalDateTime at = utc(now);
         MapSqlParameterSource[] rows = itemIds.stream()
                 .map(item -> new MapSqlParameterSource()
                         .addValue("submission", submissionId)

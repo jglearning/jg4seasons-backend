@@ -7,6 +7,8 @@ import com.jglearning.jg4seasons.wordtest.SubmissionService;
 import com.jglearning.jg4seasons.wordtest.UploadService;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.web.dto.AnswerKeyResponse;
+import com.jglearning.jg4seasons.wordtest.web.dto.SelfMarksRequest;
+import com.jglearning.jg4seasons.wordtest.web.dto.SelfMarksResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmissionResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmitRequest;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmitResponse;
@@ -27,6 +29,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -135,5 +138,19 @@ public class WordTestController {
     public AnswerKeyResponse getWordTestAnswerKey(
             @AuthenticationPrincipal Jwt jwt, @Parameter(description = "제출 id") @PathVariable @Positive long id) {
         return selfMarks.answerKey(Principals.academyId(jwt), Principals.userId(jwt), id);
+    }
+
+    @Operation(
+            summary = "스스로 채점 틀린 번호 저장",
+            description = "보낸 목록이 그 제출의 표시 전체(나머지는 맞음). 첫 저장은 빈 배열이어도 전부 맞음으로 저장하고 status graded."
+                    + " 같은 목록을 다시 보내면 바뀌는 것 없이 같은 응답, 다른 목록이면 표시와 점수를 고친다(고친 횟수는 교사 조회에). 고칠 기한은 아직 없다."
+                    + " 그 제출에 없는 번호·중복 400 VALIDATION(wrongNos), 본인 제출이 아니면 404 NOT_FOUND,"
+                    + " 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING, 기능 꺼짐 404 FEATURE_DISABLED")
+    @PutMapping("/api/v1/word-tests/submissions/{id}/self-marks")
+    public SelfMarksResponse putWordTestSelfMarks(
+            @AuthenticationPrincipal Jwt jwt,
+            @Parameter(description = "제출 id") @PathVariable @Positive long id,
+            @Valid @RequestBody SelfMarksRequest request) {
+        return selfMarks.save(Principals.academyId(jwt), Principals.userId(jwt), id, request.wrongNos());
     }
 }
