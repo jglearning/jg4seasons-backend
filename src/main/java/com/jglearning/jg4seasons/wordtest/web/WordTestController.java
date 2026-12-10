@@ -1,10 +1,12 @@
 package com.jglearning.jg4seasons.wordtest.web;
 
 import com.jglearning.jg4seasons.infra.security.Principals;
+import com.jglearning.jg4seasons.wordtest.SelfMarkService;
 import com.jglearning.jg4seasons.wordtest.SubmissionQueryService;
 import com.jglearning.jg4seasons.wordtest.SubmissionService;
 import com.jglearning.jg4seasons.wordtest.UploadService;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
+import com.jglearning.jg4seasons.wordtest.web.dto.AnswerKeyResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmissionResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmitRequest;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmitResponse;
@@ -40,11 +42,17 @@ public class WordTestController {
     private final UploadService uploads;
     private final SubmissionService submissions;
     private final SubmissionQueryService queries;
+    private final SelfMarkService selfMarks;
 
-    WordTestController(UploadService uploads, SubmissionService submissions, SubmissionQueryService queries) {
+    WordTestController(
+            UploadService uploads,
+            SubmissionService submissions,
+            SubmissionQueryService queries,
+            SelfMarkService selfMarks) {
         this.uploads = uploads;
         this.submissions = submissions;
         this.queries = queries;
+        this.selfMarks = selfMarks;
     }
 
     @Operation(
@@ -116,5 +124,16 @@ public class WordTestController {
         return queries.latest(Principals.academyId(jwt), Principals.userId(jwt), lessonCode, section)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @Operation(
+            summary = "스스로 채점 제출의 정답",
+            description = "사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순, 제출 때 있던 문항만(뒤에 추가된 문항은 없음)."
+                    + " 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단),"
+                    + " 기능 꺼짐 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다")
+    @GetMapping("/api/v1/word-tests/submissions/{id}/answer-key")
+    public AnswerKeyResponse getWordTestAnswerKey(
+            @AuthenticationPrincipal Jwt jwt, @Parameter(description = "제출 id") @PathVariable @Positive long id) {
+        return selfMarks.answerKey(Principals.academyId(jwt), Principals.userId(jwt), id);
     }
 }

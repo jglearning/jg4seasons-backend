@@ -9,7 +9,9 @@ import org.springframework.http.HttpStatus;
  */
 public enum WordTestErrorCode implements ErrorCode {
     /** 남의 imageKey, 올라가지 않은 사진, 5MB 초과, JPEG·PNG 아님 */
-    INVALID_IMAGE(HttpStatus.BAD_REQUEST, "사진을 다시 올려 주세요");
+    INVALID_IMAGE(HttpStatus.BAD_REQUEST, "사진을 다시 올려 주세요"),
+    /** 스스로 채점(self) 제출이 아닌데 정답 조회·틀린 번호 저장(ADR 0052). 판단은 제출 행의 채점 방식 */
+    NOT_SELF_GRADING(HttpStatus.CONFLICT, "스스로 채점하는 제출이 아니에요");
 
     private final HttpStatus status;
     private final String title;

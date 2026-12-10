@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,17 @@ public class SelfMarkStore {
 
     public SelfMarkStore(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** 칸 하나. wrong null = 아직 표시 전 */
+    public record MarkRow(long itemId, Boolean wrong) {}
+
+    /** 그 제출의 칸 전부(문항 id 순) */
+    public List<MarkRow> marks(long submissionId) {
+        return jdbc.query(
+                "select item_id, wrong from word_test_self_mark where submission_id = :submission order by item_id",
+                Map.of("submission", submissionId),
+                (rs, i) -> new MarkRow(rs.getLong("item_id"), rs.getObject("wrong", Boolean.class)));
     }
 
     /** 제출의 칸 행을 문항마다 하나씩, 표시 전(NULL)으로 */
