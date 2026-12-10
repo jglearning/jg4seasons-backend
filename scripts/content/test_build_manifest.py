@@ -562,9 +562,72 @@ class WordTestTsvTest(unittest.TestCase):
         self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return bm.read_word_tests([self.path])
 
-    def build(self, accepted, answer="사과"):
-        tests = self.tsv(["L1-B1-01", "A", "1", "8", "apple", answer, "명", accepted])
+    def build(self, accepted, answer="사과", section="A", prompt="apple", hint="명"):
+        tests = self.tsv(["L1-B1-01", section, "1", "8", prompt, answer, hint, accepted])
         return bm.build_word_tests(tests["L1-B1-01"], "L1-B1-01", self.errors)
+
+    def hint_errors(self, section, answer, hint):
+        """그 hint 하나로 만든 문항의 오류 목록"""
+        self.errors = []
+        self.build("", section=section, prompt="뜻", answer=answer, hint=hint)
+        return self.errors
+
+    def test_뜻_영역_hint는_빈칸이나_품사_한_글자(self):
+        self.assertEqual([], self.hint_errors("A", "사과", "명"))
+        self.assertEqual([], self.hint_errors("A", "사과", ""))
+        for hint in ("x", "명사"):
+            with self.subTest(hint=hint):
+                errors = self.hint_errors("A", "사과", hint)
+                self.assertEqual(1, len(errors))
+                self.assertIn("품사", errors[0])
+                self.assertIn("L1-B1-01 단어시험 A 1", errors[0])
+
+    def test_철자_영역의_한_글자_hint가_정답_첫_글자가_아니면_회차_실패(self):
+        errors = self.hint_errors("B", "apple", "s")
+        self.assertEqual(1, len(errors))
+        self.assertIn("첫 글자", errors[0])
+
+    def test_철자_영역_첫_글자는_대소문자를_가리지_않고_숙어_hint는_검사하지_않는다(self):
+        self.assertEqual([], self.hint_errors("B", "apple", "A"))
+        self.assertEqual([], self.hint_errors("B", "point to", "p… t…"))
+        self.assertEqual([], self.hint_errors("B", "be worth ~ing", "x… y… ~ing"))
+        self.assertEqual([], self.hint_errors("B", "apple", ""))
+
+    def test_C_영역_hint는_빈칸(self):
+        self.assertEqual([], self.hint_errors("C", "apple", ""))
+        for hint in ("a", "x"):
+            with self.subTest(hint=hint):
+                errors = self.hint_errors("C", "apple", hint)
+                self.assertEqual(1, len(errors), "첫 글자 오류가 겹쳐 나오지 않는다")
+                self.assertIn("빈칸", errors[0])
+
+    def test_철자_영역_한_낱말_정답의_hint는_한_글자(self):
+        for hint in ("s…", "ap"):
+            with self.subTest(hint=hint):
+                errors = self.hint_errors("B", "apple", hint)
+                self.assertEqual(1, len(errors))
+                self.assertIn("한 글자", errors[0])
+
+    def test_hint에_보이지_않는_문자가_있으면_회차_실패(self):
+        # 채점 정규화는 지우고 한 글자로 보는데 검사는 두 글자로 세어 틀린 첫 글자가 지나가던 길
+        for section, answer, hint in (("B", "apple", "s​"), ("B", "apple", "﻿s"),
+                                      ("A", "사과", "명⁠"), ("D", "apples", "a‍ (사과들 · 명)")):
+            with self.subTest(section=section, hint=hint):
+                errors = self.hint_errors(section, answer, hint)
+                self.assertEqual(1, len(errors))
+                self.assertIn("보이지 않는 문자", errors[0])
+
+    def test_D_영역_hint는_첫_글자와_뜻_품사_형식(self):
+        self.assertEqual([], self.hint_errors("D", "apples", "a (사과들 · 명)"))
+        self.assertEqual([], self.hint_errors("D", "Apples", "a (사과, 능금 · 명)"))
+        self.assertEqual([], self.hint_errors("D", "apples", "A (사과들 · 명)"))
+        cases = {"z (사과들 · 명)": "첫 글자", "a 사과들": "형식", "a (사과들 · 명사)": "형식",
+                 "ab (사과들 · 명)": "형식", "": "형식", "a (사과들 · 명)x": "형식", "a (  · 명)": "형식"}
+        for hint, part in cases.items():
+            with self.subTest(hint=hint):
+                errors = self.hint_errors("D", "apples", hint)
+                self.assertEqual(1, len(errors))
+                self.assertIn(part, errors[0])
 
     def test_허용_답은_세로줄로_나누고_공백을_정리한다(self):
         items = self.build(" 사과나무 | 능금 ")
