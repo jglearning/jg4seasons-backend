@@ -8,6 +8,8 @@ import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.UserRole;
 import com.jglearning.jg4seasons.infra.storage.MemoryPhotoStorage;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
@@ -53,6 +55,9 @@ class WordTestUploadTest {
 
     @Autowired
     MemoryPhotoStorage photos;
+
+    @Autowired
+    MeterRegistry meters;
 
     TestData data;
     long academyId;
@@ -170,9 +175,11 @@ class WordTestUploadTest {
     @Test
     void 하루_50번까지_발급하고_51번째는_429_DAILY_LIMIT() {
         uploadOk(50);
+        double reachedBefore = limitReached();
 
         MvcTestResult result = upload(student(), TODAY, "image/jpeg");
         assertProblem(result, HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
+        assertThat(limitReached() - reachedBefore).isEqualTo(1.0);
         assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("오늘은 사진을 더 올릴 수 없어요");
     }
 
@@ -295,6 +302,13 @@ class WordTestUploadTest {
 
     private Cookie student() {
         return cookies.studentAccess(studentId, academyId);
+    }
+
+    /** 업로드 한도에 걸린 누적 횟수(지표). 빈이 테스트 사이에 공유돼 차이로 본다 */
+    private double limitReached() {
+        Counter counter =
+                meters.find("jg4seasons.wordtest.upload.limit.reached").counter();
+        return counter == null ? 0 : counter.count();
     }
 
     private void uploadOk(int times) {
