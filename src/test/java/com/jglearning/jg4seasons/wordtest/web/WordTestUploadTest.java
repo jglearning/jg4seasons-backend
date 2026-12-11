@@ -269,6 +269,27 @@ class WordTestUploadTest {
     }
 
     @Test
+    void 크기_없이_발급한_횟수를_센다() {
+        double before = unsized();
+
+        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
+        assertThat(uploadSized(TODAY, "image/jpeg", "null")).hasStatusOk();
+        assertThat(uploadSized(TODAY, "image/jpeg", "1")).hasStatusOk();
+        assertProblem(upload(student(), TODAY, "image/gif"), HttpStatus.BAD_REQUEST, "INVALID_IMAGE");
+
+        assertThat(unsized() - before).as("크기 있는 요청·검사에 걸린 요청은 세지 않음").isEqualTo(2.0);
+    }
+
+    @Test
+    void 한도에_걸린_크기_없는_요청은_세지_않는다() {
+        uploadOk(50);
+        double before = unsized();
+
+        assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
+        assertThat(unsized() - before).isZero();
+    }
+
+    @Test
     void 크기에_null을_보내면_크기_없이_서명한다() {
         assertThat(uploadSized(TODAY, "image/jpeg", "null")).hasStatusOk();
         assertThat(photos.lastPutLength()).isEmpty();
@@ -382,6 +403,12 @@ class WordTestUploadTest {
     private double limitReached() {
         Counter counter =
                 meters.find("jg4seasons.wordtest.upload.limit.reached").counter();
+        return counter == null ? 0 : counter.count();
+    }
+
+    /** 크기 없이 발급한 누적 횟수(지표). 빈이 테스트 사이에 공유돼 차이로 본다 */
+    private double unsized() {
+        Counter counter = meters.find("jg4seasons.wordtest.upload.unsized").counter();
         return counter == null ? 0 : counter.count();
     }
 
