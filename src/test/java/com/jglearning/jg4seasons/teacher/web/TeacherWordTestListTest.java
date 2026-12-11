@@ -114,6 +114,40 @@ class TeacherWordTestListTest {
     }
 
     @Test
+    void 학생마다_자기_제출의_채점_방식이_나온다() {
+        submission("self", kim, 1, "confirming", null);
+        submission("ai", park, 1, "pending", null);
+
+        var json = assertThat(list(teacherId, UserRole.TEACHER, academyId, "lessonCode=" + CODE + "&section=B"))
+                .bodyJson();
+
+        json.extractingPath("$.students[0].submission.gradingMode").isEqualTo("self");
+        json.extractingPath("$.students[0].submission.status").isEqualTo("confirming");
+        json.extractingPath("$.students[1].submission.gradingMode").isEqualTo("ai");
+    }
+
+    @Test
+    void 학원이_ai여도_self로_낸_제출은_self() {
+        // 기본(grading 없음)은 self — 반대 방향(self 학원 + ai 제출)은 앞 테스트가 덮는다
+        jdbc.update(
+                "update academy set settings = '{\"timezone\":\"Asia/Seoul\",\"features\":{\"wordTest\":true},"
+                        + "\"wordTest\":{\"grading\":\"ai\"}}' where id = ?",
+                academyId);
+        long id = submission("self", kim, 1, "confirming", null);
+
+        assertThat(list(teacherId, UserRole.TEACHER, academyId, "lessonCode=" + CODE + "&section=B"))
+                .bodyJson()
+                .extractingPath("$.students[0].submission.gradingMode")
+                .isEqualTo("self");
+        MvcTestResult detail = mvc.get()
+                .uri("/api/v1/teacher/word-tests/" + id)
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
+                .exchange();
+        assertThat(detail).hasStatusOk();
+        assertThat(detail).bodyJson().extractingPath("$.gradingMode").isEqualTo("self");
+    }
+
+    @Test
     void 관리자도_본다() {
         long adminId = data.staff(academyId, "관리자", "admin");
 
@@ -231,9 +265,14 @@ class TeacherWordTestListTest {
     }
 
     private long submission(long student, int attempt, String status, Integer score) {
+        return submission("ai", student, attempt, status, score);
+    }
+
+    private long submission(String gradingMode, long student, int attempt, String status, Integer score) {
         jdbc.update(
                 "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " image_key, status, score, total, created_at) values ('ai', ?, ?, ?, 'B', ?, 'homework/k.jpg', ?, ?, 4, ?)",
+                        + " image_key, status, score, total, created_at) values (?, ?, ?, ?, 'B', ?, 'homework/k.jpg', ?, ?, 4, ?)",
+                gradingMode,
                 UUID.randomUUID().toString(),
                 student,
                 lessonId,

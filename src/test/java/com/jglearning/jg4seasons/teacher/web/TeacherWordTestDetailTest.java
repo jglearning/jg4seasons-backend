@@ -104,6 +104,7 @@ class TeacherWordTestDetailTest {
         json.extractingPath("$.section").isEqualTo("B");
         json.extractingPath("$.attemptNo").isEqualTo(1);
         json.extractingPath("$.status").isEqualTo("graded");
+        json.extractingPath("$.gradingMode").isEqualTo("ai");
         json.extractingPath("$.score").isEqualTo(1);
         json.extractingPath("$.total").isEqualTo(4);
         json.extractingPath("$.submittedAt").isEqualTo("2026-11-26T03:00:00Z");

@@ -90,6 +90,7 @@ class WordTestResultsService implements WordTestResults {
         return new Summary(
                 row.id(),
                 row.status().dbValue(),
+                row.gradingMode().value(),
                 graded ? row.score() : null,
                 row.total(),
                 row.attemptNo(),
@@ -107,6 +108,7 @@ class WordTestResultsService implements WordTestResults {
                 row.section().dbValue(),
                 row.attemptNo(),
                 row.status().dbValue(),
+                row.gradingMode().value(),
                 graded ? row.score() : null,
                 row.total(),
                 row.submittedAt(),

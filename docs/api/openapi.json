@@ -6063,6 +6063,11 @@
             "format" : "date-time",
             "description" : "채점 끝난 시각(UTC). graded가 아니면 null"
           },
+          "gradingMode" : {
+            "type" : "string",
+            "description" : "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
+            "enum" : [ "self", "ai" ]
+          },
           "id" : {
             "type" : "integer",
             "format" : "int64"
@@ -6115,7 +6120,7 @@
             "description" : "그 회차·영역의 문항 수(unclear 포함)"
           }
         },
-        "required" : [ "attemptNo", "gradedAt", "id", "imageUrl", "lessonCode", "markEditCount", "score", "section", "status", "student", "submittedAt", "total" ]
+        "required" : [ "attemptNo", "gradedAt", "gradingMode", "id", "imageUrl", "lessonCode", "markEditCount", "score", "section", "status", "student", "submittedAt", "total" ]
       },
       "TeacherWordTestItem" : {
         "type" : "object",
@@ -6208,6 +6213,11 @@
             "format" : "int32",
             "description" : "그 학생·회차·영역의 몇 번째 제출(1부터)"
           },
+          "gradingMode" : {
+            "type" : "string",
+            "description" : "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
+            "enum" : [ "self", "ai" ]
+          },
           "id" : {
             "type" : "integer",
             "format" : "int64",
@@ -6234,7 +6244,7 @@
             "description" : "그 회차·영역의 문항 수(unclear 포함)"
           }
         },
-        "required" : [ "attemptNo", "id", "score", "status", "submittedAt", "total" ]
+        "required" : [ "attemptNo", "gradingMode", "id", "score", "status", "submittedAt", "total" ]
       },
       "UserInfo" : {
         "type" : "object",

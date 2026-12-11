@@ -29,6 +29,13 @@ public record TeacherWordTestDetail(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
+                description =
+                        "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
+                allowableValues = {"self", "ai"})
+        String gradingMode,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
                 nullable = true,
                 description = "맞은 문항 수. AI 채점은 correct 수, 스스로 채점은 total − 학생이 표시한 틀린 수. graded가 아니면 null")
         Integer score,

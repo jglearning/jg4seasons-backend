@@ -91,7 +91,7 @@ class WordTestResultsTest {
 
         assertThat(latest).containsOnlyKeys(studentA, studentB);
         assertThat(latest.get(studentA))
-                .isEqualTo(new Summary(a2, "pending", null, 4, 2, Instant.parse("2026-11-26T03:00:00Z")));
+                .isEqualTo(new Summary(a2, "pending", "ai", null, 4, 2, Instant.parse("2026-11-26T03:00:00Z")));
         assertThat(latest.get(studentB).id()).isEqualTo(b1);
         assertThat(latest.get(studentB).score()).isEqualTo(3);
     }
@@ -142,6 +142,7 @@ class WordTestResultsTest {
         Detail detail = results.detailOf(students(studentA), id).orElseThrow();
 
         assertThat(detail.studentId()).isEqualTo(studentA);
+        assertThat(detail.gradingMode()).isEqualTo("ai");
         assertThat(detail.lessonCode()).isEqualTo(CODE);
         assertThat(detail.section()).isEqualTo("B");
         assertThat(detail.status()).isEqualTo("graded");

@@ -77,6 +77,7 @@ public class TeacherWordTestService {
                 d.section(),
                 d.attemptNo(),
                 d.status(),
+                d.gradingMode(),
                 d.score(),
                 d.total(),
                 d.submittedAt(),
@@ -95,6 +96,7 @@ public class TeacherWordTestService {
     private static TeacherWordTestSummary summary(Summary s) {
         return s == null
                 ? null
-                : new TeacherWordTestSummary(s.id(), s.status(), s.score(), s.total(), s.attemptNo(), s.submittedAt());
+                : new TeacherWordTestSummary(
+                        s.id(), s.status(), s.gradingMode(), s.score(), s.total(), s.attemptNo(), s.submittedAt());
     }
 }
