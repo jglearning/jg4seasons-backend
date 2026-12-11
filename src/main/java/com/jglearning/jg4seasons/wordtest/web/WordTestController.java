@@ -5,6 +5,7 @@ import com.jglearning.jg4seasons.wordtest.SelfMarkService;
 import com.jglearning.jg4seasons.wordtest.SubmissionQueryService;
 import com.jglearning.jg4seasons.wordtest.SubmissionService;
 import com.jglearning.jg4seasons.wordtest.UploadService;
+import com.jglearning.jg4seasons.wordtest.WordTestHubService;
 import com.jglearning.jg4seasons.wordtest.WordTestLessonsService;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.web.dto.AnswerKeyResponse;
@@ -15,6 +16,7 @@ import com.jglearning.jg4seasons.wordtest.web.dto.SubmitRequest;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmitResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.UploadRequest;
 import com.jglearning.jg4seasons.wordtest.web.dto.UploadResponse;
+import com.jglearning.jg4seasons.wordtest.web.dto.WordTestHubResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.WordTestLessonsResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -49,18 +51,37 @@ public class WordTestController {
     private final SubmissionQueryService queries;
     private final SelfMarkService selfMarks;
     private final WordTestLessonsService lessons;
+    private final WordTestHubService hubs;
 
     WordTestController(
             UploadService uploads,
             SubmissionService submissions,
             SubmissionQueryService queries,
             SelfMarkService selfMarks,
-            WordTestLessonsService lessons) {
+            WordTestLessonsService lessons,
+            WordTestHubService hubs) {
         this.uploads = uploads;
         this.submissions = submissions;
         this.queries = queries;
         this.selfMarks = selfMarks;
         this.lessons = lessons;
+        this.hubs = hubs;
+    }
+
+    @Operation(
+            summary = "회차의 단어시험 영역별 상태(허브)",
+            description = "영역 A~D 고정 순서. 영역마다 그 학생의 가장 최근 제출 하나로 state를 정한다(채점 방식이 섞여도). score·total은 done일 때만."
+                    + " 문항이 없는 영역은 제출이 남아 있어도 unavailable이고 나머지 칸은 null. 회차 검사는 최근 제출 조회와 같음:"
+                    + " 없는 회차·소속 반 진도표에 없음 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED."
+                    + " 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED")
+    @GetMapping("/api/v1/word-tests/lessons/{lessonCode}/hub")
+    public WordTestHubResponse getWordTestHub(
+            @AuthenticationPrincipal Jwt jwt,
+            @Parameter(description = "회차 코드", example = "L2-B1-05")
+                    @PathVariable
+                    @Pattern(regexp = "^[A-Za-z0-9-]{1,10}$", message = "회차 코드 형식이 아니에요")
+                    String lessonCode) {
+        return hubs.hub(Principals.academyId(jwt), Principals.userId(jwt), lessonCode);
     }
 
     @Operation(
