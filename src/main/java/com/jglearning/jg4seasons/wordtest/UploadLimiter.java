@@ -20,7 +20,10 @@ class UploadLimiter {
 
     static final int DAILY_LIMIT = 50;
 
-    /** 하루는 키의 날짜로 끊는다. 창은 지난 키를 치우는 용도라 하루보다 길게(서머타임 25시간짜리 날에도 같은 날짜 안에서 창이 먼저 끝나지 않게) */
+    /**
+     * 하루는 키의 날짜로 끊는다. 창은 지난 날짜 키를 끝난 칸으로 만드는 용도라 하루보다 길게(서머타임 25시간짜리 날에도 같은 날짜 안에서 창이 먼저 끝나지 않게). 끝난 칸은 키
+     * 수가 정리 기준(FixedWindowCounter.SWEEP_THRESHOLD)을 넘을 때 지워진다
+     */
     private static final Duration WINDOW = Duration.ofDays(2);
 
     private final Clock clock;
