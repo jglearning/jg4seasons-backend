@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.wordtest;
 
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
+import com.jglearning.jg4seasons.academy.api.WordTestClassScope;
 import com.jglearning.jg4seasons.clazz.api.StudentClass;
 import com.jglearning.jg4seasons.clazz.api.StudentClasses;
 import com.jglearning.jg4seasons.clazz.api.StudentLessonGate;
@@ -9,8 +10,6 @@ import com.jglearning.jg4seasons.content.api.LessonContent;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -54,7 +53,7 @@ class WordTestAccess {
      */
     void requireStudentEnabled(long academyId, long studentId) {
         requireEnabled(academyId);
-        if (academies.wordTestClassIds(academyId).isPresent()
+        if (academies.wordTestClassScope(academyId) instanceof WordTestClassScope.Only
                 && allowedClasses(academyId, studentId).isEmpty()) {
             throw new ApiException(CommonErrorCode.FEATURE_DISABLED, "단어시험을 쓸 수 없는 반이에요");
         }
@@ -62,11 +61,10 @@ class WordTestAccess {
 
     /** 학생의 현재 반 중 단어시험을 쓸 수 있는 반(허용 반 설정이 없으면 전부). 학원 범위는 StudentClasses가 거른다 */
     List<StudentClass> allowedClasses(long academyId, long studentId) {
-        Optional<Set<Long>> classIds = academies.wordTestClassIds(academyId);
-        List<StudentClass> classes = studentClasses.currentClasses(academyId, studentId);
-        return classIds.map(ids ->
-                        classes.stream().filter(c -> ids.contains(c.classId())).toList())
-                .orElse(classes);
+        WordTestClassScope scope = academies.wordTestClassScope(academyId);
+        return studentClasses.currentClasses(academyId, studentId).stream()
+                .filter(c -> scope.allows(c.classId()))
+                .toList();
     }
 
     LessonRef requireOpenLesson(long academyId, long studentId, String lessonCode) {
