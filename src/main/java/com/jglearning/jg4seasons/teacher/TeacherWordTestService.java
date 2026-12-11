@@ -88,7 +88,8 @@ public class TeacherWordTestService {
                                         i.no(), i.prompt(), i.written(), i.result(), i.answer()))
                                 .toList(),
                 new TeacherWordTestStudentRef(student.id(), student.name()),
-                d.imageUrl());
+                d.imageUrl(),
+                d.markEditCount());
     }
 
     private static TeacherWordTestSummary summary(Summary s) {

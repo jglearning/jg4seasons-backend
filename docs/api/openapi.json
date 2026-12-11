@@ -2275,9 +2275,80 @@
         "tags" : [ "teacher-word-test-controller" ]
       }
     },
+    "/api/v1/word-tests/lessons" : {
+      "get" : {
+        "description" : "학생 반(허용 반 설정이 있으면 그 반만) 진도표에서 열린 회차 중 문항이 하나라도 있는 회차. 오늘은 학원 날짜. 사용 기간이 아닌 권의 반은 빠진다. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED",
+        "operationId" : "listWordTestLessons",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WordTestLessons"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "단어시험 회차 목록",
+        "tags" : [ "word-test-controller" ]
+      }
+    },
+    "/api/v1/word-tests/lessons/{lessonCode}/hub" : {
+      "get" : {
+        "description" : "영역 A~D 고정 순서. 영역마다 그 학생의 가장 최근 제출 하나로 state를 정한다(채점 방식이 섞여도). score·total은 done일 때만. 문항이 없는 영역은 제출이 남아 있어도 unavailable이고 나머지 칸은 null. 회차 검사는 최근 제출 조회와 같음: 없는 회차·소속 반 진도표에 없음 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED",
+        "operationId" : "getWordTestHub",
+        "parameters" : [ {
+          "description" : "회차 코드",
+          "example" : "L2-B1-05",
+          "in" : "path",
+          "name" : "lessonCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "pattern" : "^[A-Za-z0-9-]{1,10}$"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WordTestHub"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "회차의 단어시험 영역별 상태(허브)",
+        "tags" : [ "word-test-controller" ]
+      }
+    },
     "/api/v1/word-tests/lessons/{lessonCode}/latest" : {
       "get" : {
-        "description" : "그 회차·영역의 마지막 시도. 없으면 204. 모양은 제출 조회와 같다. 그 회차·영역 시험지가 없으면 404 NOT_FOUND, 기능 꺼짐 404 FEATURE_DISABLED(진입 버튼을 숨길 신호), 회차 검사는 업로드 주소와 같다",
+        "description" : "그 회차·영역의 마지막 시도. 없으면 204. 모양은 제출 조회와 같다. 그 회차·영역 시험지가 없으면 404 NOT_FOUND, 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED(진입 버튼을 숨길 신호), 회차 검사는 업로드 주소와 같다",
         "operationId" : "getLatestWordTest",
         "parameters" : [ {
           "description" : "회차 코드",
@@ -2338,7 +2409,7 @@
     },
     "/api/v1/word-tests/submissions" : {
       "post" : {
-        "description" : "업로드한 사진을 회차·영역의 답안지로 제출한다. 채점 방식은 학원 설정을 따라 제출에 고정된다. AI 채점(ai)은 채점 작업을 함께 만들고 바로 돌아간다(status pending, 결과는 제출 조회를 2초 간격으로). 스스로 채점(self, 기본)은 작업 없이 status confirming — 정답 조회(answer-key) 뒤 틀린 번호 저장(self-marks)으로 graded. 같은 clientSubmissionId를 다시 보내면 새로 만들지 않고 기존 제출을 200으로(다른 학생이 쓴 값이면 400 VALIDATION). 남의 imageKey·올라가지 않은 사진·5MB 초과·JPEG·PNG 아님 400 INVALID_IMAGE, 그 회차·영역 시험지가 없으면 404 NOT_FOUND, 학생·회차·영역별 하루(학원 날짜) 3회 넘으면 429 DAILY_LIMIT. 기능 꺼짐 404 FEATURE_DISABLED, 회차 검사는 업로드 주소와 같다",
+        "description" : "업로드한 사진을 회차·영역의 답안지로 제출한다. 채점 방식은 학원 설정을 따라 제출에 고정된다. AI 채점(ai)은 채점 작업을 함께 만들고 바로 돌아간다(status pending, 결과는 제출 조회를 2초 간격으로). 스스로 채점(self, 기본)은 작업 없이 status confirming — 정답 조회(answer-key) 뒤 틀린 번호 저장(self-marks)으로 graded. 같은 clientSubmissionId를 다시 보내면 새로 만들지 않고 기존 제출을 200으로(다른 학생이 쓴 값이면 400 VALIDATION). 남의 imageKey·올라가지 않은 사진·5MB 초과·JPEG·PNG 아님 400 INVALID_IMAGE, 그 회차·영역 시험지가 없으면 404 NOT_FOUND, 학생·회차·영역별 하루(학원 날짜) 3회 넘으면 429 DAILY_LIMIT. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 회차 검사는 업로드 주소와 같다",
         "operationId" : "submitWordTest",
         "requestBody" : {
           "content" : {
@@ -2388,7 +2459,7 @@
     },
     "/api/v1/word-tests/submissions/{id}" : {
       "get" : {
-        "description" : "본인 제출만(다른 학생·다른 학원·없는 제출은 404 NOT_FOUND). graded가 아니면 score·gradedAt은 null이고 items 칸이 없다. items[].result의 unclear는 글자가 흐려 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐 404 FEATURE_DISABLED",
+        "description" : "본인 제출만(다른 학생·다른 학원·없는 제출은 404 NOT_FOUND). graded가 아니면 score·gradedAt은 null이고 items 칸이 없다. items[].result의 unclear는 글자가 흐려 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED",
         "operationId" : "getWordTestSubmission",
         "parameters" : [ {
           "description" : "제출 id",
@@ -2429,7 +2500,7 @@
     },
     "/api/v1/word-tests/submissions/{id}/answer-key" : {
       "get" : {
-        "description" : "사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순, 제출 때 있던 문항만(뒤에 추가된 문항은 없음). 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단), 기능 꺼짐 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다",
+        "description" : "사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순, 제출 때 있던 문항만(뒤에 추가된 문항은 없음). 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단), 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다",
         "operationId" : "getWordTestAnswerKey",
         "parameters" : [ {
           "description" : "제출 id",
@@ -2470,7 +2541,7 @@
     },
     "/api/v1/word-tests/submissions/{id}/self-marks" : {
       "put" : {
-        "description" : "보낸 목록이 그 제출의 표시 전체(나머지는 맞음). 첫 저장은 빈 배열이어도 전부 맞음으로 저장하고 status graded. 같은 목록을 다시 보내면 바뀌는 것 없이 같은 응답, 다른 목록이면 표시와 점수를 고친다(고친 횟수는 교사 조회에). 고칠 기한은 아직 없다. 그 제출에 없는 번호·중복 400 VALIDATION(wrongNos), 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING, 기능 꺼짐 404 FEATURE_DISABLED",
+        "description" : "보낸 목록이 그 제출의 표시 전체(나머지는 맞음). 첫 저장은 빈 배열이어도 전부 맞음으로 저장하고 status graded. 같은 목록을 다시 보내면 바뀌는 것 없이 같은 응답, 다른 목록이면 표시와 점수를 고친다(고친 횟수는 교사 조회에). 고칠 기한은 아직 없다. 그 제출에 없는 번호·중복 400 VALIDATION(wrongNos), 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING, 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED",
         "operationId" : "putWordTestSelfMarks",
         "parameters" : [ {
           "description" : "제출 id",
@@ -2521,7 +2592,7 @@
     },
     "/api/v1/word-tests/uploads" : {
       "post" : {
-        "description" : "S3에 바로 PUT할 서명 주소(5분)와 제출에 쓸 imageKey. PUT에는 headers를 그대로 넣고 쿠키는 보내지 않는다. JPEG·PNG만(그 밖 400 INVALID_IMAGE). 크기(5MB)는 제출 때 확인한다. 기능 꺼짐 404 FEATURE_DISABLED, 없는 회차·진도표에 없는 회차 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED",
+        "description" : "S3에 바로 PUT할 서명 주소(5분)와 제출에 쓸 imageKey. PUT에는 headers를 그대로 넣고 쿠키는 보내지 않는다. JPEG·PNG만(그 밖 400 INVALID_IMAGE). 크기(5MB)는 제출 때 확인한다. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 없는 회차·진도표에 없는 회차 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED",
         "operationId" : "issueWordTestUpload",
         "requestBody" : {
           "content" : {
@@ -6007,10 +6078,15 @@
             "type" : "string",
             "example" : "L2-B1-01"
           },
+          "markEditCount" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "학생이 표시를 고친 횟수(첫 저장 뒤 실제로 바꿔 저장한 횟수, 같은 목록 재전송은 세지 않음). 스스로 채점 제출이 아니거나 표시 전이면 null"
+          },
           "score" : {
             "type" : [ "integer", "null" ],
             "format" : "int32",
-            "description" : "맞은(correct) 문항 수. graded가 아니면 null"
+            "description" : "맞은 문항 수. AI 채점은 correct 수, 스스로 채점은 total − 학생이 표시한 틀린 수. graded가 아니면 null"
           },
           "section" : {
             "type" : "string",
@@ -6035,7 +6111,7 @@
             "description" : "그 회차·영역의 문항 수(unclear 포함)"
           }
         },
-        "required" : [ "attemptNo", "gradedAt", "id", "imageUrl", "lessonCode", "score", "section", "status", "student", "submittedAt", "total" ]
+        "required" : [ "attemptNo", "gradedAt", "id", "imageUrl", "lessonCode", "markEditCount", "score", "section", "status", "student", "submittedAt", "total" ]
       },
       "TeacherWordTestItem" : {
         "type" : "object",
@@ -6057,12 +6133,12 @@
           },
           "result" : {
             "type" : "string",
-            "description" : "correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함(score에 들어가지 않음, 화면은 \"확인 필요\")",
+            "description" : "correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함(score에 들어가지 않음, 화면은 \"확인 필요\"). 스스로 채점 제출은 학생 표시대로 correct·wrong만",
             "enum" : [ "correct", "wrong", "blank", "unclear" ]
           },
           "written" : {
             "type" : "string",
-            "description" : "서버가 읽은 글자. 빈칸·못 읽음이면 \"\"",
+            "description" : "서버가 읽은 글자. 빈칸·못 읽음·스스로 채점 제출이면 \"\"",
             "example" : "beautful"
           }
         },
@@ -6308,6 +6384,55 @@
         },
         "required" : [ "allViewed", "cardsViewed", "memKnown", "recallBest", "spellBest" ]
       },
+      "WordTestHub" : {
+        "type" : "object",
+        "properties" : {
+          "sections" : {
+            "type" : "array",
+            "description" : "영역 A·B·C·D, 이 순서로 늘 네 개",
+            "items" : {
+              "$ref" : "#/components/schemas/WordTestHubSection"
+            }
+          }
+        },
+        "required" : [ "sections" ]
+      },
+      "WordTestHubSection" : {
+        "type" : "object",
+        "properties" : {
+          "gradingMode" : {
+            "type" : [ "string", "null" ],
+            "description" : "가장 최근 제출의 채점 방식 self·ai. 제출이 없거나 unavailable이면 null",
+            "enum" : [ "self", "ai" ]
+          },
+          "score" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "맞은 문항 수. done일 때만, 그 밖은 null"
+          },
+          "section" : {
+            "type" : "string",
+            "description" : "A·B·C·D",
+            "enum" : [ "A", "B", "C", "D" ]
+          },
+          "state" : {
+            "type" : "string",
+            "description" : "unavailable(문항 없음) · not_started(제출 없음) · awaiting_mark(스스로 채점, 표시 전) · grading(AI 채점 중) · done(채점 끝) · retake(다시 찍기). 그 영역의 가장 최근 제출 하나로 정한다",
+            "enum" : [ "unavailable", "not_started", "awaiting_mark", "grading", "done", "retake" ]
+          },
+          "submissionId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64",
+            "description" : "가장 최근 제출 id. 제출이 없거나 unavailable이면 null"
+          },
+          "total" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "그 제출의 문항 수. done일 때만, 그 밖은 null"
+          }
+        },
+        "required" : [ "gradingMode", "score", "section", "state", "submissionId", "total" ]
+      },
       "WordTestItemResult" : {
         "type" : "object",
         "properties" : {
@@ -6328,16 +6453,45 @@
           },
           "result" : {
             "type" : "string",
-            "description" : "correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음)",
+            "description" : "correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음). 스스로 채점 제출은 학생 표시대로 correct·wrong만",
             "enum" : [ "correct", "wrong", "blank", "unclear" ]
           },
           "written" : {
             "type" : "string",
-            "description" : "학생이 쓴 글자(읽은 그대로). 빈칸·못 읽음이면 \"\"",
+            "description" : "학생이 쓴 글자(읽은 그대로). 빈칸·못 읽음·스스로 채점 제출이면 \"\"",
             "example" : "beautful"
           }
         },
         "required" : [ "answer", "no", "prompt", "result", "written" ]
+      },
+      "WordTestLessonItem" : {
+        "type" : "object",
+        "properties" : {
+          "lessonCode" : {
+            "type" : "string",
+            "description" : "회차 코드",
+            "example" : "L2-B1-05"
+          },
+          "title" : {
+            "type" : "string",
+            "description" : "회차 제목",
+            "example" : "Reading Day 5"
+          }
+        },
+        "required" : [ "lessonCode", "title" ]
+      },
+      "WordTestLessons" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "description" : "열린 회차 중 단어시험 문항이 있는 회차, 반 진도표 순서(두 반이면 반 id 순으로 이어 붙이고 같은 회차는 한 번만). 없으면 빈 배열",
+            "items" : {
+              "$ref" : "#/components/schemas/WordTestLessonItem"
+            }
+          }
+        },
+        "required" : [ "items" ]
       },
       "WordTestSubmission" : {
         "type" : "object",
@@ -6358,7 +6512,7 @@
           },
           "items" : {
             "type" : "array",
-            "description" : "문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음). 스스로 채점 제출은 지금 빈 배열(학생 표시로 채우는 것은 다음 변경)",
+            "description" : "문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음). 스스로 채점 제출은 학생 표시로(result correct·wrong, written \"\")",
             "items" : {
               "$ref" : "#/components/schemas/WordTestItemResult"
             }

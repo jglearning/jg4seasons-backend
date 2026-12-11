@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.wordtest;
 
+import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import com.jglearning.jg4seasons.auth.api.AcademyStudents;
 import com.jglearning.jg4seasons.content.api.LessonCatalog;
 import com.jglearning.jg4seasons.content.api.WordTestItem;
@@ -10,6 +11,7 @@ import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
 import com.jglearning.jg4seasons.wordtest.persistence.AnswerStore;
 import com.jglearning.jg4seasons.wordtest.persistence.AnswerStore.AnswerRow;
+import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore.SubmissionRow;
 import java.net.URI;
@@ -42,6 +44,8 @@ class WordTestResultsService implements WordTestResults {
     private final WordTestItems items;
     private final LessonCatalog catalog;
     private final PhotoStorage photos;
+    private final SelfMarkResults selfMarks;
+    private final SelfMarkStore selfMarkStore;
 
     WordTestResultsService(
             WordTestAccess access,
@@ -49,13 +53,17 @@ class WordTestResultsService implements WordTestResults {
             AnswerStore answers,
             WordTestItems items,
             LessonCatalog catalog,
-            PhotoStorage photos) {
+            PhotoStorage photos,
+            SelfMarkResults selfMarks,
+            SelfMarkStore selfMarkStore) {
         this.access = access;
         this.submissions = submissions;
         this.answers = answers;
         this.items = items;
         this.catalog = catalog;
         this.photos = photos;
+        this.selfMarks = selfMarks;
+        this.selfMarkStore = selfMarkStore;
     }
 
     @Override
@@ -115,11 +123,39 @@ class WordTestResultsService implements WordTestResults {
                 row.submittedAt(),
                 graded ? row.gradedAt() : null,
                 graded ? itemsOf(row) : null,
-                imageUrl);
+                imageUrl,
+                markEditCount(row));
     }
 
-    /** 번호 순. 답안이 없는 문항은 뺀다(채점이 모든 문항에 답안을 만든다) */
+    /**
+     * 저장 이력 수 − 1(첫 저장은 고친 것이 아님). 스스로 채점이 아니거나 표시 전(graded가 아님)이면 null. graded인데 이력이 없으면 첫 저장이 이력을 같은 트랜잭션에서
+     * 쓴다는 규칙이 깨진 것 — "표시 전" null로 숨기지 않고 버그로(#127 리뷰 3)
+     */
+    private Integer markEditCount(SubmissionRow row) {
+        if (row.gradingMode() != WordTestGrading.SELF || row.status() != SubmissionStatus.GRADED) {
+            return null;
+        }
+        int saves = selfMarkStore.historyCount(row.id());
+        if (saves == 0) {
+            throw new IllegalStateException("표시를 마친 제출에 저장 이력이 없다: 제출 " + row.id());
+        }
+        return saves - 1;
+    }
+
+    /**
+     * 번호 순. 스스로 채점 제출은 학생 표시에서(방식은 제출 행으로). AI 제출은 답안이 없는 문항은 뺀다(채점이 모든 문항에 답안을 만든다) — 답안 수 불일치 WARN은 AI 제출만
+     */
     private List<Item> itemsOf(SubmissionRow row) {
+        if (row.gradingMode() == WordTestGrading.SELF) {
+            return selfMarks.results(row).stream()
+                    .map(cell -> new Item(
+                            cell.no(),
+                            cell.prompt(),
+                            ResultView.written(null),
+                            ResultView.self(cell.wrong()),
+                            cell.answer()))
+                    .toList();
+        }
         Map<Long, AnswerRow> byItem =
                 answers.answers(row.id()).stream().collect(Collectors.toMap(AnswerRow::itemId, Function.identity()));
         List<Item> result = new ArrayList<>();

@@ -2,9 +2,11 @@ package com.jglearning.jg4seasons.content.persistence;
 
 import com.jglearning.jg4seasons.content.api.WordTestItem;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -48,6 +50,14 @@ public class WordTestItemStore {
                         rs.getString("answer"),
                         rs.getString("hint"),
                         accepted.getOrDefault(rs.getLong("id"), List.of())));
+    }
+
+    /** 문항이 하나라도 있는 회차(입력은 비어 있지 않아야 한다 — in () 문법 오류) */
+    public Set<Long> lessonsWithItems(Collection<Long> lessonIds) {
+        return Set.copyOf(jdbc.queryForList(
+                "select distinct lesson_id from word_test_item where lesson_id in (:lessons)",
+                Map.of("lessons", lessonIds),
+                Long.class));
     }
 
     public int count(long lessonId, String section) {

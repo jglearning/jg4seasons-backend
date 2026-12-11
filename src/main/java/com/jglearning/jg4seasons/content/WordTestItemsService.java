@@ -3,7 +3,9 @@ package com.jglearning.jg4seasons.content;
 import com.jglearning.jg4seasons.content.api.WordTestItem;
 import com.jglearning.jg4seasons.content.api.WordTestItems;
 import com.jglearning.jg4seasons.content.persistence.WordTestItemStore;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,5 +34,10 @@ class WordTestItemsService implements WordTestItems {
     @Override
     public int count(long lessonId, String section) {
         return store.count(lessonId, section);
+    }
+
+    @Override
+    public Set<Long> lessonsWithItems(Collection<Long> lessonIds) {
+        return lessonIds.isEmpty() ? Set.of() : store.lessonsWithItems(lessonIds);
     }
 }

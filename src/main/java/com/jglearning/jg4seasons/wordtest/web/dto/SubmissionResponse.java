@@ -46,7 +46,8 @@ public record SubmissionResponse(
         Instant gradedAt,
 
         @Schema(
-                description = "문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음). 스스로 채점 제출은 지금 빈 배열(학생 표시로 채우는 것은 다음 변경)",
+                description =
+                        "문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음). 스스로 채점 제출은 학생 표시로(result correct·wrong, written \"\")",
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @JsonInclude(JsonInclude.Include.NON_NULL)
         List<Item> items) {
@@ -61,13 +62,14 @@ public record SubmissionResponse(
             String prompt,
 
             @Schema(
-                    description = "학생이 쓴 글자(읽은 그대로). 빈칸·못 읽음이면 \"\"",
+                    description = "학생이 쓴 글자(읽은 그대로). 빈칸·못 읽음·스스로 채점 제출이면 \"\"",
                     example = "beautful",
                     requiredMode = Schema.RequiredMode.REQUIRED)
             String written,
 
             @Schema(
-                    description = "correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음)",
+                    description =
+                            "correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음). 스스로 채점 제출은 학생 표시대로 correct·wrong만",
                     allowableValues = {"correct", "wrong", "blank", "unclear"},
                     requiredMode = Schema.RequiredMode.REQUIRED)
             String result,
