@@ -8,6 +8,7 @@ import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.infra.storage.MemoryPhotoStorage;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -140,6 +141,56 @@ class WordTestAnswerKeyTest {
 
         assertThat(result).hasStatusOk();
         assertThat(result).bodyJson().extractingPath("$.items[*].no").isEqualTo(List.of(1, 2, 3));
+        // 결과 화면의 "표시 고치기"로 다시 들어와도 답안지를 본다
+        assertThat(result).bodyJson().extractingPath("$.imageUrl").isEqualTo("https://photos.test/k?view");
+    }
+
+    @Test
+    void 정답_조회는_내_답안지_사진_보기_주소를_준다() {
+        long id = submissionRow("self");
+
+        MvcTestResult result = answerKey(studentId, academyId, id);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.imageUrl").isEqualTo("https://photos.test/k?view");
+        assertThat(photos.lastViewTtl()).isEqualTo(Duration.ofMinutes(5));
+    }
+
+    @Test
+    void 저장소가_보기_주소를_주지_않으면_imageUrl은_null() {
+        long id = submissionRow("self");
+        photos.viewUrls(false);
+
+        MvcTestResult result = answerKey(studentId, academyId, id);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result)
+                .bodyJson()
+                .hasPathSatisfying("$.imageUrl", v -> assertThat(v).isNull());
+    }
+
+    @Test
+    void 사진_키가_없으면_imageUrl은_null() {
+        // 보관 기간이 지나 사진을 지운 제출(image_key NULL)
+        long id = submissionRow("self");
+        jdbc.update("update word_test_submission set image_key = null where id = ?", id);
+
+        MvcTestResult result = answerKey(studentId, academyId, id);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result)
+                .bodyJson()
+                .hasPathSatisfying("$.imageUrl", v -> assertThat(v).isNull());
+        assertThat(photos.lastViewTtl()).isNull();
+    }
+
+    @Test
+    void 남의_제출은_404이고_서명하지_않는다() {
+        long id = submissionRow("self");
+        long classmate = student(classId, "같은 반 학생");
+
+        assertProblem(answerKey(classmate, academyId, id), HttpStatus.NOT_FOUND, "NOT_FOUND");
+        assertThat(photos.lastViewTtl()).isNull();
     }
 
     @Test
@@ -168,6 +219,7 @@ class WordTestAnswerKeyTest {
         long id = submit(studentId, academyId);
 
         assertProblem(answerKey(studentId, academyId, id), HttpStatus.CONFLICT, "NOT_SELF_GRADING");
+        assertThat(photos.lastViewTtl()).isNull();
     }
 
     @Test

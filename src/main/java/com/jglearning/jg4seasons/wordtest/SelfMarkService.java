@@ -34,6 +34,7 @@ public class SelfMarkService {
     private final SubmissionStore submissions;
     private final SelfMarkStore marks;
     private final SelfMarkResults results;
+    private final SubmissionPhotos photos;
     private final Clock clock;
 
     SelfMarkService(
@@ -41,11 +42,13 @@ public class SelfMarkService {
             SubmissionStore submissions,
             SelfMarkStore marks,
             SelfMarkResults results,
+            SubmissionPhotos photos,
             Clock clock) {
         this.access = access;
         this.submissions = submissions;
         this.marks = marks;
         this.results = results;
+        this.photos = photos;
         this.clock = clock;
     }
 
@@ -59,7 +62,8 @@ public class SelfMarkService {
                 .map(item -> new AnswerKeyResponse.Item(
                         item.no(), item.prompt(), item.answer(), item.accepted(), item.hint()))
                 .toList();
-        return new AnswerKeyResponse(row.id(), row.section(), key);
+        // 서명은 본인·self 확인을 지난 행에만 — 남의 제출 id로 사진 주소가 만들어지지 않는다
+        return new AnswerKeyResponse(row.id(), row.section(), key, photos.viewUrlOf(row.id()));
     }
 
     /**

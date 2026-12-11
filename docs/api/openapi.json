@@ -2872,6 +2872,10 @@
       "AnswerKeyResponse" : {
         "type" : "object",
         "properties" : {
+          "imageUrl" : {
+            "type" : [ "string", "null" ],
+            "description" : "내 답안지 사진 보기 주소(5분). 사진이 없거나(지운 사진) 보기 주소를 주지 않는 저장소(로컬)면 null. 만료되면 이 조회를 다시 불러 새 주소"
+          },
           "items" : {
             "type" : "array",
             "items" : {
@@ -2888,7 +2892,7 @@
             "description" : "제출 id"
           }
         },
-        "required" : [ "items", "section", "submissionId" ]
+        "required" : [ "imageUrl", "items", "section", "submissionId" ]
       },
       "BookInfo" : {
         "type" : "object",

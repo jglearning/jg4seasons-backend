@@ -10,7 +10,13 @@ public record AnswerKeyResponse(
         long submissionId,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Section section,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Item> items) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Item> items,
+
+        @Schema(
+                description = "내 답안지 사진 보기 주소(5분). 사진이 없거나(지운 사진) 보기 주소를 주지 않는 저장소(로컬)면 null. 만료되면 이 조회를 다시 불러 새 주소",
+                nullable = true,
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        String imageUrl) {
 
     public record Item(
             @Schema(description = "문항 번호", requiredMode = Schema.RequiredMode.REQUIRED)
