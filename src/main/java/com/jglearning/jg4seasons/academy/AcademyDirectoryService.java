@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.academy;
 
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
+import com.jglearning.jg4seasons.academy.api.WordTestClassScope;
 import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import java.time.DateTimeException;
 import java.time.ZoneId;
@@ -120,18 +121,18 @@ class AcademyDirectoryService implements AcademyDirectory {
     }
 
     @Override
-    public Optional<Set<Long>> wordTestClassIds(long academyId) {
+    public WordTestClassScope wordTestClassScope(long academyId) {
         JsonNode settings = settingsOf(academyId);
         if (settings == null) {
-            return Optional.empty();
+            return new WordTestClassScope.All();
         }
         JsonNode wordTest = wordTestObject(settings, academyId);
         if (wordTest == null) {
-            return Optional.empty();
+            return new WordTestClassScope.All();
         }
         JsonNode classIds = wordTest.get("classIds");
         if (classIds == null || classIds.isNull()) {
-            return Optional.empty();
+            return new WordTestClassScope.All();
         }
         // 동의를 받은 반만 여는 설정 — 형식 실수를 "학원 전체"로 넘기면 동의 없는 반이 열린다
         if (!classIds.isArray()) {
@@ -144,7 +145,7 @@ class AcademyDirectoryService implements AcademyDirectory {
             }
             ids.add(id.asLong());
         }
-        return Optional.of(Set.copyOf(ids));
+        return new WordTestClassScope.Only(ids);
     }
 
     @Override

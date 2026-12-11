@@ -2,7 +2,6 @@ package com.jglearning.jg4seasons.academy.api;
 
 import java.time.ZoneId;
 import java.util.Optional;
-import java.util.Set;
 
 /** 다른 모듈이 쓰는 학원 조회. */
 public interface AcademyDirectory {
@@ -35,11 +34,11 @@ public interface AcademyDirectory {
     WordTestGrading wordTestGrading(long academyId);
 
     /**
-     * 단어시험을 쓸 수 있는 반(ADR 0052, 학부모 동의를 받은 반만 넣는다). settings의 {@code wordTest.classIds}가 없거나 null이면 empty(학원 전체), 배열이면 그
-     * 반 id들 — 빈 배열은 아무 반도 아님. 배열이 아니거나 정수가 아닌 원소, 객체가 아닌 wordTest는 데이터 오류라 IllegalStateException(형식 실수를 "학원 전체"로
-     * 넘기지 않는다)
+     * 단어시험을 쓸 수 있는 반(ADR 0052, 학부모 동의를 받은 반만 넣는다). settings의 {@code wordTest.classIds}가 없거나 null이면 {@link
+     * WordTestClassScope.All}(학원 전체), 배열이면 그 반 id들의 {@link WordTestClassScope.Only} — 빈 배열은 아무 반도 아님. 배열이 아니거나 정수가 아닌 원소,
+     * 객체가 아닌 wordTest는 데이터 오류라 IllegalStateException(형식 실수를 "학원 전체"로 넘기지 않는다)
      */
-    Optional<Set<Long>> wordTestClassIds(long academyId);
+    WordTestClassScope wordTestClassScope(long academyId);
 
     /** 프리토킹을 켠 학원인가. settings의 {@code features.talk}. 규칙은 wordTestEnabled와 같다(JSON true만 켜짐, 형식 오류는 IllegalStateException) */
     boolean talkEnabled(long academyId);

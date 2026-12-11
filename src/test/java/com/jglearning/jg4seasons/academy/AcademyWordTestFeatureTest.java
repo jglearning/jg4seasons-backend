@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
+import com.jglearning.jg4seasons.academy.api.WordTestClassScope;
 import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -141,22 +142,21 @@ class AcademyWordTestFeatureTest {
     void 허용_반이_없으면_학원_전체(String json) {
         settings(json);
 
-        assertThat(academies.wordTestClassIds(academyId)).isEmpty();
+        assertThat(academies.wordTestClassScope(academyId)).isInstanceOf(WordTestClassScope.All.class);
     }
 
     @Test
     void settings가_없으면_허용_반도_학원_전체() {
         jdbc.update("update academy set settings = null where id = ?", academyId);
 
-        assertThat(academies.wordTestClassIds(academyId)).isEmpty();
+        assertThat(academies.wordTestClassScope(academyId)).isInstanceOf(WordTestClassScope.All.class);
     }
 
     @Test
     void 허용_반은_적힌_반들() {
         settings("{\"wordTest\":{\"classIds\":[3,5]}}");
 
-        assertThat(academies.wordTestClassIds(academyId))
-                .hasValueSatisfying(ids -> assertThat(ids).containsExactlyInAnyOrder(3L, 5L));
+        assertThat(academies.wordTestClassScope(academyId)).isEqualTo(new WordTestClassScope.Only(Set.of(3L, 5L)));
     }
 
     @Test
@@ -164,8 +164,7 @@ class AcademyWordTestFeatureTest {
         // 학원 전체로 읽으면 동의를 받지 않은 반까지 열린다
         settings("{\"wordTest\":{\"classIds\":[]}}");
 
-        assertThat(academies.wordTestClassIds(academyId))
-                .hasValueSatisfying(ids -> assertThat(ids).isEmpty());
+        assertThat(academies.wordTestClassScope(academyId)).isEqualTo(new WordTestClassScope.Only(Set.of()));
     }
 
     @ParameterizedTest
@@ -182,7 +181,7 @@ class AcademyWordTestFeatureTest {
     void 허용_반_형식이_틀리면_데이터_오류(String json) {
         settings(json);
 
-        assertThatThrownBy(() -> academies.wordTestClassIds(academyId)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> academies.wordTestClassScope(academyId)).isInstanceOf(IllegalStateException.class);
     }
 
     /** 열쇠 오타는 "설정 없음"(학원 전체·self)과 구분할 수 없다 — 동의 없는 반이 열리지 않게 모르는 열쇠를 거부(#127 리뷰 1) */
@@ -196,7 +195,7 @@ class AcademyWordTestFeatureTest {
     void wordTest의_모르는_열쇠는_데이터_오류(String json) {
         settings(json);
 
-        assertThatThrownBy(() -> academies.wordTestClassIds(academyId)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> academies.wordTestClassScope(academyId)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> academies.wordTestGrading(academyId)).isInstanceOf(IllegalStateException.class);
     }
 
@@ -205,7 +204,7 @@ class AcademyWordTestFeatureTest {
         settings("{\"wordTest\":{\"grading\":\"ai\",\"classIds\":[3]}}");
 
         assertThat(academies.wordTestGrading(academyId)).isEqualTo(WordTestGrading.AI);
-        assertThat(academies.wordTestClassIds(academyId)).contains(Set.of(3L));
+        assertThat(academies.wordTestClassScope(academyId)).isEqualTo(new WordTestClassScope.Only(Set.of(3L)));
     }
 
     private void settings(String json) {

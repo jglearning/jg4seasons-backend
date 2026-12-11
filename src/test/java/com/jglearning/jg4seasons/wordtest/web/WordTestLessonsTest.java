@@ -192,6 +192,17 @@ class WordTestLessonsTest {
     }
 
     @Test
+    void 허용_설정이_없으면_반이_없는_학생은_빈_목록() {
+        // 학원 전체 허용에서는 반이 없어도 404가 아니다 — 거부는 허용 반 목록이 있을 때만(#133)
+        data.leave(classId, studentId);
+
+        MvcTestResult result = lessons();
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.items").asArray().isEmpty();
+    }
+
+    @Test
     void 두_반_중_허용된_반의_회차만() {
         long second = data.clazz(academyId, "L2-B2", "허용 안 된 반", TestData.uniqueAccessCode(), "active");
         data.enroll(second, studentId);
