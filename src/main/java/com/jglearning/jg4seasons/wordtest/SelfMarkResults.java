@@ -22,6 +22,28 @@ class SelfMarkResults {
     /** 문항 하나의 학생 표시 결과 */
     record Cell(int no, String prompt, boolean wrong, String answer) {}
 
+    /**
+     * 칸 수를 검사한 그 제출의 칸. {@link #cells}만 만든다 — 칸을 store에서 바로 읽어 {@link #items}에 넘기면 빠진 칸이 조용히 적은 문항으로 나가므로 타입으로
+     * 막는다(#127 리뷰 8)
+     */
+    static final class Cells {
+        private final SubmissionRow row;
+        private final List<MarkRow> rows;
+
+        private Cells(SubmissionRow row, List<MarkRow> rows) {
+            this.row = row;
+            this.rows = List.copyOf(rows);
+        }
+
+        SubmissionRow row() {
+            return row;
+        }
+
+        List<MarkRow> rows() {
+            return rows;
+        }
+    }
+
     private final SelfMarkStore marks;
     private final WordTestItems items;
 
@@ -31,20 +53,21 @@ class SelfMarkResults {
     }
 
     /** 그 제출의 칸. 칸이 없거나 total과 다르면 제출 때 만든 칸이 어긋난 것 */
-    List<MarkRow> cells(SubmissionRow row) {
+    Cells cells(SubmissionRow row) {
         List<MarkRow> cells = marks.marks(row.id());
         if (cells.isEmpty() || cells.size() != row.total()) {
             throw new IllegalStateException(
                     "표시 칸 수가 문항 수와 다르다: 제출 " + row.id() + " 칸 " + cells.size() + " total " + row.total());
         }
-        return cells;
+        return new Cells(row, cells);
     }
 
     /** 그 칸들의 문항, 번호 순 */
-    List<WordTestItem> items(SubmissionRow row, List<MarkRow> cells) {
+    List<WordTestItem> items(Cells checked) {
+        SubmissionRow row = checked.row();
         Map<Long, WordTestItem> byId = items.of(row.lessonId(), row.section().dbValue()).stream()
                 .collect(Collectors.toMap(WordTestItem::id, Function.identity()));
-        return cells.stream()
+        return checked.rows().stream()
                 .map(cell -> {
                     WordTestItem item = byId.get(cell.itemId());
                     if (item == null) {
@@ -59,14 +82,14 @@ class SelfMarkResults {
 
     /** 표시를 마친(graded) 제출의 문항별 결과, 번호 순. 표시 전 칸이 남아 있으면 graded와 어긋난 것 */
     List<Cell> results(SubmissionRow row) {
-        List<MarkRow> cells = cells(row);
-        Map<Long, Boolean> wrongById = cells.stream().collect(Collectors.toMap(MarkRow::itemId, cell -> {
+        Cells checked = cells(row);
+        Map<Long, Boolean> wrongById = checked.rows().stream().collect(Collectors.toMap(MarkRow::itemId, cell -> {
             if (cell.wrong() == null) {
                 throw new IllegalStateException("표시를 마친 제출에 표시 전 칸이 있다: 제출 " + row.id() + " 문항 " + cell.itemId());
             }
             return cell.wrong();
         }));
-        return items(row, cells).stream()
+        return items(checked).stream()
                 .map(item -> new Cell(item.no(), item.prompt(), wrongById.get(item.id()), item.answer()))
                 .toList();
     }

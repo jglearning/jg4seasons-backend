@@ -55,7 +55,7 @@ public class SelfMarkService {
         SubmissionRow row = requireSelf(submissions
                 .findOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요")));
-        List<AnswerKeyResponse.Item> key = results.items(row, results.cells(row)).stream()
+        List<AnswerKeyResponse.Item> key = results.items(results.cells(row)).stream()
                 .map(item -> new AnswerKeyResponse.Item(
                         item.no(), item.prompt(), item.answer(), item.accepted(), item.hint()))
                 .toList();
@@ -76,9 +76,10 @@ public class SelfMarkService {
                 .lockOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요")));
         requireEditable(row);
-        List<MarkRow> cells = results.cells(row);
+        SelfMarkResults.Cells checked = results.cells(row);
+        List<MarkRow> cells = checked.rows();
         Map<Integer, Long> itemIdByNo =
-                results.items(row, cells).stream().collect(Collectors.toMap(WordTestItem::no, WordTestItem::id));
+                results.items(checked).stream().collect(Collectors.toMap(WordTestItem::no, WordTestItem::id));
         Set<Long> wrong = new HashSet<>();
         for (Integer no : wrongNos) {
             Long itemId = itemIdByNo.get(no);
