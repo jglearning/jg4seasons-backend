@@ -95,7 +95,16 @@ val nginxConfigTest by tasks.registering(Test::class) {
 	inputs.file("infra/app/compose.yaml").withPropertyName("appCompose")
 }
 
-// openapi.json 재생성: ./gradlew test --tests '*OpenApiSpecTest' -PwriteOpenApi=true (Nginx 설정 시험이 뒤따라 돈다)
+// 웹 DTO 스키마 이름 겹침 시험. 겹치면 springdoc이 스키마 하나로 합쳐 openapi.json의 한 경로가 다른 경로 형식을 가리킨다
+val schemaNameTest by tasks.registering(Test::class) {
+	description = "웹 DTO 스키마 이름 겹침 시험(openapi.json 재생성 뒤)"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	filter.includeTestsMatching("*SchemaNameUniquenessTest")
+	mustRunAfter(tasks.test)
+}
+
+// openapi.json 재생성: ./gradlew test --tests '*OpenApiSpecTest' -PwriteOpenApi=true (Nginx 설정·스키마 이름 시험이 뒤따라 돈다)
 tasks.test {
 	// -P로 준 값만 받는다. findProperty는 gradle.properties·환경 변수도 읽어 쓰기 모드가 조용히 켜질 수 있다
 	systemProperty("openapi.write", gradle.startParameter.projectProperties["writeOpenApi"] ?: "false")
@@ -105,8 +114,8 @@ tasks.test {
 	inputs.dir("infra/nginx").withPropertyName("nginxConfig")
 	// NginxConfigTest가 운영의 nginx 버전을 읽는다
 	inputs.file("infra/app/compose.yaml").withPropertyName("appCompose")
-	// 재생성하면 새 명세로 Nginx 경로 틀 대조까지(경로를 더하고 route map을 빠뜨린 실수가 세 번 반복됨)
+	// 재생성하면 새 명세로 Nginx 경로 틀 대조(route map 누락 세 번)와 스키마 이름 겹침 검사(두 번)까지
 	if (gradle.startParameter.projectProperties["writeOpenApi"] == "true") {
-		finalizedBy(nginxConfigTest)
+		finalizedBy(nginxConfigTest, schemaNameTest)
 	}
 }
