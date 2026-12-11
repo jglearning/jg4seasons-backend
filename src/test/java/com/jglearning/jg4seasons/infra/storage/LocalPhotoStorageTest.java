@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.NoSuchElementException;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -55,7 +56,7 @@ class LocalPhotoStorageTest {
 
     @Test
     void 업로드_주소는_자리표시이고_만료는_시계_기준() {
-        UploadTicket ticket = storage.presignPut(KEY, "image/png", Duration.ofMinutes(5));
+        UploadTicket ticket = storage.presignPut(KEY, "image/png", OptionalLong.of(3), Duration.ofMinutes(5));
 
         assertThat(ticket.uploadUrl().toString()).isEqualTo("local-upload:" + KEY);
         assertThat(ticket.expiresAt()).isEqualTo(NOW.plus(Duration.ofMinutes(5)));

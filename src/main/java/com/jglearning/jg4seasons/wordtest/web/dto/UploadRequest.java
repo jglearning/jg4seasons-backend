@@ -16,4 +16,12 @@ public record UploadRequest(
         @Schema(description = "사진 형식. image/jpeg · image/png만(그 밖은 400 INVALID_IMAGE)", example = "image/jpeg")
         @NotBlank
         @Size(max = 100)
-        String contentType) {}
+        String contentType,
+
+        @Schema(
+                description =
+                        "올릴 사진 크기(바이트, 줄인 뒤). 1~5,242,880(그 밖은 400 INVALID_IMAGE). 이 길이로 서명하므로 PUT 본문은 정확히 이 바이트 수여야 한다"
+                                + "(다르면 저장소가 403). 지금은 선택 — 없으면 크기 없이 서명하고, 곧 필수로 바뀐다",
+                example = "412345",
+                nullable = true)
+        Long size) {}
