@@ -203,10 +203,14 @@ class WordTestHubTest {
     void 회차_검사는_latest와_같다() {
         assertProblem(hub("L9-B9-99"), HttpStatus.NOT_FOUND, "NOT_FOUND");
         assertProblem(hub("L2-B1-02"), HttpStatus.LOCKED, "LESSON_LOCKED");
-        // 다른 학원 반 진도표에만 있는 회차
+        // 다른 학원 반 진도표에만 있는 회차. 소속까지 어긋나게 넣어(enrollment에는 학원 칸이 없다) 학원 조건이 막는지 본다
         long otherAcademy = data.academy("다른 허브 학원");
         long otherClass = data.clazz(otherAcademy, "L2-B2", "다른 반", TestData.uniqueAccessCode(), "active");
         data.session(otherClass, 1, "L2-B2-01", LocalDate.of(2026, 11, 20), "scheduled");
+        data.enroll(otherClass, studentId);
+        jdbc.update(
+                "insert into word_test_item (lesson_id, section, no, prompt, answer) values (?, 'B', 1, '뜻', 'w')",
+                data.lessonId("L2-B2-01"));
         assertProblem(hub("L2-B2-01"), HttpStatus.NOT_FOUND, "NOT_FOUND");
     }
 

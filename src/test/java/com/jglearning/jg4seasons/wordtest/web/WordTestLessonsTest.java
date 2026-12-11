@@ -110,6 +110,32 @@ class WordTestLessonsTest {
     }
 
     @Test
+    void 학원_타임존이_다르면_그_학원_날짜로() {
+        // UTC 11/26 03:00 = LA 11/25 19:00 — 서울로 고정하면 11/26 회차가 들어온다
+        jdbc.update(
+                "update academy set settings = json_set(settings, '$.timezone', 'America/Los_Angeles') where id = ?",
+                academyId);
+
+        assertThat(lessons()).bodyJson().extractingPath("$.items[*].lessonCode").isEqualTo(List.of("L2-B1-05"));
+    }
+
+    @Test
+    void 반이_여럿이면_반_id_순으로_반마다_진도표_순서() {
+        // 뒤 반(id가 큼)의 수업일이 더 이르고, 진도표 순서는 회차 번호와 반대 — 날짜·번호 순이면 실패
+        long second = data.clazz(academyId, "L2-B2", "둘째 권 반", TestData.uniqueAccessCode(), "active");
+        data.enroll(second, studentId);
+        data.session(second, 1, "L2-B2-02", LocalDate.of(2026, 11, 10), "scheduled");
+        data.session(second, 2, "L2-B2-01", LocalDate.of(2026, 11, 12), "scheduled");
+        item("L2-B2-01", "B");
+        item("L2-B2-02", "B");
+
+        assertThat(lessons())
+                .bodyJson()
+                .extractingPath("$.items[*].lessonCode")
+                .isEqualTo(List.of("L2-B1-05", "L2-B1-01", "L2-B2-02", "L2-B2-01"));
+    }
+
+    @Test
     void 두_반이_같은_권이면_회차는_한_번만() {
         long second = data.clazz(academyId, "L2-B1", "둘째 반", TestData.uniqueAccessCode(), "active");
         data.enroll(second, studentId);
@@ -133,6 +159,8 @@ class WordTestLessonsTest {
         long otherAcademy = data.academy("다른 학원");
         long otherClass = data.clazz(otherAcademy, "L2-B1", "다른 학원 반", TestData.uniqueAccessCode(), "active");
         data.session(otherClass, 1, "L2-B1-06", LocalDate.of(2026, 11, 20), "scheduled");
+        // 소속까지 어긋나게 넣어(enrollment에는 학원 칸이 없다) 학원 조건이 막는지 본다(#127 리뷰 4)
+        data.enroll(otherClass, studentId);
         item("L2-B1-06", "B");
 
         assertThat(lessons())
@@ -164,7 +192,7 @@ class WordTestLessonsTest {
     }
 
     @Test
-    void 허용_반이_여럿이면_허용된_반의_회차만() {
+    void 두_반_중_허용된_반의_회차만() {
         long second = data.clazz(academyId, "L2-B2", "허용 안 된 반", TestData.uniqueAccessCode(), "active");
         data.enroll(second, studentId);
         data.session(second, 1, "L2-B2-01", LocalDate.of(2026, 11, 20), "scheduled");
