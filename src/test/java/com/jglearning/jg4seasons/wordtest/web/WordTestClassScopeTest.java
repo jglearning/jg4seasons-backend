@@ -137,6 +137,19 @@ class WordTestClassScopeTest {
     }
 
     @Test
+    void 허용_설정이_없으면_반에서_뺀_학생도_제출을_조회한다() {
+        // 학원 전체 허용에서는 반을 보지 않는다 — "거른 반이 없으면 거부"는 허용 반 목록이 있을 때만(#133)
+        long submission = selfSubmission(outside);
+        jdbc.update(
+                "update academy set settings = '{\"timezone\":\"Asia/Seoul\",\"features\":{\"wordTest\":true}}'"
+                        + " where id = ?",
+                academyId);
+        data.leave(otherClass, outside);
+
+        assertThat(get(outside, "/api/v1/word-tests/submissions/" + submission)).hasStatusOk();
+    }
+
+    @Test
     void 교사_경로는_허용_반을_보지_않는다() {
         long submission = selfSubmission(outside);
         long teacher = data.staff(academyId, "옆 반 교사", "teacher");
