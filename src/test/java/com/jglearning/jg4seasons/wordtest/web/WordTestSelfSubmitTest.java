@@ -155,11 +155,26 @@ class WordTestSelfSubmitTest {
                 .isEqualTo("self");
     }
 
+    @Test
+    void 문항_없는_영역은_404이고_제출도_칸도_생기지_않는다() {
+        MvcTestResult result = submit(UUID.randomUUID().toString(), "C");
+
+        assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from word_test_submission where student_id = ?", Integer.class, studentId))
+                .isZero();
+    }
+
     private static long id(MvcTestResult result) {
         return ((Number) assertThat(result).bodyJson().extractingPath("$.id").actual()).longValue();
     }
 
     private MvcTestResult submit(String clientId) {
+        return submit(clientId, "B");
+    }
+
+    private MvcTestResult submit(String clientId, String section) {
         String key = "homework/" + academyId + "/" + studentId + "/" + UUID.randomUUID() + ".jpg";
         photos.put(key, new byte[] {1, 2, 3}, "image/jpeg");
         return mvc.post()
@@ -167,8 +182,8 @@ class WordTestSelfSubmitTest {
                 .cookie(student(), AuthCookieSupport.csrf())
                 .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"clientSubmissionId\":\"" + clientId + "\",\"lessonCode\":\"" + TODAY
-                        + "\",\"section\":\"B\",\"imageKey\":\"" + key + "\"}")
+                .content("{\"clientSubmissionId\":\"" + clientId + "\",\"lessonCode\":\"" + TODAY + "\",\"section\":\""
+                        + section + "\",\"imageKey\":\"" + key + "\"}")
                 .exchange();
     }
 

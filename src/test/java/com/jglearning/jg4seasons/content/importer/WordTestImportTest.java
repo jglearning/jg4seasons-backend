@@ -196,6 +196,18 @@ class WordTestImportTest {
     }
 
     @Test
+    void 아직_표시_전인_칸만_있는_문항도_지우면_거부한다() {
+        importer.importLesson(with(KITE, ALL_DAY));
+        selfMarked("B", 2, null);
+
+        ImportResult result = importer.importLesson(with(KITE));
+
+        assertThat(result.status()).isEqualTo(Status.REJECTED);
+        assertThat(result.reason()).contains("B 2 삭제");
+        assertThat(items()).hasSize(2);
+    }
+
+    @Test
     void 표시도_답안도_없는_문항은_지운다() {
         importer.importLesson(with(KITE, ALL_DAY));
         selfMarked("B", 1, false);
@@ -347,17 +359,18 @@ class WordTestImportTest {
                 "select id from word_test_item where lesson_id = ? order by section, no", Long.class, lessonId());
     }
 
-    /** 학생 한 명이 스스로 채점 제출을 내고 그 문항에 표시했다(wrong). 칸은 이 문항 하나뿐 */
-    private long selfMarked(String section, int no, boolean wrong) {
+    /** 학생 한 명이 스스로 채점 제출을 내고 그 문항에 표시했다(wrong). null이면 아직 표시 전(confirming). 칸은 이 문항 하나뿐 */
+    private long selfMarked(String section, int no, Boolean wrong) {
         long student = data.student(data.academy("표시 학원"), "학생");
         jdbc.update(
                 "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " status, score, total) values ('self', ?, ?, ?, ?, 1, 'graded', ?, 2)",
+                        + " status, score, total) values ('self', ?, ?, ?, ?, 1, ?, ?, 2)",
                 UUID.randomUUID().toString(),
                 student,
                 lessonId(),
                 section,
-                wrong ? 1 : 2);
+                wrong == null ? "confirming" : "graded",
+                wrong == null ? null : wrong ? 1 : 2);
         long submission = jdbc.queryForObject("select last_insert_id()", Long.class);
         jdbc.update(
                 "insert into word_test_self_mark (submission_id, item_id, wrong)"

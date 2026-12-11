@@ -106,6 +106,15 @@ class WordTestSelfMarkTest {
     }
 
     @Test
+    void 이력의_번호는_보낸_순서와_상관없이_오름차순() {
+        long id = submissionRow(studentId, "self");
+
+        save(studentId, academyId, id, "[5, 2]");
+
+        assertThat(history(id)).containsExactly(Map.of("wrong_nos", "[2, 5]", "user_id", studentId));
+    }
+
+    @Test
     void 같은_목록_재전송은_순서가_달라도_이력과_채점_시각이_그대로() {
         long id = submissionRow(studentId, "self");
         save(studentId, academyId, id, "[2, 5]");

@@ -98,6 +98,51 @@ class WordTestAnswerKeyTest {
     }
 
     @Test
+    void 문항을_번호와_다른_순서로_넣어도_정답은_번호_순() {
+        // C 영역 문항을 3 → 1 → 2 순으로 넣어 문항 id 순서와 번호 순서를 어긋나게 한다
+        for (int no : new int[] {3, 1, 2}) {
+            jdbc.update(
+                    "insert into word_test_item (lesson_id, section, no, prompt, answer) values (?, 'C', ?, '보기', ?)",
+                    lessonId,
+                    no,
+                    "c" + no);
+        }
+        jdbc.update(
+                "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " image_key, status, grading_mode, total) values (?, ?, ?, 'C', 1, 'k', 'confirming', 'self', 3)",
+                UUID.randomUUID().toString(),
+                studentId,
+                lessonId);
+        long id = jdbc.queryForObject("select last_insert_id()", Long.class);
+        jdbc.update(
+                "insert into word_test_self_mark (submission_id, item_id)"
+                        + " select ?, id from word_test_item where lesson_id = ? and section = 'C'",
+                id,
+                lessonId);
+
+        MvcTestResult result = answerKey(studentId, academyId, id);
+
+        assertThat(result).bodyJson().extractingPath("$.items[*].no").isEqualTo(List.of(1, 2, 3));
+        assertThat(result).bodyJson().extractingPath("$.items[*].answer").isEqualTo(List.of("c1", "c2", "c3"));
+    }
+
+    @Test
+    void 표시를_저장해_graded가_된_뒤에도_정답이_열린다() {
+        long id = submissionRow("self");
+        jdbc.update(
+                "update word_test_self_mark set wrong = (item_id = (select min(item_id) from (select item_id from"
+                        + " word_test_self_mark where submission_id = ?) t)) where submission_id = ?",
+                id,
+                id);
+        jdbc.update("update word_test_submission set status = 'graded', score = 2 where id = ?", id);
+
+        MvcTestResult result = answerKey(studentId, academyId, id);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.items[*].no").isEqualTo(List.of(1, 2, 3));
+    }
+
+    @Test
     void 제출_뒤_추가된_문항은_나오지_않는다() {
         long id = submit(studentId, academyId);
         item(4, "여행", "journey", "j");
