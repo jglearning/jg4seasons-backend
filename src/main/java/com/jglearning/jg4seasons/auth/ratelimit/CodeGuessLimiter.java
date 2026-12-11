@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.auth.ratelimit;
 
 import com.jglearning.jg4seasons.auth.AuthErrorCode;
+import com.jglearning.jg4seasons.infra.ratelimit.FixedWindowCounter;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
