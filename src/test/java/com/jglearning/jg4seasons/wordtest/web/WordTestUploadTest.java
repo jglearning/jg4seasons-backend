@@ -196,6 +196,20 @@ class WordTestUploadTest {
     }
 
     @Test
+    void 서울이_아닌_학원은_그_학원_자정에_다시_발급한다() {
+        jdbc.update(
+                "update academy set settings = '{\"timezone\":\"Pacific/Kiritimati\",\"features\":{\"wordTest\":true}}'"
+                        + " where id = ?",
+                academyId);
+        clock.set(Instant.parse("2026-11-26T09:59:59Z")); // 현지(UTC+14) 11/26 23:59:59, 서울 11/26 18:59
+        uploadOk(50);
+        assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
+
+        clock.set(Instant.parse("2026-11-26T10:00:00Z")); // 현지 11/27 00:00, 서울은 아직 11/26
+        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
+    }
+
+    @Test
     void 다른_학생은_따로_센다() {
         uploadOk(50);
         long classmate = data.student(academyId, "이학생");
