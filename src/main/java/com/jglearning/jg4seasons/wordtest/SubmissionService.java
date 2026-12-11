@@ -50,7 +50,10 @@ public class SubmissionService {
             }
         }
 
-        static Result created(long id, SubmissionStatus status) {
+        /** 새 제출의 상태는 방식이 정한다(AI pending, 스스로 채점 confirming) — 부르는 쪽이 상태를 고르지 않게 */
+        static Result created(long id, WordTestGrading grading) {
+            SubmissionStatus status =
+                    grading == WordTestGrading.SELF ? SubmissionStatus.CONFIRMING : SubmissionStatus.PENDING;
             return new Result(id, status, true);
         }
 
@@ -143,9 +146,9 @@ public class SubmissionService {
                     // 같은 client id가 겹치면 INSERT에서 걸려 칸 행을 만들지 않는다(칸이 두 벌 생기지 않음)
                     long id = store.insertSelf(submission, now);
                     selfMarks.createBlank(id, itemIds, now);
-                    return Result.created(id, SubmissionStatus.CONFIRMING);
+                    return Result.created(id, grading);
                 }
-                return Result.created(store.insertWithJob(submission, now), SubmissionStatus.PENDING);
+                return Result.created(store.insertWithJob(submission, now), grading);
             } catch (DuplicateKeyException e) {
                 if (SubmissionStore.isClientIdConflict(e)) {
                     return store.lockByClientId(clientId)
