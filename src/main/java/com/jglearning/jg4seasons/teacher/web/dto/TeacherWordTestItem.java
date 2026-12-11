@@ -12,13 +12,14 @@ public record TeacherWordTestItem(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "서버가 읽은 글자. 빈칸·못 읽음이면 \"\"",
+                description = "서버가 읽은 글자. 빈칸·못 읽음·스스로 채점 제출이면 \"\"",
                 example = "beautful")
         String written,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함(score에 들어가지 않음, 화면은 \"확인 필요\")",
+                description =
+                        "correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함(score에 들어가지 않음, 화면은 \"확인 필요\"). 스스로 채점 제출은 학생 표시대로 correct·wrong만",
                 allowableValues = {"correct", "wrong", "blank", "unclear"})
         String result,
 

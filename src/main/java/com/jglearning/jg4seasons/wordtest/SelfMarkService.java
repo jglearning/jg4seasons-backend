@@ -2,7 +2,6 @@ package com.jglearning.jg4seasons.wordtest;
 
 import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import com.jglearning.jg4seasons.content.api.WordTestItem;
-import com.jglearning.jg4seasons.content.api.WordTestItems;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
@@ -14,13 +13,11 @@ import com.jglearning.jg4seasons.wordtest.web.dto.AnswerKeyResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.SelfMarksResponse;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -36,15 +33,19 @@ public class SelfMarkService {
     private final WordTestAccess access;
     private final SubmissionStore submissions;
     private final SelfMarkStore marks;
-    private final WordTestItems items;
+    private final SelfMarkResults results;
     private final Clock clock;
 
     SelfMarkService(
-            WordTestAccess access, SubmissionStore submissions, SelfMarkStore marks, WordTestItems items, Clock clock) {
+            WordTestAccess access,
+            SubmissionStore submissions,
+            SelfMarkStore marks,
+            SelfMarkResults results,
+            Clock clock) {
         this.access = access;
         this.submissions = submissions;
         this.marks = marks;
-        this.items = items;
+        this.results = results;
         this.clock = clock;
     }
 
@@ -54,7 +55,7 @@ public class SelfMarkService {
         SubmissionRow row = requireSelf(submissions
                 .findOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요")));
-        List<AnswerKeyResponse.Item> key = itemsOf(row, cellsOf(row)).stream()
+        List<AnswerKeyResponse.Item> key = results.items(row, results.cells(row)).stream()
                 .map(item -> new AnswerKeyResponse.Item(
                         item.no(), item.prompt(), item.answer(), item.accepted(), item.hint()))
                 .toList();
@@ -75,9 +76,9 @@ public class SelfMarkService {
                 .lockOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요")));
         requireEditable(row);
-        List<MarkRow> cells = cellsOf(row);
+        List<MarkRow> cells = results.cells(row);
         Map<Integer, Long> itemIdByNo =
-                itemsOf(row, cells).stream().collect(Collectors.toMap(WordTestItem::no, WordTestItem::id));
+                results.items(row, cells).stream().collect(Collectors.toMap(WordTestItem::no, WordTestItem::id));
         Set<Long> wrong = new HashSet<>();
         for (Integer no : wrongNos) {
             Long itemId = itemIdByNo.get(no);
@@ -103,16 +104,6 @@ public class SelfMarkService {
         return response;
     }
 
-    /** 그 제출의 칸. 칸이 없거나 total과 다르면 제출 때 만든 칸이 어긋난 것 — 조용히 0점·빈 정답을 주지 않고 버그로 */
-    private List<MarkRow> cellsOf(SubmissionRow row) {
-        List<MarkRow> cells = marks.marks(row.id());
-        if (cells.isEmpty() || cells.size() != row.total()) {
-            throw new IllegalStateException(
-                    "표시 칸 수가 문항 수와 다르다: 제출 " + row.id() + " 칸 " + cells.size() + " total " + row.total());
-        }
-        return cells;
-    }
-
     /** 표시 전(NULL) 칸이 하나라도 있으면 첫 저장이라 다르다고 본다 */
     private static boolean sameAsSaved(List<MarkRow> cells, Set<Long> wrong) {
         return cells.stream().allMatch(cell -> cell.wrong() != null && cell.wrong() == wrong.contains(cell.itemId()));
@@ -121,23 +112,6 @@ public class SelfMarkService {
     /** 표시를 고칠 수 있는가. 고칠 기한은 아직 정하지 않아 늘 통과 — 기한이 정해지면 여기만 고친다(ADR 0052) */
     private static void requireEditable(SubmissionRow row) {
         Objects.requireNonNull(row);
-    }
-
-    /** 그 제출의 칸에 해당하는 문항, 번호 순 */
-    private List<WordTestItem> itemsOf(SubmissionRow row, List<MarkRow> cells) {
-        Map<Long, WordTestItem> byId = items.of(row.lessonId(), row.section().dbValue()).stream()
-                .collect(Collectors.toMap(WordTestItem::id, Function.identity()));
-        return cells.stream()
-                .map(cell -> {
-                    WordTestItem item = byId.get(cell.itemId());
-                    if (item == null) {
-                        // import가 표시 있는 문항 삭제를 거부한다 — 오면 버그
-                        throw new IllegalStateException("표시 칸의 문항이 없다: 제출 " + row.id() + " 문항 " + cell.itemId());
-                    }
-                    return item;
-                })
-                .sorted(Comparator.comparingInt(WordTestItem::no))
-                .toList();
     }
 
     /**

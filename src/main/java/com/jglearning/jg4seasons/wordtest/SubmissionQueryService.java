@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.wordtest;
 
+import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import com.jglearning.jg4seasons.content.api.LessonCatalog;
 import com.jglearning.jg4seasons.content.api.WordTestItem;
 import com.jglearning.jg4seasons.content.api.WordTestItems;
@@ -34,18 +35,21 @@ public class SubmissionQueryService {
     private final AnswerStore answers;
     private final WordTestItems items;
     private final LessonCatalog catalog;
+    private final SelfMarkResults selfMarks;
 
     SubmissionQueryService(
             WordTestAccess access,
             SubmissionStore submissions,
             AnswerStore answers,
             WordTestItems items,
-            LessonCatalog catalog) {
+            LessonCatalog catalog,
+            SelfMarkResults selfMarks) {
         this.access = access;
         this.submissions = submissions;
         this.answers = answers;
         this.items = items;
         this.catalog = catalog;
+        this.selfMarks = selfMarks;
     }
 
     public SubmissionResponse get(long academyId, long studentId, long submissionId) {
@@ -82,8 +86,21 @@ public class SubmissionQueryService {
                 graded ? itemsOf(row) : null);
     }
 
-    /** 문항 번호 순. 답안이 없는 문항은 빼고(채점이 모든 문항에 답안을 만든다) */
+    /**
+     * 문항 번호 순. 스스로 채점 제출은 학생 표시에서(사진 글자는 없어 ""), 방식은 학원의 지금 설정이 아니라 제출 행으로. AI 제출은 답안이 없는 문항은 빼고(채점이 모든
+     * 문항에 답안을 만든다)
+     */
     private List<SubmissionResponse.Item> itemsOf(SubmissionRow row) {
+        if (row.gradingMode() == WordTestGrading.SELF) {
+            return selfMarks.results(row).stream()
+                    .map(cell -> new SubmissionResponse.Item(
+                            cell.no(),
+                            cell.prompt(),
+                            ResultView.written(null),
+                            ResultView.self(cell.wrong()),
+                            cell.answer()))
+                    .toList();
+        }
         Map<Long, AnswerRow> byItem =
                 answers.answers(row.id()).stream().collect(Collectors.toMap(AnswerRow::itemId, Function.identity()));
         List<SubmissionResponse.Item> result = new ArrayList<>();

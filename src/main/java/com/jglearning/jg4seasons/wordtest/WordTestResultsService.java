@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.wordtest;
 
+import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import com.jglearning.jg4seasons.auth.api.AcademyStudents;
 import com.jglearning.jg4seasons.content.api.LessonCatalog;
 import com.jglearning.jg4seasons.content.api.WordTestItem;
@@ -42,6 +43,7 @@ class WordTestResultsService implements WordTestResults {
     private final WordTestItems items;
     private final LessonCatalog catalog;
     private final PhotoStorage photos;
+    private final SelfMarkResults selfMarks;
 
     WordTestResultsService(
             WordTestAccess access,
@@ -49,13 +51,15 @@ class WordTestResultsService implements WordTestResults {
             AnswerStore answers,
             WordTestItems items,
             LessonCatalog catalog,
-            PhotoStorage photos) {
+            PhotoStorage photos,
+            SelfMarkResults selfMarks) {
         this.access = access;
         this.submissions = submissions;
         this.answers = answers;
         this.items = items;
         this.catalog = catalog;
         this.photos = photos;
+        this.selfMarks = selfMarks;
     }
 
     @Override
@@ -118,8 +122,20 @@ class WordTestResultsService implements WordTestResults {
                 imageUrl);
     }
 
-    /** 번호 순. 답안이 없는 문항은 뺀다(채점이 모든 문항에 답안을 만든다) */
+    /**
+     * 번호 순. 스스로 채점 제출은 학생 표시에서(방식은 제출 행으로). AI 제출은 답안이 없는 문항은 뺀다(채점이 모든 문항에 답안을 만든다) — 답안 수 불일치 WARN은 AI 제출만
+     */
     private List<Item> itemsOf(SubmissionRow row) {
+        if (row.gradingMode() == WordTestGrading.SELF) {
+            return selfMarks.results(row).stream()
+                    .map(cell -> new Item(
+                            cell.no(),
+                            cell.prompt(),
+                            ResultView.written(null),
+                            ResultView.self(cell.wrong()),
+                            cell.answer()))
+                    .toList();
+        }
         Map<Long, AnswerRow> byItem =
                 answers.answers(row.id()).stream().collect(Collectors.toMap(AnswerRow::itemId, Function.identity()));
         List<Item> result = new ArrayList<>();

@@ -6010,7 +6010,7 @@
           "score" : {
             "type" : [ "integer", "null" ],
             "format" : "int32",
-            "description" : "맞은(correct) 문항 수. graded가 아니면 null"
+            "description" : "맞은 문항 수. AI 채점은 correct 수, 스스로 채점은 total − 학생이 표시한 틀린 수. graded가 아니면 null"
           },
           "section" : {
             "type" : "string",
@@ -6057,12 +6057,12 @@
           },
           "result" : {
             "type" : "string",
-            "description" : "correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함(score에 들어가지 않음, 화면은 \"확인 필요\")",
+            "description" : "correct·wrong·blank·unclear. unclear = 글자가 흐려 판정 못 함(score에 들어가지 않음, 화면은 \"확인 필요\"). 스스로 채점 제출은 학생 표시대로 correct·wrong만",
             "enum" : [ "correct", "wrong", "blank", "unclear" ]
           },
           "written" : {
             "type" : "string",
-            "description" : "서버가 읽은 글자. 빈칸·못 읽음이면 \"\"",
+            "description" : "서버가 읽은 글자. 빈칸·못 읽음·스스로 채점 제출이면 \"\"",
             "example" : "beautful"
           }
         },
@@ -6328,12 +6328,12 @@
           },
           "result" : {
             "type" : "string",
-            "description" : "correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음)",
+            "description" : "correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음). 스스로 채점 제출은 학생 표시대로 correct·wrong만",
             "enum" : [ "correct", "wrong", "blank", "unclear" ]
           },
           "written" : {
             "type" : "string",
-            "description" : "학생이 쓴 글자(읽은 그대로). 빈칸·못 읽음이면 \"\"",
+            "description" : "학생이 쓴 글자(읽은 그대로). 빈칸·못 읽음·스스로 채점 제출이면 \"\"",
             "example" : "beautful"
           }
         },
@@ -6358,7 +6358,7 @@
           },
           "items" : {
             "type" : "array",
-            "description" : "문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음). 스스로 채점 제출은 지금 빈 배열(학생 표시로 채우는 것은 다음 변경)",
+            "description" : "문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음). 스스로 채점 제출은 학생 표시로(result correct·wrong, written \"\")",
             "items" : {
               "$ref" : "#/components/schemas/WordTestItemResult"
             }

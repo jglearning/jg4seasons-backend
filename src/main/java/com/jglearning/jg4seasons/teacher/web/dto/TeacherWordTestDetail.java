@@ -30,7 +30,7 @@ public record TeacherWordTestDetail(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 nullable = true,
-                description = "맞은(correct) 문항 수. graded가 아니면 null")
+                description = "맞은 문항 수. AI 채점은 correct 수, 스스로 채점은 total − 학생이 표시한 틀린 수. graded가 아니면 null")
         Integer score,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "그 회차·영역의 문항 수(unclear 포함)")
