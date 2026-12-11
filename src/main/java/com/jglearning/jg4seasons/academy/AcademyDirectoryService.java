@@ -81,7 +81,9 @@ class AcademyDirectoryService implements AcademyDirectory {
         if (wordTest == null || wordTest.isNull()) {
             return WordTestGrading.SELF;
         }
-        // 운영은 SQL로 직접 넣는다 — 오타("AI")를 기본값(self)으로 조용히 넘기지 않는다(feature()와 같은 정책)
+        // 운영은 SQL로 직접 넣는다 — 값 오타("AI")·형식 오류를 기본값(self)으로 조용히 넘기지 않는다(feature()와 같은 정책).
+        // 열쇠 이름 오타("wordtest", "Grading")는 "없음"과 구분할 수 없어 self가 된다 — 운영 설정 절차에서 확인
+
         if (!wordTest.isObject()) {
             throw new IllegalStateException("학원 settings.wordTest가 객체가 아니다: " + academyId);
         }

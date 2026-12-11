@@ -22,7 +22,8 @@ public record TeacherWordTestDetail(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "pending·grading이면 채점 중, graded·failed에서 멈춤. confirming·rejected는 2단계(지금은 오지 않음)",
+                description =
+                        "pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). rejected는 2단계(지금은 오지 않음)",
                 allowableValues = {"pending", "grading", "confirming", "graded", "rejected", "failed"})
         String status,
 
