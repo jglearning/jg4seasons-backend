@@ -25,7 +25,10 @@ class SubmissionPhotos {
         this.photos = photos;
     }
 
-    /** 짧은 서명 주소. 사진 키가 없거나(지운 사진) 저장소가 주소를 주지 않으면(로컬) null. 서명 실패는 예외(500) */
+    /**
+     * 짧은 서명 주소. 제출 행에 사진 키가 없거나 저장소가 주소를 주지 않으면(로컬) null. 서명 실패는 예외(500). 객체가 있는지는 보지 않는다 — 수명 주기 규칙으로 지운 사진도 주소는
+     * 나온다(보관 기간이 정해지면 서버에서 거르는 안 검토)
+     */
     String viewUrlOf(SubmissionRow row) {
         return submissions
                 .imageKeyOf(row.id())

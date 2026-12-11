@@ -64,7 +64,7 @@ public record TeacherWordTestDetail(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 nullable = true,
                 description =
-                        "답안지 사진 보기 서명 주소(5분). 쿠키 없이 바로 연다. 사진 키가 없거나 저장소가 보기 주소를 주지 않으면(로컬 서버) null. 서명 실패는 null이 아니라 500")
+                        "답안지 사진 보기 서명 주소(5분). 쿠키 없이 바로 연다. 사진 키가 없거나 저장소가 보기 주소를 주지 않으면(로컬 서버) null. 서명 실패는 null이 아니라 500. 보관 기간이 지나 저장소에서 지운 사진도 주소는 나오고 열면 실패한다(화면은 이미지 로드 실패로 처리)")
         String imageUrl,
 
         @Schema(

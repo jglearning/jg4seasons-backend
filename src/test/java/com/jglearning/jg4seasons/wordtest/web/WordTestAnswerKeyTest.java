@@ -173,7 +173,7 @@ class WordTestAnswerKeyTest {
 
     @Test
     void 사진_키가_없으면_imageUrl은_null() {
-        // 보관 기간이 지나 사진을 지운 제출(image_key NULL)
+        // 제출 기록에 사진 키가 없는 경우(V12 image_key NULL 허용). 저장소에서만 지운 사진은 키가 남아 주소가 나온다
         long id = submissionRow("self");
         jdbc.update("update word_test_submission set image_key = null where id = ?", id);
 
