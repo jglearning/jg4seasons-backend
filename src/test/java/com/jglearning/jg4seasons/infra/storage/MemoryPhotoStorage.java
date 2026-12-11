@@ -16,6 +16,7 @@ public class MemoryPhotoStorage implements PhotoStorage {
     private final Map<String, Photo> photos = new ConcurrentHashMap<>();
     private volatile Duration lastViewTtl;
     private volatile boolean viewUrls = true;
+    private volatile boolean failNextPresignPut;
     private final Clock clock;
 
     public MemoryPhotoStorage(Clock clock) {
@@ -41,14 +42,24 @@ public class MemoryPhotoStorage implements PhotoStorage {
         this.viewUrls = on;
     }
 
+    /** 다음 업로드 주소 서명 한 번을 실패시킨다(서명 오류 테스트용) */
+    public void failNextPresignPut() {
+        this.failNextPresignPut = true;
+    }
+
     public void clear() {
         photos.clear();
         lastViewTtl = null;
         viewUrls = true;
+        failNextPresignPut = false;
     }
 
     @Override
     public UploadTicket presignPut(String key, String contentType, Duration ttl) {
+        if (failNextPresignPut) {
+            failNextPresignPut = false;
+            throw new IllegalStateException("서명 실패(테스트)");
+        }
         return new UploadTicket(
                 URI.create("https://photos.test/" + key + "?signed"),
                 Map.of("Content-Type", contentType),

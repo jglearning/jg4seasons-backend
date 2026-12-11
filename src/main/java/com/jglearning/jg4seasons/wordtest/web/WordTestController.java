@@ -98,7 +98,7 @@ public class WordTestController {
             description = "S3에 바로 PUT할 서명 주소(5분)와 제출에 쓸 imageKey. PUT에는 headers를 그대로 넣고 쿠키는 보내지 않는다."
                     + " JPEG·PNG만(그 밖 400 INVALID_IMAGE). 크기(5MB)는 제출 때 확인한다."
                     + " 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 없는 회차·진도표에 없는 회차 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE,"
-                    + " 수업일 전 423 LESSON_LOCKED")
+                    + " 수업일 전 423 LESSON_LOCKED, 학생별 하루(학원 날짜) 50회 넘으면 429 DAILY_LIMIT(검사에 걸린 요청·발급 실패는 세지 않음)")
     @PostMapping("/api/v1/word-tests/uploads")
     public UploadResponse issueWordTestUpload(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UploadRequest request) {

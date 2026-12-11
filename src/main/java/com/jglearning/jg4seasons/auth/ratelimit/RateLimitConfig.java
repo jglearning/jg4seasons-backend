@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.auth.ratelimit;
 
+import com.jglearning.jg4seasons.infra.ratelimit.FixedWindowCounter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;

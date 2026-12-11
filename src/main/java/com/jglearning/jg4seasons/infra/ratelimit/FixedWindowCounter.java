@@ -1,4 +1,4 @@
-package com.jglearning.jg4seasons.auth.ratelimit;
+package com.jglearning.jg4seasons.infra.ratelimit;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -12,8 +12,8 @@ import org.slf4j.LoggerFactory;
  * 키별 고정 창 카운터(인메모리, 단일 인스턴스 전제 — ADR-22). 창은 그 키의 첫 기록 시각부터 window 동안이다.
  *
  * <p>메모리: 키가 sweepThreshold를 넘으면 끝난 창을 지운다. 정리는 window마다 최대 한 번이다(키가 많을 때 호출마다 전체를 훑지 않게). 정리
- * 뒤에도 키가 hardCap에 차 있으면 새 키는 공용 칸 하나(OVERFLOW_KEY)에서 같은 한도로 함께 센다. 이미 세던 키는 영향이 없고, IP를 바꿔 가며
- * 상한을 채우는 공격 중에도 찍기 횟수에 상한이 남는다(그동안 처음 들어오는 사용자는 공용 칸 한도에 걸릴 수 있다). 이때 WARN 로그가 남는다.
+ * 뒤에도 키가 hardCap에 차 있으면 새 키는 공용 칸 하나(OVERFLOW_KEY)에서 같은 한도로 함께 센다. 이미 세던 키는 영향이 없고, 키(IP 등)를 바꿔 가며
+ * 상한을 채우는 공격 중에도 횟수에 상한이 남는다(그동안 처음 들어오는 사용자는 공용 칸 한도에 걸릴 수 있다). 이때 WARN 로그가 남는다.
  * 서버를 2대 이상으로 늘리면 DB나 Redis로 옮긴다(ADR-22 재검토).
  */
 public class FixedWindowCounter {
@@ -21,7 +21,7 @@ public class FixedWindowCounter {
     static final int SWEEP_THRESHOLD = 10_000;
     static final int HARD_CAP = 100_000;
 
-    /** 상한을 넘긴 새 키들이 함께 쓰는 칸. 실제 키(IP)와 겹치지 않는 이름 */
+    /** 상한을 넘긴 새 키들이 함께 쓰는 칸. 실제 키(IP·학생 id 등)와 겹치지 않는 이름 */
     static final String OVERFLOW_KEY = "\u0000overflow";
 
     private static final Logger log = LoggerFactory.getLogger(FixedWindowCounter.class);

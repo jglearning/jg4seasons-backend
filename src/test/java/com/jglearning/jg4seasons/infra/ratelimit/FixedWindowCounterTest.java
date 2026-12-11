@@ -1,4 +1,4 @@
-package com.jglearning.jg4seasons.auth.ratelimit;
+package com.jglearning.jg4seasons.infra.ratelimit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
