@@ -55,8 +55,11 @@ class WordTestAccess {
      */
     void requireStudentEnabled(long academyId, long studentId) {
         requireEnabled(academyId);
-        if (academies.wordTestClassScope(academyId) instanceof WordTestClassScope.Only only) {
-            allowedOrReject(only, studentClasses.currentClasses(academyId, studentId));
+        // instanceof가 아닌 switch — 갈래가 늘면 여기서 컴파일 오류가 나야 새 갈래가 조용히 허용되지 않는다
+        switch (academies.wordTestClassScope(academyId)) {
+            case WordTestClassScope.All all -> {}
+            case WordTestClassScope.Only only ->
+                allowedOrReject(only, studentClasses.currentClasses(academyId, studentId));
         }
     }
 
