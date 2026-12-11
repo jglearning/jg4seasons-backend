@@ -58,4 +58,10 @@ public record TeacherWordTestDetail(
                 nullable = true,
                 description =
                         "답안지 사진 보기 서명 주소(5분). 쿠키 없이 바로 연다. 사진 키가 없거나 저장소가 보기 주소를 주지 않으면(로컬 서버) null. 서명 실패는 null이 아니라 500")
-        String imageUrl) {}
+        String imageUrl,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                nullable = true,
+                description = "학생이 표시를 고친 횟수(첫 저장 뒤 실제로 바꿔 저장한 횟수, 같은 목록 재전송은 세지 않음). 스스로 채점 제출이 아니거나 표시 전이면 null")
+        Integer markEditCount) {}

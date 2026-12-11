@@ -6007,6 +6007,11 @@
             "type" : "string",
             "example" : "L2-B1-01"
           },
+          "markEditCount" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "학생이 표시를 고친 횟수(첫 저장 뒤 실제로 바꿔 저장한 횟수, 같은 목록 재전송은 세지 않음). 스스로 채점 제출이 아니거나 표시 전이면 null"
+          },
           "score" : {
             "type" : [ "integer", "null" ],
             "format" : "int32",
@@ -6035,7 +6040,7 @@
             "description" : "그 회차·영역의 문항 수(unclear 포함)"
           }
         },
-        "required" : [ "attemptNo", "gradedAt", "id", "imageUrl", "lessonCode", "score", "section", "status", "student", "submittedAt", "total" ]
+        "required" : [ "attemptNo", "gradedAt", "id", "imageUrl", "lessonCode", "markEditCount", "score", "section", "status", "student", "submittedAt", "total" ]
       },
       "TeacherWordTestItem" : {
         "type" : "object",

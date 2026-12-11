@@ -33,6 +33,7 @@ public interface WordTestResults {
     /**
      * @param items 번호 순, graded가 아니면 null
      * @param imageUrl 짧은 서명 주소(5분), 사진 키가 없거나 저장소가 주소를 주지 않으면(로컬) null. 서명 실패는 예외(500)
+     * @param markEditCount 학생이 표시를 고친 횟수(저장 이력 수 − 1). 스스로 채점이 아니거나 표시 전이면 null
      */
     record Detail(
             long id,
@@ -46,7 +47,8 @@ public interface WordTestResults {
             Instant submittedAt,
             Instant gradedAt,
             List<Item> items,
-            String imageUrl) {}
+            String imageUrl,
+            Integer markEditCount) {}
 
     /**
      * @param written 읽은 글자, 빈칸·읽을 수 없음이면 ""

@@ -11,6 +11,7 @@ import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
 import com.jglearning.jg4seasons.wordtest.persistence.AnswerStore;
 import com.jglearning.jg4seasons.wordtest.persistence.AnswerStore.AnswerRow;
+import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore.SubmissionRow;
 import java.net.URI;
@@ -44,6 +45,7 @@ class WordTestResultsService implements WordTestResults {
     private final LessonCatalog catalog;
     private final PhotoStorage photos;
     private final SelfMarkResults selfMarks;
+    private final SelfMarkStore selfMarkStore;
 
     WordTestResultsService(
             WordTestAccess access,
@@ -52,7 +54,8 @@ class WordTestResultsService implements WordTestResults {
             WordTestItems items,
             LessonCatalog catalog,
             PhotoStorage photos,
-            SelfMarkResults selfMarks) {
+            SelfMarkResults selfMarks,
+            SelfMarkStore selfMarkStore) {
         this.access = access;
         this.submissions = submissions;
         this.answers = answers;
@@ -60,6 +63,7 @@ class WordTestResultsService implements WordTestResults {
         this.catalog = catalog;
         this.photos = photos;
         this.selfMarks = selfMarks;
+        this.selfMarkStore = selfMarkStore;
     }
 
     @Override
@@ -119,7 +123,17 @@ class WordTestResultsService implements WordTestResults {
                 row.submittedAt(),
                 graded ? row.gradedAt() : null,
                 graded ? itemsOf(row) : null,
-                imageUrl);
+                imageUrl,
+                markEditCount(row));
+    }
+
+    /** 저장 이력 수 − 1(첫 저장은 고친 것이 아님). 스스로 채점이 아니거나 아직 저장하지 않았으면 null */
+    private Integer markEditCount(SubmissionRow row) {
+        if (row.gradingMode() != WordTestGrading.SELF) {
+            return null;
+        }
+        int saves = selfMarkStore.historyCount(row.id());
+        return saves == 0 ? null : saves - 1;
     }
 
     /**

@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -149,6 +150,52 @@ class WordTestSelfResultTest {
 
         assertThat(student("/api/v1/word-tests/submissions/" + id)).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(teacher(id)).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    @Test
+    void 교사_상세의_표시_수정_횟수는_저장이_실제로_바뀐_횟수_빼기_1() {
+        long id = selfSubmission();
+        assertMarkEditCount(id, null); // 표시 전
+
+        assertThat(save(id, "[2]")).hasStatusOk();
+        assertMarkEditCount(id, 0); // 첫 저장
+
+        assertThat(save(id, "[1, 3]")).hasStatusOk();
+        assertMarkEditCount(id, 1); // 고침
+
+        assertThat(save(id, "[3, 1]")).hasStatusOk();
+        assertMarkEditCount(id, 1); // 같은 목록 재전송은 이력이 늘지 않는다
+    }
+
+    @Test
+    void ai_제출은_표시_수정_횟수가_null() {
+        jdbc.update(
+                "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " image_key, status, grading_mode, total) values (?, ?, ?, 'B', 1, 'k', 'pending', 'ai', 3)",
+                UUID.randomUUID().toString(),
+                studentId,
+                lessonId);
+        long id = jdbc.queryForObject("select last_insert_id()", Long.class);
+
+        assertMarkEditCount(id, null);
+    }
+
+    private void assertMarkEditCount(long id, Integer expected) {
+        MvcTestResult result = teacher(id);
+        assertThat(result).hasStatusOk();
+        assertThat(result)
+                .bodyJson()
+                .hasPathSatisfying("$.markEditCount", value -> assertThat(value).isEqualTo(expected));
+    }
+
+    private MvcTestResult save(long id, String wrongNos) {
+        return mvc.put()
+                .uri("/api/v1/word-tests/submissions/" + id + "/self-marks")
+                .cookie(cookies.studentAccess(studentId, academyId), AuthCookieSupport.csrf())
+                .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"wrongNos\":" + wrongNos + "}")
+                .exchange();
     }
 
     /** 번호 순: 1 맞음, 2 틀림, 3 맞음. 사진 글자는 없어 "" */
