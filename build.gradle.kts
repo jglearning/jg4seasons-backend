@@ -83,7 +83,19 @@ tasks.withType<Test> {
 	useJUnitPlatform()
 }
 
-// openapi.json 재생성: ./gradlew test --tests '*OpenApiSpecTest' -PwriteOpenApi=true
+// --tests 필터는 같은 작업 안의 다른 필터와 AND로 묶여 tasks.test에 더할 수 없어 따로 둔다
+val nginxConfigTest by tasks.registering(Test::class) {
+	description = "Nginx 설정 시험(재생성한 openapi.json의 경로가 route map에 모두 있는지 포함)"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	filter.includeTestsMatching("*NginxConfigTest")
+	mustRunAfter(tasks.test)
+	inputs.files("docs/api/openapi.json").withPropertyName("openapiSpec")
+	inputs.dir("infra/nginx").withPropertyName("nginxConfig")
+	inputs.file("infra/app/compose.yaml").withPropertyName("appCompose")
+}
+
+// openapi.json 재생성: ./gradlew test --tests '*OpenApiSpecTest' -PwriteOpenApi=true (Nginx 설정 시험이 뒤따라 돈다)
 tasks.test {
 	// -P로 준 값만 받는다. findProperty는 gradle.properties·환경 변수도 읽어 쓰기 모드가 조용히 켜질 수 있다
 	systemProperty("openapi.write", gradle.startParameter.projectProperties["writeOpenApi"] ?: "false")
@@ -93,4 +105,8 @@ tasks.test {
 	inputs.dir("infra/nginx").withPropertyName("nginxConfig")
 	// NginxConfigTest가 운영의 nginx 버전을 읽는다
 	inputs.file("infra/app/compose.yaml").withPropertyName("appCompose")
+	// 재생성하면 새 명세로 Nginx 경로 틀 대조까지(경로를 더하고 route map을 빠뜨린 실수가 세 번 반복됨)
+	if (gradle.startParameter.projectProperties["writeOpenApi"] == "true") {
+		finalizedBy(nginxConfigTest)
+	}
 }
