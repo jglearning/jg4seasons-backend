@@ -49,6 +49,15 @@ class WordTestItemsTest {
     }
 
     @Test
+    void 문항이_하나라도_있는_회차만_고른다() {
+        long empty = new TestData(jdbc).lessonId("L1-B1-03");
+
+        assertThat(items.lessonsWithItems(List.of(lesson, other, empty))).containsExactlyInAnyOrder(lesson, other);
+        assertThat(items.lessonsWithItems(List.of(empty))).isEmpty();
+        assertThat(items.lessonsWithItems(List.of())).isEmpty();
+    }
+
+    @Test
     void 영역의_문항을_번호_순으로_허용_답과_함께_읽는다() {
         List<WordTestItem> found = items.of(lesson, "B");
 

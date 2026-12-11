@@ -5,6 +5,7 @@ import com.jglearning.jg4seasons.wordtest.SelfMarkService;
 import com.jglearning.jg4seasons.wordtest.SubmissionQueryService;
 import com.jglearning.jg4seasons.wordtest.SubmissionService;
 import com.jglearning.jg4seasons.wordtest.UploadService;
+import com.jglearning.jg4seasons.wordtest.WordTestLessonsService;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.web.dto.AnswerKeyResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.SelfMarksRequest;
@@ -14,6 +15,7 @@ import com.jglearning.jg4seasons.wordtest.web.dto.SubmitRequest;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmitResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.UploadRequest;
 import com.jglearning.jg4seasons.wordtest.web.dto.UploadResponse;
+import com.jglearning.jg4seasons.wordtest.web.dto.WordTestLessonsResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -46,16 +48,28 @@ public class WordTestController {
     private final SubmissionService submissions;
     private final SubmissionQueryService queries;
     private final SelfMarkService selfMarks;
+    private final WordTestLessonsService lessons;
 
     WordTestController(
             UploadService uploads,
             SubmissionService submissions,
             SubmissionQueryService queries,
-            SelfMarkService selfMarks) {
+            SelfMarkService selfMarks,
+            WordTestLessonsService lessons) {
         this.uploads = uploads;
         this.submissions = submissions;
         this.queries = queries;
         this.selfMarks = selfMarks;
+        this.lessons = lessons;
+    }
+
+    @Operation(
+            summary = "단어시험 회차 목록",
+            description = "학생 반(허용 반 설정이 있으면 그 반만) 진도표에서 열린 회차 중 문항이 하나라도 있는 회차. 오늘은 학원 날짜. 사용 기간이 아닌 권의 반은 빠진다."
+                    + " 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED")
+    @GetMapping("/api/v1/word-tests/lessons")
+    public WordTestLessonsResponse listWordTestLessons(@AuthenticationPrincipal Jwt jwt) {
+        return lessons.lessons(Principals.academyId(jwt), Principals.userId(jwt));
     }
 
     @Operation(

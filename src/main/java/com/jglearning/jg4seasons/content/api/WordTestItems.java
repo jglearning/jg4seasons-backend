@@ -1,6 +1,8 @@
 package com.jglearning.jg4seasons.content.api;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /** 시험지 문항 읽기(단어시험 사진 채점). section은 "A"~"D" 문자열 — content는 wordtest에 의존하지 않는다 */
 public interface WordTestItems {
@@ -13,4 +15,7 @@ public interface WordTestItems {
 
     /** 그 회차·영역의 문항 수(제출의 total) */
     int count(long lessonId, String section);
+
+    /** 주어진 회차 중 어느 영역이든 문항이 하나라도 있는 회차. 빈 입력이면 빈 집합 */
+    Set<Long> lessonsWithItems(Collection<Long> lessonIds);
 }

@@ -2275,6 +2275,36 @@
         "tags" : [ "teacher-word-test-controller" ]
       }
     },
+    "/api/v1/word-tests/lessons" : {
+      "get" : {
+        "description" : "학생 반(허용 반 설정이 있으면 그 반만) 진도표에서 열린 회차 중 문항이 하나라도 있는 회차. 오늘은 학원 날짜. 사용 기간이 아닌 권의 반은 빠진다. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED",
+        "operationId" : "listWordTestLessons",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WordTestLessonsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "단어시험 회차 목록",
+        "tags" : [ "word-test-controller" ]
+      }
+    },
     "/api/v1/word-tests/lessons/{lessonCode}/latest" : {
       "get" : {
         "description" : "그 회차·영역의 마지막 시도. 없으면 204. 모양은 제출 조회와 같다. 그 회차·영역 시험지가 없으면 404 NOT_FOUND, 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED(진입 버튼을 숨길 신호), 회차 검사는 업로드 주소와 같다",
@@ -6343,6 +6373,19 @@
           }
         },
         "required" : [ "answer", "no", "prompt", "result", "written" ]
+      },
+      "WordTestLessonsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "description" : "열린 회차 중 단어시험 문항이 있는 회차, 반 진도표 순서(두 반이면 반 id 순으로 이어 붙이고 같은 회차는 한 번만). 없으면 빈 배열",
+            "items" : {
+              "$ref" : "#/components/schemas/Item"
+            }
+          }
+        },
+        "required" : [ "items" ]
       },
       "WordTestSubmission" : {
         "type" : "object",
