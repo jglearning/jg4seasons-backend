@@ -257,8 +257,20 @@ class WordTestUploadTest {
     }
 
     @Test
+    void 크기_1바이트는_받는다() {
+        assertThat(uploadSized(TODAY, "image/jpeg", "1")).hasStatusOk();
+        assertThat(photos.lastPutLength()).hasValue(1L);
+    }
+
+    @Test
     void 크기가_없으면_크기_없이_서명한다() {
         assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
+        assertThat(photos.lastPutLength()).isEmpty();
+    }
+
+    @Test
+    void 크기에_null을_보내면_크기_없이_서명한다() {
+        assertThat(uploadSized(TODAY, "image/jpeg", "null")).hasStatusOk();
         assertThat(photos.lastPutLength()).isEmpty();
     }
 
@@ -268,6 +280,7 @@ class WordTestUploadTest {
 
         assertProblem(result, HttpStatus.BAD_REQUEST, "INVALID_IMAGE");
         assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("5MB 이하 사진만 올릴 수 있어요");
+        assertThat(photos.lastPutLength()).as("크기 검사는 서명 앞").isEmpty();
     }
 
     @Test
@@ -276,6 +289,7 @@ class WordTestUploadTest {
             MvcTestResult result = uploadSized(TODAY, "image/jpeg", size);
             assertProblem(result, HttpStatus.BAD_REQUEST, "INVALID_IMAGE");
             assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("사진이 비어 있어요. 다시 올려 주세요");
+            assertThat(photos.lastPutLength()).as("크기 검사는 서명 앞").isEmpty();
         }
     }
 
