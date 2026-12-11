@@ -127,13 +127,19 @@ class WordTestResultsService implements WordTestResults {
                 markEditCount(row));
     }
 
-    /** 저장 이력 수 − 1(첫 저장은 고친 것이 아님). 스스로 채점이 아니거나 아직 저장하지 않았으면 null */
+    /**
+     * 저장 이력 수 − 1(첫 저장은 고친 것이 아님). 스스로 채점이 아니거나 표시 전(graded가 아님)이면 null. graded인데 이력이 없으면 첫 저장이 이력을 같은 트랜잭션에서
+     * 쓴다는 규칙이 깨진 것 — "표시 전" null로 숨기지 않고 버그로(#127 리뷰 3)
+     */
     private Integer markEditCount(SubmissionRow row) {
-        if (row.gradingMode() != WordTestGrading.SELF) {
+        if (row.gradingMode() != WordTestGrading.SELF || row.status() != SubmissionStatus.GRADED) {
             return null;
         }
         int saves = selfMarkStore.historyCount(row.id());
-        return saves == 0 ? null : saves - 1;
+        if (saves == 0) {
+            throw new IllegalStateException("표시를 마친 제출에 저장 이력이 없다: 제출 " + row.id());
+        }
+        return saves - 1;
     }
 
     /**

@@ -176,8 +176,27 @@ class WordTestSelfResultTest {
                 studentId,
                 lessonId);
         long id = jdbc.queryForObject("select last_insert_id()", Long.class);
+        // 이력이 있어도 방식으로 null — 이력 0이라서 null인 것과 구분(#127 리뷰 9)
+        history(id);
+        history(id);
 
         assertMarkEditCount(id, null);
+    }
+
+    @Test
+    void 표시를_마친_self_제출에_이력이_없으면_버그로_보고_500() {
+        long id = gradedSelf(2);
+        jdbc.update("delete from word_test_self_mark_history where submission_id = ?", id);
+
+        assertThat(teacher(id)).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    private void history(long submissionId) {
+        jdbc.update(
+                "insert into word_test_self_mark_history (submission_id, wrong_nos, user_id, created_at, updated_at)"
+                        + " values (?, '[]', ?, now(), now())",
+                submissionId,
+                studentId);
     }
 
     private void assertMarkEditCount(long id, Integer expected) {
@@ -239,6 +258,7 @@ class WordTestSelfResultTest {
                 "update word_test_submission set status = 'graded', score = 2, graded_at = ? where id = ?",
                 java.sql.Timestamp.from(Instant.parse("2026-11-26T03:00:00Z")),
                 id);
+        history(id); // 첫 저장이 남기는 이력 한 행
         return id;
     }
 
