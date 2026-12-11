@@ -7,6 +7,7 @@ import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
 import com.jglearning.jg4seasons.academy.api.WordTestGrading;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -182,6 +183,29 @@ class AcademyWordTestFeatureTest {
         settings(json);
 
         assertThatThrownBy(() -> academies.wordTestClassIds(academyId)).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** 열쇠 오타는 "설정 없음"(학원 전체·self)과 구분할 수 없다 — 동의 없는 반이 열리지 않게 모르는 열쇠를 거부(#127 리뷰 1) */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"wordTest\":{\"classIDs\":[3]}}",
+                "{\"wordTest\":{\"grading\":\"self\",\"classIdx\":[3]}}",
+                "{\"wordTest\":{\"Grading\":\"ai\"}}",
+            })
+    void wordTest의_모르는_열쇠는_데이터_오류(String json) {
+        settings(json);
+
+        assertThatThrownBy(() -> academies.wordTestClassIds(academyId)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> academies.wordTestGrading(academyId)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void 아는_열쇠_둘은_함께_쓸_수_있다() {
+        settings("{\"wordTest\":{\"grading\":\"ai\",\"classIds\":[3]}}");
+
+        assertThat(academies.wordTestGrading(academyId)).isEqualTo(WordTestGrading.AI);
+        assertThat(academies.wordTestClassIds(academyId)).contains(Set.of(3L));
     }
 
     private void settings(String json) {

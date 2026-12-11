@@ -79,15 +79,11 @@ class AcademyDirectoryService implements AcademyDirectory {
         if (settings == null) {
             return WordTestGrading.SELF;
         }
-        JsonNode wordTest = settings.get("wordTest");
-        if (wordTest == null || wordTest.isNull()) {
-            return WordTestGrading.SELF;
-        }
         // 운영은 SQL로 직접 넣는다 — 값 오타("AI")·형식 오류를 기본값(self)으로 조용히 넘기지 않는다(feature()와 같은 정책).
-        // 열쇠 이름 오타("wordtest", "Grading")는 "없음"과 구분할 수 없어 self가 된다 — 운영 설정 절차에서 확인
-
-        if (!wordTest.isObject()) {
-            throw new IllegalStateException("학원 settings.wordTest가 객체가 아니다: " + academyId);
+        // wordTest 안 열쇠 오타("Grading")는 wordTestObject가 거부. 바깥 열쇠 오타("wordtest")는 "없음"과 구분할 수 없어 운영 설정 절차에서 확인
+        JsonNode wordTest = wordTestObject(settings, academyId);
+        if (wordTest == null) {
+            return WordTestGrading.SELF;
         }
         JsonNode grading = wordTest.get("grading");
         if (grading == null || grading.isNull()) {
@@ -103,18 +99,35 @@ class AcademyDirectoryService implements AcademyDirectory {
         }
     }
 
+    /** settings.wordTest 안의 열쇠. 이 밖의 열쇠는 오타로 보고 거부 — classIds 오타가 "학원 전체"로 읽히면 동의 없는 반이 열린다(#127 리뷰 1) */
+    private static final Set<String> WORD_TEST_KEYS = Set.of("grading", "classIds");
+
+    /** settings.wordTest 객체. 없거나 null이면 null, 객체가 아니거나 모르는 열쇠가 있으면 IllegalStateException */
+    private static JsonNode wordTestObject(JsonNode settings, long academyId) {
+        JsonNode wordTest = settings.get("wordTest");
+        if (wordTest == null || wordTest.isNull()) {
+            return null;
+        }
+        if (!wordTest.isObject()) {
+            throw new IllegalStateException("학원 settings.wordTest가 객체가 아니다: " + academyId);
+        }
+        for (String key : wordTest.propertyNames()) {
+            if (!WORD_TEST_KEYS.contains(key)) {
+                throw new IllegalStateException("학원 settings.wordTest에 모르는 열쇠가 있다: " + academyId + " " + key);
+            }
+        }
+        return wordTest;
+    }
+
     @Override
     public Optional<Set<Long>> wordTestClassIds(long academyId) {
         JsonNode settings = settingsOf(academyId);
         if (settings == null) {
             return Optional.empty();
         }
-        JsonNode wordTest = settings.get("wordTest");
-        if (wordTest == null || wordTest.isNull()) {
+        JsonNode wordTest = wordTestObject(settings, academyId);
+        if (wordTest == null) {
             return Optional.empty();
-        }
-        if (!wordTest.isObject()) {
-            throw new IllegalStateException("학원 settings.wordTest가 객체가 아니다: " + academyId);
         }
         JsonNode classIds = wordTest.get("classIds");
         if (classIds == null || classIds.isNull()) {
