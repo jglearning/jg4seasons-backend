@@ -150,7 +150,21 @@ class WordTestHubTest {
 
         assertThat(result).hasStatusOk();
         assertStates(result, "grading", "not_started", "unavailable", "unavailable");
-        assertThat(output.getOut()).contains("ERROR").contains("허브 상태 표에 없는 조합");
+        assertErrorLine(output, "허브 상태 표에 없는 조합");
+    }
+
+    @Test
+    void 점수_없는_graded는_그_영역만_retake와_ERROR_로그(CapturedOutput output) {
+        submission("A", 1, "self", "graded", 2);
+        submission("B", 1, "ai", "graded", null);
+
+        MvcTestResult result = hub(CODE);
+
+        assertThat(result).hasStatusOk();
+        assertStates(result, "done", "retake", "unavailable", "unavailable");
+        assertThat(result).bodyJson().extractingPath("$.sections[1].score").isNull();
+        assertThat(result).bodyJson().extractingPath("$.sections[1].total").isNull();
+        assertErrorLine(output, "점수 없는 채점 끝 제출");
     }
 
     @Test
@@ -206,6 +220,13 @@ class WordTestHubTest {
 
         jdbc.update("update academy set settings = '{\"timezone\":\"Asia/Seoul\"}' where id = ?", academyId);
         assertProblem(hub(CODE), HttpStatus.NOT_FOUND, "FEATURE_DISABLED");
+    }
+
+    /** 그 문구가 든 줄이 ERROR 등급인가(다른 ERROR 줄과 섞이지 않게 줄 단위로) */
+    private static void assertErrorLine(CapturedOutput output, String message) {
+        assertThat(output.getOut().lines().filter(line -> line.contains(message)))
+                .isNotEmpty()
+                .allSatisfy(line -> assertThat(line).contains("ERROR"));
     }
 
     private static void assertStates(MvcTestResult result, String... states) {

@@ -58,11 +58,15 @@ public class WordTestHubService {
                     row.status().dbValue());
         }
         HubState state = HubState.of(true, row.gradingMode(), row.status());
-        boolean done = state == HubState.DONE;
-        if (done && row.score() == null) {
-            // graded면 점수가 있다(채점·표시 저장이 함께 쓴다) — 없으면 버그
-            throw new IllegalStateException("채점 끝난 제출에 점수가 없다: 제출 " + row.id());
+        if (state == HubState.DONE && row.score() == null) {
+            // graded면 점수가 있다(채점·표시 저장이 함께 쓴다, DB CHECK는 없음) — 표에 없는 조합과 같이 그 영역만 다시 찍기로(#127 리뷰 2)
+            log.error(
+                    "허브에서 점수 없는 채점 끝 제출: 제출 {} 방식 {}",
+                    row.id(),
+                    row.gradingMode().value());
+            state = HubState.RETAKE;
         }
+        boolean done = state == HubState.DONE;
         return new WordTestHubResponse.Section(
                 section.dbValue(),
                 state.value(),
