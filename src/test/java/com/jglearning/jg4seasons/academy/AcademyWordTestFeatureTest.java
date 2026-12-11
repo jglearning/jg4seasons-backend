@@ -129,6 +129,61 @@ class AcademyWordTestFeatureTest {
         assertThatThrownBy(() -> academies.wordTestGrading(academyId)).isInstanceOf(IllegalStateException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"timezone\":\"Asia/Seoul\"}",
+                "{\"wordTest\":null}",
+                "{\"wordTest\":{}}",
+                "{\"wordTest\":{\"classIds\":null}}",
+            })
+    void 허용_반이_없으면_학원_전체(String json) {
+        settings(json);
+
+        assertThat(academies.wordTestClassIds(academyId)).isEmpty();
+    }
+
+    @Test
+    void settings가_없으면_허용_반도_학원_전체() {
+        jdbc.update("update academy set settings = null where id = ?", academyId);
+
+        assertThat(academies.wordTestClassIds(academyId)).isEmpty();
+    }
+
+    @Test
+    void 허용_반은_적힌_반들() {
+        settings("{\"wordTest\":{\"classIds\":[3,5]}}");
+
+        assertThat(academies.wordTestClassIds(academyId))
+                .hasValueSatisfying(ids -> assertThat(ids).containsExactlyInAnyOrder(3L, 5L));
+    }
+
+    @Test
+    void 빈_배열은_아무_반도_아니다() {
+        // 학원 전체로 읽으면 동의를 받지 않은 반까지 열린다
+        settings("{\"wordTest\":{\"classIds\":[]}}");
+
+        assertThat(academies.wordTestClassIds(academyId))
+                .hasValueSatisfying(ids -> assertThat(ids).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"wordTest\":{\"classIds\":\"3\"}}",
+                "{\"wordTest\":{\"classIds\":3}}",
+                "{\"wordTest\":{\"classIds\":[3,\"x\"]}}",
+                "{\"wordTest\":{\"classIds\":[\"3\"]}}",
+                "{\"wordTest\":{\"classIds\":[1.5]}}",
+                "{\"wordTest\":{\"classIds\":[null]}}",
+                "{\"wordTest\":\"x\"}",
+            })
+    void 허용_반_형식이_틀리면_데이터_오류(String json) {
+        settings(json);
+
+        assertThatThrownBy(() -> academies.wordTestClassIds(academyId)).isInstanceOf(IllegalStateException.class);
+    }
+
     private void settings(String json) {
         jdbc.update("update academy set settings = ? where id = ?", json, academyId);
     }

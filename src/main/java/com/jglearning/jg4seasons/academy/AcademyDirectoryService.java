@@ -4,7 +4,9 @@ import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
 import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import java.time.DateTimeException;
 import java.time.ZoneId;
+import java.util.LinkedHashSet;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -99,6 +101,37 @@ class AcademyDirectoryService implements AcademyDirectory {
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException("학원 settings.wordTest.grading이 self·ai가 아니다: " + academyId, e);
         }
+    }
+
+    @Override
+    public Optional<Set<Long>> wordTestClassIds(long academyId) {
+        JsonNode settings = settingsOf(academyId);
+        if (settings == null) {
+            return Optional.empty();
+        }
+        JsonNode wordTest = settings.get("wordTest");
+        if (wordTest == null || wordTest.isNull()) {
+            return Optional.empty();
+        }
+        if (!wordTest.isObject()) {
+            throw new IllegalStateException("학원 settings.wordTest가 객체가 아니다: " + academyId);
+        }
+        JsonNode classIds = wordTest.get("classIds");
+        if (classIds == null || classIds.isNull()) {
+            return Optional.empty();
+        }
+        // 동의를 받은 반만 여는 설정 — 형식 실수를 "학원 전체"로 넘기면 동의 없는 반이 열린다
+        if (!classIds.isArray()) {
+            throw new IllegalStateException("학원 settings.wordTest.classIds가 배열이 아니다: " + academyId);
+        }
+        Set<Long> ids = new LinkedHashSet<>();
+        for (JsonNode id : classIds) {
+            if (!id.isIntegralNumber()) {
+                throw new IllegalStateException("학원 settings.wordTest.classIds에 정수가 아닌 값이 있다: " + academyId);
+            }
+            ids.add(id.asLong());
+        }
+        return Optional.of(Set.copyOf(ids));
     }
 
     @Override
