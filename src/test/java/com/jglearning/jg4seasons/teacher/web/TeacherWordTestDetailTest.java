@@ -7,6 +7,7 @@ import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.UserRole;
+import com.jglearning.jg4seasons.infra.storage.MemoryPhotoStorage;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -47,6 +48,9 @@ class TeacherWordTestDetailTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    MemoryPhotoStorage photos;
 
     TestData data;
     long academyId;
@@ -89,6 +93,7 @@ class TeacherWordTestDetailTest {
     @AfterEach
     void resetClock() {
         clock.reset();
+        photos.clear();
     }
 
     @Test
@@ -104,6 +109,7 @@ class TeacherWordTestDetailTest {
         json.extractingPath("$.section").isEqualTo("B");
         json.extractingPath("$.attemptNo").isEqualTo(1);
         json.extractingPath("$.status").isEqualTo("graded");
+        json.extractingPath("$.gradingMode").isEqualTo("ai");
         json.extractingPath("$.score").isEqualTo(1);
         json.extractingPath("$.total").isEqualTo(4);
         json.extractingPath("$.submittedAt").isEqualTo("2026-11-26T03:00:00Z");

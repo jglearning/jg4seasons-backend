@@ -26,11 +26,14 @@ public interface WordTestResults {
 
     /**
      * @param status pending·grading·graded·failed, 스스로 채점 제출은 confirming(표시 대기)·graded(ADR 0052). rejected는 2단계
+     * @param gradingMode self·ai. 제출 행의 값(학원 설정이 바뀌어도 그대로)
      * @param score graded가 아니면 null
      */
-    record Summary(long id, String status, Integer score, int total, int attemptNo, Instant submittedAt) {}
+    record Summary(
+            long id, String status, String gradingMode, Integer score, int total, int attemptNo, Instant submittedAt) {}
 
     /**
+     * @param gradingMode self·ai. 제출 행의 값(학원 설정이 바뀌어도 그대로)
      * @param items 번호 순, graded가 아니면 null
      * @param imageUrl 짧은 서명 주소(5분), 사진 키가 없거나 저장소가 주소를 주지 않으면(로컬) null. 서명 실패는 예외(500)
      * @param markEditCount 학생이 표시를 고친 횟수(저장 이력 수 − 1). 스스로 채점이 아니거나 표시 전이면 null
@@ -42,6 +45,7 @@ public interface WordTestResults {
             String section,
             int attemptNo,
             String status,
+            String gradingMode,
             Integer score,
             int total,
             Instant submittedAt,

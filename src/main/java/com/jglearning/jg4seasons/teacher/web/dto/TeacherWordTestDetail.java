@@ -29,6 +29,13 @@ public record TeacherWordTestDetail(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
+                description =
+                        "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
+                allowableValues = {"self", "ai"})
+        String gradingMode,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
                 nullable = true,
                 description = "맞은 문항 수. AI 채점은 correct 수, 스스로 채점은 total − 학생이 표시한 틀린 수. graded가 아니면 null")
         Integer score,
@@ -57,7 +64,7 @@ public record TeacherWordTestDetail(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 nullable = true,
                 description =
-                        "답안지 사진 보기 서명 주소(5분). 쿠키 없이 바로 연다. 사진 키가 없거나 저장소가 보기 주소를 주지 않으면(로컬 서버) null. 서명 실패는 null이 아니라 500")
+                        "답안지 사진 보기 서명 주소(5분). 쿠키 없이 바로 연다. 사진 키가 없거나 저장소가 보기 주소를 주지 않으면(로컬 서버) null. 서명 실패는 null이 아니라 500. 보관 기간이 지나 저장소에서 지운 사진도 주소는 나오고 열면 실패한다(화면은 이미지 로드 실패로 처리)")
         String imageUrl,
 
         @Schema(

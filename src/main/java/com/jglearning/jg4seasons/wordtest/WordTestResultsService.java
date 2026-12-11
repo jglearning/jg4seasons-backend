@@ -5,7 +5,6 @@ import com.jglearning.jg4seasons.auth.api.AcademyStudents;
 import com.jglearning.jg4seasons.content.api.LessonCatalog;
 import com.jglearning.jg4seasons.content.api.WordTestItem;
 import com.jglearning.jg4seasons.content.api.WordTestItems;
-import com.jglearning.jg4seasons.infra.storage.PhotoStorage;
 import com.jglearning.jg4seasons.wordtest.api.WordTestResults;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
@@ -14,8 +13,6 @@ import com.jglearning.jg4seasons.wordtest.persistence.AnswerStore.AnswerRow;
 import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore.SubmissionRow;
-import java.net.URI;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,15 +32,12 @@ class WordTestResultsService implements WordTestResults {
 
     private static final Logger log = LoggerFactory.getLogger(WordTestResultsService.class);
 
-    /** 사진 보기 주소 유효 시간(업로드 주소와 같음) */
-    static final Duration IMAGE_URL_TTL = Duration.ofMinutes(5);
-
     private final WordTestAccess access;
     private final SubmissionStore submissions;
     private final AnswerStore answers;
     private final WordTestItems items;
     private final LessonCatalog catalog;
-    private final PhotoStorage photos;
+    private final SubmissionPhotos photos;
     private final SelfMarkResults selfMarks;
     private final SelfMarkStore selfMarkStore;
 
@@ -53,7 +47,7 @@ class WordTestResultsService implements WordTestResults {
             AnswerStore answers,
             WordTestItems items,
             LessonCatalog catalog,
-            PhotoStorage photos,
+            SubmissionPhotos photos,
             SelfMarkResults selfMarks,
             SelfMarkStore selfMarkStore) {
         this.access = access;
@@ -96,6 +90,7 @@ class WordTestResultsService implements WordTestResults {
         return new Summary(
                 row.id(),
                 row.status().dbValue(),
+                row.gradingMode().value(),
                 graded ? row.score() : null,
                 row.total(),
                 row.attemptNo(),
@@ -106,11 +101,6 @@ class WordTestResultsService implements WordTestResults {
         boolean graded = row.status() == SubmissionStatus.GRADED;
         String code = catalog.codeOf(row.lessonId())
                 .orElseThrow(() -> new IllegalStateException("제출의 회차를 찾을 수 없다: " + row.lessonId()));
-        String imageUrl = submissions
-                .imageKeyOf(row.id())
-                .flatMap(key -> photos.presignGet(key, IMAGE_URL_TTL))
-                .map(URI::toString)
-                .orElse(null);
         return new Detail(
                 row.id(),
                 row.studentId(),
@@ -118,12 +108,13 @@ class WordTestResultsService implements WordTestResults {
                 row.section().dbValue(),
                 row.attemptNo(),
                 row.status().dbValue(),
+                row.gradingMode().value(),
                 graded ? row.score() : null,
                 row.total(),
                 row.submittedAt(),
                 graded ? row.gradedAt() : null,
                 graded ? itemsOf(row) : null,
-                imageUrl,
+                photos.viewUrlOf(row),
                 markEditCount(row));
     }
 

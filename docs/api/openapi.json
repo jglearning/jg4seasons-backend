@@ -2872,6 +2872,10 @@
       "AnswerKeyResponse" : {
         "type" : "object",
         "properties" : {
+          "imageUrl" : {
+            "type" : [ "string", "null" ],
+            "description" : "내 답안지 사진 보기 주소(5분). 제출 기록에 사진 키가 없거나 보기 주소를 주지 않는 저장소(로컬)면 null. 만료되면 이 조회를 다시 불러 새 주소. 보관 기간이 지나 저장소에서 지운 사진도 주소는 나오고 열면 실패한다(화면은 이미지 로드 실패로 처리)"
+          },
           "items" : {
             "type" : "array",
             "items" : {
@@ -2888,7 +2892,7 @@
             "description" : "제출 id"
           }
         },
-        "required" : [ "items", "section", "submissionId" ]
+        "required" : [ "imageUrl", "items", "section", "submissionId" ]
       },
       "BookInfo" : {
         "type" : "object",
@@ -6059,13 +6063,18 @@
             "format" : "date-time",
             "description" : "채점 끝난 시각(UTC). graded가 아니면 null"
           },
+          "gradingMode" : {
+            "type" : "string",
+            "description" : "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
+            "enum" : [ "self", "ai" ]
+          },
           "id" : {
             "type" : "integer",
             "format" : "int64"
           },
           "imageUrl" : {
             "type" : [ "string", "null" ],
-            "description" : "답안지 사진 보기 서명 주소(5분). 쿠키 없이 바로 연다. 사진 키가 없거나 저장소가 보기 주소를 주지 않으면(로컬 서버) null. 서명 실패는 null이 아니라 500"
+            "description" : "답안지 사진 보기 서명 주소(5분). 쿠키 없이 바로 연다. 사진 키가 없거나 저장소가 보기 주소를 주지 않으면(로컬 서버) null. 서명 실패는 null이 아니라 500. 보관 기간이 지나 저장소에서 지운 사진도 주소는 나오고 열면 실패한다(화면은 이미지 로드 실패로 처리)"
           },
           "items" : {
             "type" : "array",
@@ -6111,7 +6120,7 @@
             "description" : "그 회차·영역의 문항 수(unclear 포함)"
           }
         },
-        "required" : [ "attemptNo", "gradedAt", "id", "imageUrl", "lessonCode", "markEditCount", "score", "section", "status", "student", "submittedAt", "total" ]
+        "required" : [ "attemptNo", "gradedAt", "gradingMode", "id", "imageUrl", "lessonCode", "markEditCount", "score", "section", "status", "student", "submittedAt", "total" ]
       },
       "TeacherWordTestItem" : {
         "type" : "object",
@@ -6204,6 +6213,11 @@
             "format" : "int32",
             "description" : "그 학생·회차·영역의 몇 번째 제출(1부터)"
           },
+          "gradingMode" : {
+            "type" : "string",
+            "description" : "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
+            "enum" : [ "self", "ai" ]
+          },
           "id" : {
             "type" : "integer",
             "format" : "int64",
@@ -6230,7 +6244,7 @@
             "description" : "그 회차·영역의 문항 수(unclear 포함)"
           }
         },
-        "required" : [ "attemptNo", "id", "score", "status", "submittedAt", "total" ]
+        "required" : [ "attemptNo", "gradingMode", "id", "score", "status", "submittedAt", "total" ]
       },
       "UserInfo" : {
         "type" : "object",

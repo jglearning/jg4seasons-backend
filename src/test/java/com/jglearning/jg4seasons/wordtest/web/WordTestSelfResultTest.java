@@ -108,6 +108,7 @@ class WordTestSelfResultTest {
 
         assertThat(result).hasStatusOk();
         assertItems(result);
+        assertThat(result).bodyJson().extractingPath("$.gradingMode").isEqualTo("self");
         assertThat(output.getOut()).doesNotContain("답안 수가 문항과 다르다");
     }
 
