@@ -65,6 +65,10 @@ public class MemoryPhotoStorage implements PhotoStorage {
     @Override
     public UploadTicket presignPut(String key, String contentType, OptionalLong contentLength, Duration ttl) {
         lastPutLength = contentLength;
+        // S3 구현과 같은 전제: 0 이하 길이가 새어 들어오면 wordtest 테스트가 500으로 드러낸다
+        if (contentLength.isPresent() && contentLength.getAsLong() <= 0) {
+            throw new IllegalArgumentException("업로드 길이는 1 이상");
+        }
         if (failNextPresignPut) {
             failNextPresignPut = false;
             throw new IllegalStateException("서명 실패(테스트)");

@@ -43,6 +43,10 @@ class S3PhotoStorage implements PhotoStorage {
     public UploadTicket presignPut(String key, String contentType, OptionalLong contentLength, Duration ttl) {
         PutObjectRequest.Builder builder =
                 PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType);
+        // 0으로 서명하면 빈 PUT이 정상 업로드로 통과한다. 상한은 부르는 쪽이 검사
+        if (contentLength.isPresent() && contentLength.getAsLong() <= 0) {
+            throw new IllegalArgumentException("업로드 길이는 1 이상");
+        }
         // 길이를 주면 SDK가 content-length를 서명 헤더에 넣는다 — S3가 다른 크기의 PUT을 SignatureDoesNotMatch(403)로 거부
         contentLength.ifPresent(builder::contentLength);
         PutObjectRequest put = builder.build();

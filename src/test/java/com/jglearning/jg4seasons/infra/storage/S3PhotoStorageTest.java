@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.infra.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
 import java.time.Clock;
@@ -70,6 +71,16 @@ class S3PhotoStorageTest {
         // 서명에 길이가 들어가 S3가 다른 크기의 PUT을 거부한다. 헤더는 브라우저가 본문 크기로 채우므로 응답 headers에는 넣지 않는다
         assertThat(ticket.uploadUrl().getQuery()).contains("X-Amz-SignedHeaders=content-length;content-type;host");
         assertThat(ticket.headers()).isEqualTo(Map.of("Content-Type", "image/jpeg"));
+    }
+
+    @Test
+    void 길이가_0_이하면_서명하지_않는다() {
+        // content-length: 0으로 서명하면 빈 PUT이 정상 업로드로 통과한다
+        for (long length : new long[] {0, -1}) {
+            assertThatThrownBy(
+                            () -> storage.presignPut(KEY, "image/jpeg", OptionalLong.of(length), Duration.ofMinutes(5)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
