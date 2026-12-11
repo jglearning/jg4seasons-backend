@@ -57,8 +57,8 @@ class GradingWorkerCommitTest {
         String key = "homework/" + academyId + "/" + studentId + "/" + UUID.randomUUID() + ".jpg";
         photos.put(key, new byte[] {1}, "image/jpeg");
         jdbc.update(
-                "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " image_key, status, total, created_at) values (?, ?, ?, 'B', 1, ?, 'pending', 1, '2026-11-26 03:00:00')",
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " image_key, status, total, created_at) values ('ai', ?, ?, ?, 'B', 1, ?, 'pending', 1, '2026-11-26 03:00:00')",
                 UUID.randomUUID().toString(),
                 studentId,
                 lessonId,

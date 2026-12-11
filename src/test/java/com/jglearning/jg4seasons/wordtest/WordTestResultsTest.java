@@ -228,8 +228,8 @@ class WordTestResultsTest {
     private long submission(
             long student, long lesson, String section, int attempt, String status, Integer score, String key) {
         jdbc.update(
-                "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " image_key, status, score, total, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 4, ?)",
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " image_key, status, score, total, created_at) values ('ai', ?, ?, ?, ?, ?, ?, ?, ?, 4, ?)",
                 UUID.randomUUID().toString(),
                 student,
                 lesson,

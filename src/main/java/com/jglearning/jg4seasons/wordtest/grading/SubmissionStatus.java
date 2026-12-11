@@ -5,8 +5,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 제출 상태(기획 §5-4). DB 값은 소문자 이름(V12 CHECK). 여섯 값을 모두 두지만 1단계 전이는 pending → grading → graded | failed뿐이다. confirming(학생 확인)·
- * rejected(다시 찍기)로 가는 전이는 2단계에서 {@link #NEXT}에 더한다.
+ * 제출 상태(기획 §5-4). DB 값은 소문자 이름(V12 CHECK). AI 채점 전이는 pending → grading → graded | failed. 스스로 채점(ADR 0052)은 confirming으로
+ * 만들어지고 첫 표시 저장에서 confirming → graded. AI 채점의 confirming(학생 확인)·rejected(다시 찍기)로 가는 전이는 2단계에서 {@link #NEXT}에 더한다.
  *
  * <p>재시도는 전이가 아니다: 읽기에 실패하면 작업(grading_job)만 다시 잡고 제출은 grading에 그대로 둔다. 워커는 제출이 PENDING일 때만 GRADING으로 옮기고, 이미
  * GRADING이면 옮기지 않고 이어서 처리한다(같은 상태로의 전이는 금지).
@@ -20,7 +20,7 @@ public enum SubmissionStatus {
     FAILED;
 
     private static final Map<SubmissionStatus, Set<SubmissionStatus>> NEXT =
-            Map.of(PENDING, Set.of(GRADING), GRADING, Set.of(GRADED, FAILED));
+            Map.of(PENDING, Set.of(GRADING), GRADING, Set.of(GRADED, FAILED), CONFIRMING, Set.of(GRADED));
 
     public String dbValue() {
         return name().toLowerCase(Locale.ROOT);

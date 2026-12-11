@@ -20,13 +20,15 @@ public record SubmissionResponse(
         int attemptNo,
 
         @Schema(
-                description = "pending·grading이면 2초 뒤 다시 조회, graded·failed에서 멈춤. confirming·rejected는 2단계(지금은 오지 않음)",
+                description =
+                        "pending·grading이면 2초 뒤 다시 조회, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 표시 대기(다시 조회하지 않음,"
+                                + " 틀린 번호를 저장하면 graded). rejected는 2단계(지금은 오지 않음)",
                 allowableValues = {"pending", "grading", "confirming", "graded", "rejected", "failed"},
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String status,
 
         @Schema(
-                description = "맞은(correct) 문항 수. graded가 아니면 null",
+                description = "맞은 문항 수. AI 채점은 correct 수, 스스로 채점은 total − 학생이 표시한 틀린 수. graded가 아니면 null",
                 nullable = true,
                 requiredMode = Schema.RequiredMode.REQUIRED)
         Integer score,
@@ -44,7 +46,7 @@ public record SubmissionResponse(
         Instant gradedAt,
 
         @Schema(
-                description = "문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음)",
+                description = "문항별 결과, 번호 순. graded일 때만 있다(그 밖에는 칸 자체가 없음). 스스로 채점 제출은 지금 빈 배열(학생 표시로 채우는 것은 다음 변경)",
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @JsonInclude(JsonInclude.Include.NON_NULL)
         List<Item> items) {

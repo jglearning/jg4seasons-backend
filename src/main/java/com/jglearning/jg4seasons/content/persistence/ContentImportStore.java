@@ -399,6 +399,17 @@ public class ContentImportStore {
                 Long.class));
     }
 
+    /** ids 가운데 스스로 채점 표시 칸이 하나라도 있는 문항(표시 전 NULL 칸 포함 — 제출에 그 문항이 들어 있다) */
+    public Set<Long> wordTestItemsWithSelfMarks(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.queryForList(
+                "select distinct item_id from word_test_self_mark where item_id in (:ids)",
+                Map.of("ids", ids),
+                Long.class));
+    }
+
     public void setWordTestItemWord(long itemId, Long wordId) {
         jdbc.update("update word_test_item set word_id = :word where id = :id", params("id", itemId, "word", wordId));
     }

@@ -1,10 +1,14 @@
 package com.jglearning.jg4seasons.wordtest.web;
 
 import com.jglearning.jg4seasons.infra.security.Principals;
+import com.jglearning.jg4seasons.wordtest.SelfMarkService;
 import com.jglearning.jg4seasons.wordtest.SubmissionQueryService;
 import com.jglearning.jg4seasons.wordtest.SubmissionService;
 import com.jglearning.jg4seasons.wordtest.UploadService;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
+import com.jglearning.jg4seasons.wordtest.web.dto.AnswerKeyResponse;
+import com.jglearning.jg4seasons.wordtest.web.dto.SelfMarksRequest;
+import com.jglearning.jg4seasons.wordtest.web.dto.SelfMarksResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmissionResponse;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmitRequest;
 import com.jglearning.jg4seasons.wordtest.web.dto.SubmitResponse;
@@ -25,6 +29,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,11 +45,17 @@ public class WordTestController {
     private final UploadService uploads;
     private final SubmissionService submissions;
     private final SubmissionQueryService queries;
+    private final SelfMarkService selfMarks;
 
-    WordTestController(UploadService uploads, SubmissionService submissions, SubmissionQueryService queries) {
+    WordTestController(
+            UploadService uploads,
+            SubmissionService submissions,
+            SubmissionQueryService queries,
+            SelfMarkService selfMarks) {
         this.uploads = uploads;
         this.submissions = submissions;
         this.queries = queries;
+        this.selfMarks = selfMarks;
     }
 
     @Operation(
@@ -62,12 +73,14 @@ public class WordTestController {
 
     @Operation(
             summary = "단어시험 사진 제출",
-            description = "업로드한 사진을 회차·영역의 답안지로 제출한다. 제출과 채점 작업을 함께 만들고 바로 돌아간다(채점 결과는 제출 조회를 2초 간격으로)."
+            description = "업로드한 사진을 회차·영역의 답안지로 제출한다. 채점 방식은 학원 설정을 따라 제출에 고정된다."
+                    + " AI 채점(ai)은 채점 작업을 함께 만들고 바로 돌아간다(status pending, 결과는 제출 조회를 2초 간격으로)."
+                    + " 스스로 채점(self, 기본)은 작업 없이 status confirming — 정답 조회(answer-key) 뒤 틀린 번호 저장(self-marks)으로 graded."
                     + " 같은 clientSubmissionId를 다시 보내면 새로 만들지 않고 기존 제출을 200으로(다른 학생이 쓴 값이면 400 VALIDATION)."
                     + " 남의 imageKey·올라가지 않은 사진·5MB 초과·JPEG·PNG 아님 400 INVALID_IMAGE, 그 회차·영역 시험지가 없으면 404 NOT_FOUND,"
                     + " 학생·회차·영역별 하루(학원 날짜) 3회 넘으면 429 DAILY_LIMIT. 기능 꺼짐 404 FEATURE_DISABLED, 회차 검사는 업로드 주소와 같다")
     @ApiResponses({
-        @ApiResponse(responseCode = "202", description = "새 제출(status pending)"),
+        @ApiResponse(responseCode = "202", description = "새 제출(AI 채점 pending, 스스로 채점 confirming)"),
         @ApiResponse(responseCode = "200", description = "같은 clientSubmissionId의 기존 제출")
     })
     @PostMapping("/api/v1/word-tests/submissions")
@@ -114,5 +127,30 @@ public class WordTestController {
         return queries.latest(Principals.academyId(jwt), Principals.userId(jwt), lessonCode, section)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @Operation(
+            summary = "스스로 채점 제출의 정답",
+            description = "사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순, 제출 때 있던 문항만(뒤에 추가된 문항은 없음)."
+                    + " 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단),"
+                    + " 기능 꺼짐 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다")
+    @GetMapping("/api/v1/word-tests/submissions/{id}/answer-key")
+    public AnswerKeyResponse getWordTestAnswerKey(
+            @AuthenticationPrincipal Jwt jwt, @Parameter(description = "제출 id") @PathVariable @Positive long id) {
+        return selfMarks.answerKey(Principals.academyId(jwt), Principals.userId(jwt), id);
+    }
+
+    @Operation(
+            summary = "스스로 채점 틀린 번호 저장",
+            description = "보낸 목록이 그 제출의 표시 전체(나머지는 맞음). 첫 저장은 빈 배열이어도 전부 맞음으로 저장하고 status graded."
+                    + " 같은 목록을 다시 보내면 바뀌는 것 없이 같은 응답, 다른 목록이면 표시와 점수를 고친다(고친 횟수는 교사 조회에). 고칠 기한은 아직 없다."
+                    + " 그 제출에 없는 번호·중복 400 VALIDATION(wrongNos), 본인 제출이 아니면 404 NOT_FOUND,"
+                    + " 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING, 기능 꺼짐 404 FEATURE_DISABLED")
+    @PutMapping("/api/v1/word-tests/submissions/{id}/self-marks")
+    public SelfMarksResponse putWordTestSelfMarks(
+            @AuthenticationPrincipal Jwt jwt,
+            @Parameter(description = "제출 id") @PathVariable @Positive long id,
+            @Valid @RequestBody SelfMarksRequest request) {
+        return selfMarks.save(Principals.academyId(jwt), Principals.userId(jwt), id, request.wrongNos());
     }
 }

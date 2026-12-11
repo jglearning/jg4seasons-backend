@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.academy;
 
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
+import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.Optional;
@@ -68,6 +69,36 @@ class AcademyDirectoryService implements AcademyDirectory {
     @Override
     public boolean wordTestEnabled(long academyId) {
         return feature(academyId, "wordTest");
+    }
+
+    @Override
+    public WordTestGrading wordTestGrading(long academyId) {
+        JsonNode settings = settingsOf(academyId);
+        if (settings == null) {
+            return WordTestGrading.SELF;
+        }
+        JsonNode wordTest = settings.get("wordTest");
+        if (wordTest == null || wordTest.isNull()) {
+            return WordTestGrading.SELF;
+        }
+        // 운영은 SQL로 직접 넣는다 — 값 오타("AI")·형식 오류를 기본값(self)으로 조용히 넘기지 않는다(feature()와 같은 정책).
+        // 열쇠 이름 오타("wordtest", "Grading")는 "없음"과 구분할 수 없어 self가 된다 — 운영 설정 절차에서 확인
+
+        if (!wordTest.isObject()) {
+            throw new IllegalStateException("학원 settings.wordTest가 객체가 아니다: " + academyId);
+        }
+        JsonNode grading = wordTest.get("grading");
+        if (grading == null || grading.isNull()) {
+            return WordTestGrading.SELF;
+        }
+        if (!grading.isString()) {
+            throw new IllegalStateException("학원 settings.wordTest.grading이 문자열이 아니다: " + academyId);
+        }
+        try {
+            return WordTestGrading.fromValue(grading.asString());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("학원 settings.wordTest.grading이 self·ai가 아니다: " + academyId, e);
+        }
     }
 
     @Override

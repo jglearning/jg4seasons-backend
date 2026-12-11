@@ -51,6 +51,9 @@ class SchemaTest {
             "word_test_submission",
             "word_test_answer",
             "grading_job",
+            // 단어시험 스스로 채점(V21, ADR 0052) — 칸별 학생 표시와 저장 이력
+            "word_test_self_mark",
+            "word_test_self_mark_history",
             // 캐릭터 프리토킹(V15) — 세션과 글자 기록
             "talk_session",
             "talk_turn",
@@ -100,6 +103,7 @@ class SchemaTest {
             List.of("word_test_submission", "client_submission_id"),
             List.of("word_test_submission", "student_id,lesson_id,section,attempt_no"),
             List.of("word_test_answer", "submission_id,item_id"),
+            List.of("word_test_self_mark", "submission_id,item_id"),
             List.of("grading_job", "submission_id"),
             List.of("talk_session", "client_session_id"),
             List.of("talk_turn", "session_id,seq"),
@@ -119,8 +123,8 @@ class SchemaTest {
     }
 
     @Test
-    void 테이블은_ERD의_1차_29개와_단어시험_5개_프리토킹_3개_일별_사용량_1개_미리보기_소속_1개다() {
-        assertThat(FIRST_RELEASE_TABLES).hasSize(39);
+    void 테이블은_ERD의_1차_29개와_단어시험_7개_프리토킹_3개_일별_사용량_1개_미리보기_소속_1개다() {
+        assertThat(FIRST_RELEASE_TABLES).hasSize(41);
         assertThat(tables()).containsExactlyInAnyOrderElementsOf(FIRST_RELEASE_TABLES);
     }
 

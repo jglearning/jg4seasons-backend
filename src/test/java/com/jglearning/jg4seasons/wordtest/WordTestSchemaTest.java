@@ -9,6 +9,7 @@ import com.jglearning.jg4seasons.wordtest.grading.AnswerResult;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
 import com.jglearning.jg4seasons.wordtest.grading.UnsureReason;
+import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,6 +188,68 @@ class WordTestSchemaTest {
         violates(() -> job(other, "failed"), "ck_grading_job_status");
     }
 
+    @Test
+    void 채점_방식은_self와_ai만_받고_빠뜨리면_거부한다() {
+        submission("B", 1, "confirming", "self");
+        submission("B", 2, "pending", "ai");
+
+        // 칸 길이(4) 안의 모르는 값 — 더 길면 CHECK 전에 길이 초과로 거부된다
+        violates(() -> submission("B", 3, "pending", "none"), "ck_word_test_submission_grading_mode");
+        violates(() -> submission("B", 4, "pending", "AI"), "ck_word_test_submission_grading_mode");
+        // 기본값이 없다: 값을 빠뜨린 INSERT가 조용히 ai가 되지 않는다(ADR 0052)
+        assertThatThrownBy(() -> jdbc.update(
+                        "insert into word_test_submission (client_submission_id, student_id, lesson_id, section,"
+                                + " attempt_no, image_key, status, total) values (?, ?, ?, 'B', 5, 'k', 'pending', 1)",
+                        UUID.randomUUID().toString(),
+                        studentId,
+                        lessonId))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("grading_mode");
+    }
+
+    @Test
+    void 스스로_채점_제출은_confirming과_graded만() {
+        submission("B", 1, "confirming", "self");
+        submission("B", 2, "graded", "self");
+        submission("B", 3, "grading", "ai");
+        for (String status : List.of("pending", "grading", "failed", "rejected")) {
+            violates(() -> submission("C", 1, status, "self"), "ck_word_test_submission_self_status");
+        }
+    }
+
+    @Test
+    void 학생_표시는_제출당_문항_하나() {
+        long submission = submission("B", 1, "confirming", "self");
+        long item = item("B", 1);
+        jdbc.update("insert into word_test_self_mark (submission_id, item_id) values (?, ?)", submission, item);
+
+        assertThat(jdbc.queryForObject(
+                        "select wrong from word_test_self_mark where submission_id = ?", Boolean.class, submission))
+                .isNull();
+        violates(
+                () -> jdbc.update(
+                        "insert into word_test_self_mark (submission_id, item_id, wrong) values (?, ?, true)",
+                        submission,
+                        item),
+                "uk_word_test_self_mark_submission_item");
+    }
+
+    @Test
+    void 표시_이력은_틀린_번호_JSON과_저장한_사람() {
+        long submission = submission("B", 1, "graded", "self");
+        jdbc.update(
+                "insert into word_test_self_mark_history (submission_id, wrong_nos, user_id) values (?, '[2, 5]', ?)",
+                submission,
+                studentId);
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "insert into word_test_self_mark_history (submission_id, wrong_nos, user_id)"
+                                + " values (?, 'not json', ?)",
+                        submission,
+                        studentId))
+                .isInstanceOf(DataAccessException.class);
+    }
+
     /** MySQL CHECK 위반(3819)은 Spring이 분류하지 않아(UncategorizedSQLException) UNIQUE와 함께 제약 이름으로 확인 */
     private static void violates(ThrowingCallable insert, String constraint) {
         assertThatThrownBy(insert).isInstanceOf(DataAccessException.class).hasMessageContaining(constraint);
@@ -218,15 +281,24 @@ class WordTestSchemaTest {
     }
 
     private long submission(String clientId, String section, int attempt, String status) {
+        return submission(clientId, section, attempt, status, "ai");
+    }
+
+    private long submission(String section, int attempt, String status, String gradingMode) {
+        return submission(UUID.randomUUID().toString(), section, attempt, status, gradingMode);
+    }
+
+    private long submission(String clientId, String section, int attempt, String status, String gradingMode) {
         jdbc.update(
                 "insert into word_test_submission (client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " image_key, status, total) values (?, ?, ?, ?, ?, 'homework/1/1/x.jpg', ?, 48)",
+                        + " image_key, status, total, grading_mode) values (?, ?, ?, ?, ?, 'homework/1/1/x.jpg', ?, 48, ?)",
                 clientId,
                 studentId,
                 lessonId,
                 section,
                 attempt,
-                status);
+                status,
+                gradingMode);
         return lastId();
     }
 

@@ -18,6 +18,16 @@ class ImportResultTest {
     }
 
     @Test
+    void 정답_변경은_IMPORTED에만() {
+        assertThat(new ImportResult("L1-B1-01", Status.IMPORTED, null, java.util.List.of("B 1 a → b")).answerChanges())
+                .containsExactly("B 1 a → b");
+        assertThat(new ImportResult("L1-B1-01", Status.UNCHANGED, null).answerChanges())
+                .isEmpty();
+        assertThatThrownBy(() -> new ImportResult("L1-B1-01", Status.UNCHANGED, null, java.util.List.of("B 1 a → b")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void 성공에는_사유가_없다() {
         assertThatThrownBy(() -> new ImportResult("L1-B1-01", Status.IMPORTED, "x"))
                 .isInstanceOf(IllegalArgumentException.class);

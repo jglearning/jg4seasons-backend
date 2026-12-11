@@ -76,6 +76,10 @@ public class ContentImportRunner implements ApplicationRunner {
         for (Path file : files) {
             ImportResult result = importOne(file);
             log.info("content import: {} {}", result.code(), result.status());
+            // 회차 트랜잭션이 커밋된 뒤라 실제로 바뀐 것만 남는다. 운영 절차: 이 줄을 결과 문서에 옮겨 적는다(ADR 0052)
+            result.answerChanges()
+                    .forEach(change ->
+                            log.warn("content import: {} 학생 표시가 있는 단어시험 문항 정답 변경: {}", result.code(), change));
             results.add(result);
         }
         return results;

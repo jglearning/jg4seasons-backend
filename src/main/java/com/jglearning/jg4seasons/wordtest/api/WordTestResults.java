@@ -25,7 +25,7 @@ public interface WordTestResults {
     Optional<Detail> detailOf(AcademyStudents students, long submissionId);
 
     /**
-     * @param status pending·grading·graded·failed(2단계 confirming·rejected)
+     * @param status pending·grading·graded·failed, 스스로 채점 제출은 confirming(표시 대기)·graded(ADR 0052). rejected는 2단계
      * @param score graded가 아니면 null
      */
     record Summary(long id, String status, Integer score, int total, int attemptNo, Instant submittedAt) {}
