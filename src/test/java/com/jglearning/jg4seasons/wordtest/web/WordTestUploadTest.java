@@ -7,6 +7,7 @@ import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.UserRole;
+import com.jglearning.jg4seasons.infra.storage.MemoryPhotoStorage;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
@@ -50,6 +51,9 @@ class WordTestUploadTest {
     @Autowired
     EntityManager entityManager;
 
+    @Autowired
+    MemoryPhotoStorage photos;
+
     TestData data;
     long academyId;
     long studentId;
@@ -71,6 +75,7 @@ class WordTestUploadTest {
     @AfterEach
     void resetClock() {
         clock.reset();
+        photos.clear();
     }
 
     @Test
@@ -208,6 +213,15 @@ class WordTestUploadTest {
         assertProblem(upload(student(), TOMORROW, "image/jpeg"), HttpStatus.LOCKED, "LESSON_LOCKED");
 
         assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
+        assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
+    }
+
+    @Test
+    void 서명에_실패한_요청은_세지_않는다() {
+        photos.failNextPresignPut();
+        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+
+        uploadOk(50);
         assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
     }
 
