@@ -4,23 +4,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.jglearning.jg4seasons.IntegrationTest;
+import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.content.importer.ImportResult.Status;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 폴더의 manifest를 회차마다 넣는다. 테스트 컨텍스트를 하나로 두려고 속성으로 켜지 않고 직접 만든다 */
 @IntegrationTest
 @Transactional
+@ExtendWith(OutputCaptureExtension.class)
 class ContentImportRunnerTest {
 
     @Autowired
@@ -71,6 +77,46 @@ class ContentImportRunnerTest {
                 .extracting(ImportResult::status)
                 .containsExactly(Status.UNCHANGED, Status.UNCHANGED, Status.REJECTED);
         assertThat(first.get(2).reason()).contains("L1-B1-03.json");
+    }
+
+    @Test
+    void 학생_표시가_있는_문항의_정답_변경은_결과를_받은_뒤_WARN_한_줄로(CapturedOutput output) throws IOException {
+        writeWithWordTest("L1-B1-01", "kite");
+        ContentImportRunner runner = new ContentImportRunner(importer, dir, code -> {});
+        runner.importAll();
+        TestData data = new TestData(jdbc);
+        long student = data.student(data.academy("표시 학원"), "학생");
+        long lessonId = data.lessonId("L1-B1-01");
+        jdbc.update(
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section,"
+                        + " attempt_no, status, total) values ('self', ?, ?, ?, 'B', 1, 'confirming', 1)",
+                UUID.randomUUID().toString(),
+                student,
+                lessonId);
+        jdbc.update(
+                "insert into word_test_self_mark (submission_id, item_id)"
+                        + " select last_insert_id(), id from word_test_item where lesson_id = ?",
+                lessonId);
+        writeWithWordTest("L1-B1-01", "kites");
+
+        assertThat(runner.importAll()).extracting(ImportResult::status).containsExactly(Status.IMPORTED);
+
+        List<String> lines = output.getOut()
+                .lines()
+                .filter(line -> line.contains("학생 표시가 있는 단어시험 문항 정답 변경"))
+                .toList();
+        assertThat(lines).hasSize(1);
+        assertThat(lines.get(0)).contains("WARN").contains("L1-B1-01").contains("B 1 kite → kites");
+    }
+
+    /** fixture에 B 1 문항 하나를 붙인 manifest */
+    private void writeWithWordTest(String code, String answer) throws IOException {
+        write(code);
+        Path file = dir.resolve(code + ".json");
+        String text = Files.readString(file, StandardCharsets.UTF_8).stripTrailing();
+        String item = ", \"wordTests\": [{\"section\": \"B\", \"no\": 1, \"prompt\": \"연\", \"answer\": \"" + answer
+                + "\", \"hint\": null, \"accepted\": []}]}";
+        Files.writeString(file, text.substring(0, text.lastIndexOf('}')) + item, StandardCharsets.UTF_8);
     }
 
     @Test

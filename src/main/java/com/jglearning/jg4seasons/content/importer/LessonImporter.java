@@ -105,7 +105,10 @@ public class LessonImporter {
         relinkWordTestItems(code, lesson.id(), changes);
 
         return new ImportResult(
-                code, changes.count == 0 ? ImportResult.Status.UNCHANGED : ImportResult.Status.IMPORTED, null);
+                code,
+                changes.count == 0 ? ImportResult.Status.UNCHANGED : ImportResult.Status.IMPORTED,
+                null,
+                changes.answerChanges);
     }
 
     private record DesiredTrack(
@@ -113,6 +116,7 @@ public class LessonImporter {
 
     private static final class Changes {
         int count;
+        final List<String> answerChanges = new ArrayList<>();
 
         void add() {
             count++;
@@ -455,7 +459,7 @@ public class LessonImporter {
         Map<String, WordTestItemRow> existing = new HashMap<>();
         store.wordTestItems(lessonId).forEach(row -> existing.put(itemKey(row.section(), row.no()), row));
         Map<Long, List<String>> accepted = store.acceptedAnswers(lessonId);
-        warnSelfMarkedAnswerChanges(manifest, existing);
+        collectSelfMarkedAnswerChanges(manifest, existing, changes);
         for (LessonManifest.WordTestItem item : manifest.wordTests()) {
             WordTestItemRow row = existing.remove(itemKey(item.section(), item.no()));
             long id;
@@ -491,9 +495,11 @@ public class LessonImporter {
     }
 
     /**
-     * 학생 표시가 있는 문항의 정답 변경을 WARN으로(거부 검사를 통과한 뒤에만 불린다). 지난 점수는 다시 계산하지 않으므로 운영 절차대로 결과 문서에 옮겨 적는다. 콘텐츠라 개인정보 없음
+     * 학생 표시가 있는 문항의 정답 변경을 결과에 싣는다(거부 검사를 통과한 뒤에만 불린다). 로그는 실행기가 커밋 뒤에 남긴다 — 여기서 찍으면 롤백된 변경도 기록된다. 지난 점수는 다시
+     * 계산하지 않으므로 운영 절차대로 결과 문서에 옮겨 적는다. 콘텐츠라 개인정보 없음
      */
-    private void warnSelfMarkedAnswerChanges(LessonManifest manifest, Map<String, WordTestItemRow> existing) {
+    private void collectSelfMarkedAnswerChanges(
+            LessonManifest manifest, Map<String, WordTestItemRow> existing, Changes changes) {
         Map<Long, String> changed = new LinkedHashMap<>();
         for (LessonManifest.WordTestItem item : manifest.wordTests()) {
             WordTestItemRow row = existing.get(itemKey(item.section(), item.no()));
@@ -504,7 +510,7 @@ public class LessonImporter {
         Set<Long> marked = store.wordTestItemsWithSelfMarks(changed.keySet());
         changed.forEach((id, change) -> {
             if (marked.contains(id)) {
-                log.warn("content import: {} 학생 표시가 있는 단어시험 문항 정답 변경: {}", manifest.code(), change);
+                changes.answerChanges.add(change);
             }
         });
     }

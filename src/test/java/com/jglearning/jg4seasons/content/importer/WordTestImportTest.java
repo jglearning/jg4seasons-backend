@@ -16,22 +16,18 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * manifest의 단어시험 문항(wordTests) 넣기: 칸이 없으면 그대로, 있으면 그 회차 전체 목록. 답안이 있는 문항의 삭제·정답 변경과 학생 표시가 있는 문항의 삭제는 회차 전체
- * 거부, 표시만 있는 문항의 정답 변경은 허용하고 WARN(ADR 0052). 단어 연결(word_id)은 import마다 같은
+ * 거부, 표시만 있는 문항의 정답 변경은 허용하고 결과에 실음(실행기가 커밋 뒤 WARN, ADR 0052). 단어 연결(word_id)은 import마다 같은
  * 철자 단어가 회차에 정확히 하나일 때만. 픽스처 단어는 kite·all day·everyone·puddle, 문항은 지어낸 것
  */
 @IntegrationTest
 @Transactional
-@ExtendWith(OutputCaptureExtension.class)
 class WordTestImportTest {
 
     static final String CODE = "L1-B1-01";
@@ -165,14 +161,17 @@ class WordTestImportTest {
     }
 
     @Test
-    void 학생_표시만_있는_문항의_정답은_고치고_WARN으로_남긴다(CapturedOutput output) {
+    void 학생_표시만_있는_문항의_정답은_고치고_결과에_그_변경만_싣는다() {
         importer.importLesson(with(KITE, ALL_DAY));
         long submission = selfMarked("B", 1, true);
 
-        ImportResult result =
-                importer.importLesson(with(new WordTestItem("B", 1, "연", "kites", null, List.of()), ALL_DAY));
+        // B 2는 표시도 답안도 없는 문항 — 정답이 바뀌어도 기록 대상이 아니다
+        ImportResult result = importer.importLesson(with(
+                new WordTestItem("B", 1, "연", "kites", null, List.of()),
+                new WordTestItem("B", 2, "하루 종일", "all days", "a... d...", List.of())));
 
         assertThat(result.status()).isEqualTo(Status.IMPORTED);
+        assertThat(result.answerChanges()).containsExactly("B 1 kite → kites");
         assertThat(items()).contains("B 1 연 kites - -");
         assertThat(jdbc.queryForObject(
                         "select wrong from word_test_self_mark where submission_id = ?", Boolean.class, submission))
@@ -180,16 +179,10 @@ class WordTestImportTest {
         assertThat(jdbc.queryForObject(
                         "select score from word_test_submission where id = ?", Integer.class, submission))
                 .isEqualTo(1);
-        assertThat(output.getOut())
-                .contains("WARN")
-                .contains("학생 표시가 있는 단어시험 문항 정답 변경")
-                .contains(CODE)
-                .contains("B 1")
-                .contains("kite → kites");
     }
 
     @Test
-    void 다른_문항_때문에_거부되면_표시_문항_정답_변경도_남기지_않는다(CapturedOutput output) {
+    void 다른_문항_때문에_거부되면_표시_문항_정답도_그대로() {
         importer.importLesson(with(KITE, ALL_DAY));
         selfMarked("B", 1, true);
         answered("B", 2);
@@ -198,8 +191,8 @@ class WordTestImportTest {
 
         assertThat(result.status()).isEqualTo(Status.REJECTED);
         assertThat(result.reason()).contains("B 2 삭제").doesNotContain("B 1");
+        assertThat(result.answerChanges()).isEmpty();
         assertThat(items()).contains("B 1 연 kite - kite");
-        assertThat(output.getOut()).doesNotContain("학생 표시가 있는 단어시험 문항 정답 변경");
     }
 
     @Test
