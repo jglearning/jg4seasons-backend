@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** 테스트용 사진 저장소(외부 호출 없음). 테스트가 {@link #put}으로 "올라간 사진"을 만든다. 테스트마다 {@link #clear} */
@@ -17,6 +18,7 @@ public class MemoryPhotoStorage implements PhotoStorage {
     private volatile Duration lastViewTtl;
     private volatile boolean viewUrls = true;
     private volatile boolean failNextPresignPut;
+    private volatile OptionalLong lastPutLength = OptionalLong.empty();
     private final Clock clock;
 
     public MemoryPhotoStorage(Clock clock) {
@@ -52,10 +54,17 @@ public class MemoryPhotoStorage implements PhotoStorage {
         lastViewTtl = null;
         viewUrls = true;
         failNextPresignPut = false;
+        lastPutLength = OptionalLong.empty();
+    }
+
+    /** 마지막 업로드 주소 서명에 넣은 길이. 서명 요청이 없었거나 길이 없이 서명했으면 empty */
+    public OptionalLong lastPutLength() {
+        return lastPutLength;
     }
 
     @Override
-    public UploadTicket presignPut(String key, String contentType, Duration ttl) {
+    public UploadTicket presignPut(String key, String contentType, OptionalLong contentLength, Duration ttl) {
+        lastPutLength = contentLength;
         if (failNextPresignPut) {
             failNextPresignPut = false;
             throw new IllegalStateException("서명 실패(테스트)");

@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.OptionalLong;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -39,12 +40,12 @@ class S3PhotoStorage implements PhotoStorage {
     }
 
     @Override
-    public UploadTicket presignPut(String key, String contentType, Duration ttl) {
-        PutObjectRequest put = PutObjectRequest.builder()
-                .bucket(bucket)
-                .key(key)
-                .contentType(contentType)
-                .build();
+    public UploadTicket presignPut(String key, String contentType, OptionalLong contentLength, Duration ttl) {
+        PutObjectRequest.Builder builder =
+                PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType);
+        // 길이를 주면 SDK가 content-length를 서명 헤더에 넣는다 — S3가 다른 크기의 PUT을 SignatureDoesNotMatch(403)로 거부
+        contentLength.ifPresent(builder::contentLength);
+        PutObjectRequest put = builder.build();
         URI url = toUri(presigner
                 .presignPutObject(PutObjectPresignRequest.builder()
                         .signatureDuration(ttl)

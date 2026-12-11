@@ -5,6 +5,7 @@ import com.jglearning.jg4seasons.infra.storage.UploadTicket;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.wordtest.web.dto.UploadResponse;
 import java.time.Duration;
+import java.util.OptionalLong;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +34,7 @@ public class UploadService {
         String key = ImageKeys.newKey(academyId, studentId, contentType)
                 .orElseThrow(() -> new ApiException(WordTestErrorCode.INVALID_IMAGE, "JPEG·PNG 사진만 올릴 수 있어요"));
         // 서명 뒤에 센다: 서명은 로컬 계산이라 한도에 걸린 요청의 주소는 응답 없이 버려진다. 서명 실패(500)는 세지 않는다(프리토킹 발급 한도와 같은 규칙)
-        UploadTicket ticket = storage.presignPut(key, contentType, UPLOAD_TTL);
+        UploadTicket ticket = storage.presignPut(key, contentType, OptionalLong.empty(), UPLOAD_TTL);
         limiter.acquire(academyId, studentId);
         return new UploadResponse(ticket.uploadUrl().toString(), key, ticket.headers(), ticket.expiresAt());
     }

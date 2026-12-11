@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * 로컬 폴더 저장소(로컬 프로필·로컬 확인용). 업로드 주소는 쓸 수 없는 자리표시({@code local-upload:<키>}) — 프론트 로컬은 목 업로드를 쓰고, 로컬 확인은 사진을
@@ -27,7 +28,8 @@ class LocalPhotoStorage implements PhotoStorage {
     }
 
     @Override
-    public UploadTicket presignPut(String key, String contentType, Duration ttl) {
+    public UploadTicket presignPut(String key, String contentType, OptionalLong contentLength, Duration ttl) {
+        // 자리표시 주소라 길이는 쓰지 않는다
         resolve(key);
         return new UploadTicket(
                 URI.create("local-upload:" + key),
