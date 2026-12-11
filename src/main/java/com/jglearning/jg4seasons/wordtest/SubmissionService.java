@@ -90,7 +90,7 @@ public class SubmissionService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Result submit(
             long academyId, long studentId, String clientId, String lessonCode, Section section, String imageKey) {
-        access.requireEnabled(academyId);
+        access.requireStudentEnabled(academyId, studentId);
         Optional<Result> replay = store.findByClientId(clientId).map(row -> replay(row, studentId));
         if (replay.isPresent()) {
             return replay.get();

@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 단어시험 사진 채점 학생 API(S-, 작업 지시 §D). 학생만. 학원·학생은 access 쿠키(JWT)에서만. 그 학원에서 기능이 꺼져 있으면 모두 404 FEATURE_DISABLED. 쓰기는
+ * 단어시험 사진 채점 학생 API(S-, 작업 지시 §D). 학생만. 학원·학생은 access 쿠키(JWT)에서만. 그 학원에서 기능이 꺼져 있거나 학생이 허용 반(settings.wordTest.classIds) 밖이면 모두 404 FEATURE_DISABLED. 쓰기는
  * X-CSRF 필요
  */
 @RestController
@@ -62,7 +62,7 @@ public class WordTestController {
             summary = "단어시험 사진 업로드 주소",
             description = "S3에 바로 PUT할 서명 주소(5분)와 제출에 쓸 imageKey. PUT에는 headers를 그대로 넣고 쿠키는 보내지 않는다."
                     + " JPEG·PNG만(그 밖 400 INVALID_IMAGE). 크기(5MB)는 제출 때 확인한다."
-                    + " 기능 꺼짐 404 FEATURE_DISABLED, 없는 회차·진도표에 없는 회차 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE,"
+                    + " 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 없는 회차·진도표에 없는 회차 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE,"
                     + " 수업일 전 423 LESSON_LOCKED")
     @PostMapping("/api/v1/word-tests/uploads")
     public UploadResponse issueWordTestUpload(
@@ -73,12 +73,13 @@ public class WordTestController {
 
     @Operation(
             summary = "단어시험 사진 제출",
-            description = "업로드한 사진을 회차·영역의 답안지로 제출한다. 채점 방식은 학원 설정을 따라 제출에 고정된다."
-                    + " AI 채점(ai)은 채점 작업을 함께 만들고 바로 돌아간다(status pending, 결과는 제출 조회를 2초 간격으로)."
-                    + " 스스로 채점(self, 기본)은 작업 없이 status confirming — 정답 조회(answer-key) 뒤 틀린 번호 저장(self-marks)으로 graded."
-                    + " 같은 clientSubmissionId를 다시 보내면 새로 만들지 않고 기존 제출을 200으로(다른 학생이 쓴 값이면 400 VALIDATION)."
-                    + " 남의 imageKey·올라가지 않은 사진·5MB 초과·JPEG·PNG 아님 400 INVALID_IMAGE, 그 회차·영역 시험지가 없으면 404 NOT_FOUND,"
-                    + " 학생·회차·영역별 하루(학원 날짜) 3회 넘으면 429 DAILY_LIMIT. 기능 꺼짐 404 FEATURE_DISABLED, 회차 검사는 업로드 주소와 같다")
+            description =
+                    "업로드한 사진을 회차·영역의 답안지로 제출한다. 채점 방식은 학원 설정을 따라 제출에 고정된다."
+                            + " AI 채점(ai)은 채점 작업을 함께 만들고 바로 돌아간다(status pending, 결과는 제출 조회를 2초 간격으로)."
+                            + " 스스로 채점(self, 기본)은 작업 없이 status confirming — 정답 조회(answer-key) 뒤 틀린 번호 저장(self-marks)으로 graded."
+                            + " 같은 clientSubmissionId를 다시 보내면 새로 만들지 않고 기존 제출을 200으로(다른 학생이 쓴 값이면 400 VALIDATION)."
+                            + " 남의 imageKey·올라가지 않은 사진·5MB 초과·JPEG·PNG 아님 400 INVALID_IMAGE, 그 회차·영역 시험지가 없으면 404 NOT_FOUND,"
+                            + " 학생·회차·영역별 하루(학원 날짜) 3회 넘으면 429 DAILY_LIMIT. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 회차 검사는 업로드 주소와 같다")
     @ApiResponses({
         @ApiResponse(responseCode = "202", description = "새 제출(AI 채점 pending, 스스로 채점 confirming)"),
         @ApiResponse(responseCode = "200", description = "같은 clientSubmissionId의 기존 제출")
@@ -101,7 +102,7 @@ public class WordTestController {
             summary = "단어시험 제출 조회",
             description =
                     "본인 제출만(다른 학생·다른 학원·없는 제출은 404 NOT_FOUND). graded가 아니면 score·gradedAt은 null이고 items 칸이 없다."
-                            + " items[].result의 unclear는 글자가 흐려 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐 404 FEATURE_DISABLED")
+                            + " items[].result의 unclear는 글자가 흐려 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED")
     @GetMapping("/api/v1/word-tests/submissions/{id}")
     public SubmissionResponse getWordTestSubmission(
             @AuthenticationPrincipal Jwt jwt, @Parameter(description = "제출 id") @PathVariable @Positive long id) {
@@ -111,7 +112,7 @@ public class WordTestController {
     @Operation(
             summary = "회차·영역의 내 최근 제출",
             description = "그 회차·영역의 마지막 시도. 없으면 204. 모양은 제출 조회와 같다. 그 회차·영역 시험지가 없으면 404 NOT_FOUND,"
-                    + " 기능 꺼짐 404 FEATURE_DISABLED(진입 버튼을 숨길 신호), 회차 검사는 업로드 주소와 같다")
+                    + " 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED(진입 버튼을 숨길 신호), 회차 검사는 업로드 주소와 같다")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "최근 제출"),
         @ApiResponse(responseCode = "204", description = "제출한 적 없음")
@@ -133,7 +134,7 @@ public class WordTestController {
             summary = "스스로 채점 제출의 정답",
             description = "사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순, 제출 때 있던 문항만(뒤에 추가된 문항은 없음)."
                     + " 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단),"
-                    + " 기능 꺼짐 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다")
+                    + " 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다")
     @GetMapping("/api/v1/word-tests/submissions/{id}/answer-key")
     public AnswerKeyResponse getWordTestAnswerKey(
             @AuthenticationPrincipal Jwt jwt, @Parameter(description = "제출 id") @PathVariable @Positive long id) {
@@ -145,7 +146,7 @@ public class WordTestController {
             description = "보낸 목록이 그 제출의 표시 전체(나머지는 맞음). 첫 저장은 빈 배열이어도 전부 맞음으로 저장하고 status graded."
                     + " 같은 목록을 다시 보내면 바뀌는 것 없이 같은 응답, 다른 목록이면 표시와 점수를 고친다(고친 횟수는 교사 조회에). 고칠 기한은 아직 없다."
                     + " 그 제출에 없는 번호·중복 400 VALIDATION(wrongNos), 본인 제출이 아니면 404 NOT_FOUND,"
-                    + " 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING, 기능 꺼짐 404 FEATURE_DISABLED")
+                    + " 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING, 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED")
     @PutMapping("/api/v1/word-tests/submissions/{id}/self-marks")
     public SelfMarksResponse putWordTestSelfMarks(
             @AuthenticationPrincipal Jwt jwt,

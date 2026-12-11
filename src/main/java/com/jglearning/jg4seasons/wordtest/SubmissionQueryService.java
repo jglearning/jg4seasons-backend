@@ -49,7 +49,7 @@ public class SubmissionQueryService {
     }
 
     public SubmissionResponse get(long academyId, long studentId, long submissionId) {
-        access.requireEnabled(academyId);
+        access.requireStudentEnabled(academyId, studentId);
         SubmissionRow row = submissions
                 .findOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요"));

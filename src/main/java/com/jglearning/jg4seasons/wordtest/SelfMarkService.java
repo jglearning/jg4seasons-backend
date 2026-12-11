@@ -50,7 +50,7 @@ public class SelfMarkService {
 
     @Transactional(readOnly = true)
     public AnswerKeyResponse answerKey(long academyId, long studentId, long submissionId) {
-        access.requireEnabled(academyId);
+        access.requireStudentEnabled(academyId, studentId);
         SubmissionRow row = requireSelf(submissions
                 .findOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요")));
@@ -70,7 +70,7 @@ public class SelfMarkService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SelfMarksResponse save(long academyId, long studentId, long submissionId, List<Integer> wrongNos) {
-        access.requireEnabled(academyId);
+        access.requireStudentEnabled(academyId, studentId);
         SubmissionRow row = requireSelf(submissions
                 .lockOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요")));
