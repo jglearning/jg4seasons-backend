@@ -95,14 +95,7 @@ public class SubmissionService {
         long lessonId =
                 access.requireOpenLesson(academyId, studentId, lessonCode).lessonId();
         WordTestGrading grading = academies.wordTestGrading(academyId);
-        // 스스로 채점은 칸 행과 total을 한 번 읽은 문항 목록에서 만든다(따로 세면 그 사이 import로 total ≠ 칸 수).
-        // 공유 잠금이라 커밋까지 import의 문항 변경이 끼지 않는다
-        List<Long> itemIds = grading == WordTestGrading.SELF
-                ? items.ofLocked(lessonId, section.dbValue()).stream()
-                        .map(WordTestItem::id)
-                        .toList()
-                : List.of();
-        int total = grading == WordTestGrading.SELF ? itemIds.size() : items.count(lessonId, section.dbValue());
+        int total = items.count(lessonId, section.dbValue());
         if (total == 0) {
             throw new ApiException(CommonErrorCode.NOT_FOUND, "이 회차에는 이 영역 시험지가 없어요");
         }
@@ -112,6 +105,18 @@ public class SubmissionService {
         Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         if (store.countSince(studentId, lessonId, section, startOfToday(academyId, now)) >= DAILY_LIMIT) {
             throw new ApiException(CommonErrorCode.DAILY_LIMIT, "이 영역은 하루에 " + DAILY_LIMIT + "번까지 낼 수 있어요");
+        }
+        List<Long> itemIds = List.of();
+        if (grading == WordTestGrading.SELF) {
+            // 칸 행과 total은 잠금으로 읽은 목록 하나에서(위 count와 그 사이 import로 달라질 수 있다). 회차 → 문항 순 공유 잠금이라
+            // 커밋까지 import가 끼지 않고 교착도 없다. 사진 확인(S3) 뒤에 잡아 잠금 시간을 줄인다
+            itemIds = items.ofLocked(lessonId, section.dbValue()).stream()
+                    .map(WordTestItem::id)
+                    .toList();
+            total = itemIds.size();
+            if (total == 0) {
+                throw new ApiException(CommonErrorCode.NOT_FOUND, "이 회차에는 이 영역 시험지가 없어요");
+            }
         }
         return insert(clientId, studentId, lessonId, section, imageKey, total, grading, itemIds, now);
     }

@@ -131,6 +131,59 @@ class WordTestSubmitCommitTest {
     }
 
     @Test
+    void 스스로_채점_제출과_문항을_고치는_import가_겹쳐도_교착_없이_둘_다_끝난다() throws Exception {
+        // import 순서(회차 행 잠금 → 문항 고침)를 흉내 낸다. 제출이 문항을 먼저 잠그고 INSERT에서 회차를 기다리면 서로 기다려 교착
+        WordTestUploadTest.enableSelfMarking(jdbc, academyId);
+        String body = body(UUID.randomUUID().toString(), photo());
+        CountDownLatch lessonLocked = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        Future<?> importer = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.queryForObject("select id from lesson where id = ? for update", Long.class, lessonId);
+            lessonLocked.countDown();
+            pause(1500); // 제출이 문항 잠금까지 가서 회차를 기다릴 시간
+            jdbc.update("update word_test_item set prompt = '고친 뜻' where lesson_id = ?", lessonId);
+        }));
+        await(lessonLocked);
+        Future<int[]> request = pool.submit(() -> submit(body));
+
+        importer.get(30, TimeUnit.SECONDS);
+        int[] result = request.get(30, TimeUnit.SECONDS);
+        pool.shutdown();
+
+        assertThat(result[0]).isEqualTo(202);
+        assertThat(submissions()).isEqualTo(1);
+    }
+
+    private static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void 스스로_채점_학원도_다른_clientSubmissionId_동시_2건은_시도_번호_1과_2이고_칸은_제출마다_한_벌() throws Exception {
+        WordTestUploadTest.enableSelfMarking(jdbc, academyId);
+        String first = body(UUID.randomUUID().toString(), photo());
+        String second = body(UUID.randomUUID().toString(), photo());
+
+        List<int[]> results = together(() -> submit(first), () -> submit(second));
+
+        assertThat(List.of(results.get(0)[0], results.get(1)[0])).containsExactly(202, 202);
+        assertThat(jdbc.queryForList(
+                        "select attempt_no from word_test_submission where student_id = ?", Integer.class, studentId))
+                .containsExactlyInAnyOrder(1, 2);
+        assertThat(jdbc.queryForList(
+                        "select count(m.id) from word_test_submission s left join word_test_self_mark m"
+                                + " on m.submission_id = s.id where s.student_id = ? group by s.id",
+                        Integer.class,
+                        studentId))
+                .containsExactly(1, 1);
+    }
+
+    @Test
     void 다른_clientSubmissionId_동시_2건은_둘_다_202이고_시도_번호_1과_2() throws Exception {
         String first = body(UUID.randomUUID().toString(), photo());
         String second = body(UUID.randomUUID().toString(), photo());
