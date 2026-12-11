@@ -9,7 +9,9 @@ UPDATE word_test_submission SET grading_mode = 'ai';
 ALTER TABLE word_test_submission
     MODIFY COLUMN grading_mode VARCHAR(4) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL
         COMMENT 'self = 학생 스스로 채점, ai = AI 채점. 제출 때 학원 설정 복사',
-    ADD CONSTRAINT ck_word_test_submission_grading_mode CHECK (grading_mode IN ('self', 'ai'));
+    ADD CONSTRAINT ck_word_test_submission_grading_mode CHECK (grading_mode IN ('self', 'ai')),
+    -- self는 confirming(표시 대기)·graded만. ai 쪽은 2단계에서 confirming을 쓸 예정이라 제한하지 않는다
+    ADD CONSTRAINT ck_word_test_submission_self_status CHECK (grading_mode <> 'self' OR status IN ('confirming', 'graded'));
 
 -- 2) 칸별 학생 표시: self 제출 때 그 영역 문항 전부로 만들고(wrong NULL = 표시 전) 이후 값만 갱신한다
 CREATE TABLE word_test_self_mark (

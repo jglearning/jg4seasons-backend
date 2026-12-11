@@ -9,6 +9,7 @@ import com.jglearning.jg4seasons.wordtest.grading.AnswerResult;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
 import com.jglearning.jg4seasons.wordtest.grading.UnsureReason;
+import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -204,6 +205,16 @@ class WordTestSchemaTest {
                         lessonId))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("grading_mode");
+    }
+
+    @Test
+    void 스스로_채점_제출은_confirming과_graded만() {
+        submission("B", 1, "confirming", "self");
+        submission("B", 2, "graded", "self");
+        submission("B", 3, "grading", "ai");
+        for (String status : List.of("pending", "grading", "failed", "rejected")) {
+            violates(() -> submission("C", 1, status, "self"), "ck_word_test_submission_self_status");
+        }
     }
 
     @Test
