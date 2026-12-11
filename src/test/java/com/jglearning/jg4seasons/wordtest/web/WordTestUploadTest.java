@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -247,6 +248,65 @@ class WordTestUploadTest {
     }
 
     @Test
+    void 크기를_주면_그_크기로_서명한다() {
+        MvcTestResult result = uploadSized(TODAY, "image/jpeg", "5242880"); // 5MB 정확히
+
+        assertThat(result).hasStatusOk();
+        assertThat(photos.lastPutLength()).hasValue(5_242_880L);
+        assertThat(result).bodyJson().extractingPath("$.headers").isEqualTo(Map.of("Content-Type", "image/jpeg"));
+    }
+
+    @Test
+    void 크기가_없으면_크기_없이_서명한다() {
+        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
+        assertThat(photos.lastPutLength()).isEmpty();
+    }
+
+    @Test
+    void 크기가_5MB를_넘으면_400_INVALID_IMAGE() {
+        MvcTestResult result = uploadSized(TODAY, "image/jpeg", "5242881");
+
+        assertProblem(result, HttpStatus.BAD_REQUEST, "INVALID_IMAGE");
+        assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("5MB 이하 사진만 올릴 수 있어요");
+    }
+
+    @Test
+    void 크기가_0_이하면_400_INVALID_IMAGE() {
+        for (String size : new String[] {"0", "-1"}) {
+            MvcTestResult result = uploadSized(TODAY, "image/jpeg", size);
+            assertProblem(result, HttpStatus.BAD_REQUEST, "INVALID_IMAGE");
+            assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("사진이 비어 있어요. 다시 올려 주세요");
+        }
+    }
+
+    @Test
+    void 형식과_크기가_모두_틀리면_형식_오류가_먼저() {
+        MvcTestResult result = uploadSized(TODAY, "image/gif", "5242881");
+
+        assertProblem(result, HttpStatus.BAD_REQUEST, "INVALID_IMAGE");
+        assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("JPEG·PNG 사진만 올릴 수 있어요");
+    }
+
+    @Test
+    void 잠긴_회차는_크기가_틀려도_423() {
+        assertProblem(uploadSized(TOMORROW, "image/jpeg", "5242881"), HttpStatus.LOCKED, "LESSON_LOCKED");
+    }
+
+    @Test
+    void 크기가_범위_밖인_요청은_발급_한도에_세지_않는다() {
+        uploadOk(49);
+        assertProblem(uploadSized(TODAY, "image/jpeg", "5242881"), HttpStatus.BAD_REQUEST, "INVALID_IMAGE");
+
+        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
+        assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
+    }
+
+    @Test
+    void 크기에_문자열이면_400_VALIDATION() {
+        assertProblem(uploadSized(TODAY, "image/jpeg", "\"100\""), HttpStatus.BAD_REQUEST, "VALIDATION");
+    }
+
+    @Test
     void 한도가_찬_학생도_기능이_꺼지면_404가_먼저() {
         uploadOk(50);
         jdbc.update("update academy set settings = '{\"timezone\":\"Asia/Seoul\"}' where id = ?", academyId);
@@ -318,12 +378,24 @@ class WordTestUploadTest {
     }
 
     private MvcTestResult upload(Cookie access, String lessonCode, String contentType) {
+        return post(access, body(lessonCode, contentType));
+    }
+
+    /** size를 그대로 JSON 값으로 넣는다(숫자 또는 문자열 리터럴 그대로) */
+    private MvcTestResult uploadSized(String lessonCode, String contentType, String sizeJson) {
+        return post(
+                student(),
+                "{\"lessonCode\":\"" + lessonCode + "\",\"contentType\":\"" + contentType + "\",\"size\":" + sizeJson
+                        + "}");
+    }
+
+    private MvcTestResult post(Cookie access, String json) {
         return mvc.post()
                 .uri(URL)
                 .cookie(access, AuthCookieSupport.csrf())
                 .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body(lessonCode, contentType))
+                .content(json)
                 .exchange();
     }
 
