@@ -55,12 +55,12 @@ public class WordTestLessonsService {
     }
 
     public WordTestLessonsResponse lessons(long academyId, long studentId) {
-        access.requireStudentEnabled(academyId, studentId);
+        List<StudentClass> allowed = access.requireAllowedClasses(academyId, studentId);
         LocalDate today = LocalDate.now(clock.withZone(academies.zoneOf(academyId)));
         Map<Long, LessonSummary> summaries = new HashMap<>();
         Set<Long> ordered = new LinkedHashSet<>();
         Set<Long> books = new HashSet<>();
-        List<StudentClass> classes = access.allowedClasses(academyId, studentId).stream()
+        List<StudentClass> classes = allowed.stream()
                 .sorted(Comparator.comparingLong(StudentClass::classId))
                 .toList();
         for (StudentClass clazz : classes) {
