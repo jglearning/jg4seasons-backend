@@ -4,10 +4,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 /** 회차의 단어시험 영역별 상태(허브) */
+@Schema(name = "WordTestHub")
 public record WordTestHubResponse(
         @Schema(description = "영역 A·B·C·D, 이 순서로 늘 네 개", requiredMode = Schema.RequiredMode.REQUIRED)
         List<Section> sections) {
 
+    @Schema(name = "WordTestHubSection")
     public record Section(
             @Schema(
                     description = "A·B·C·D",

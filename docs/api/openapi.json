@@ -2284,7 +2284,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/WordTestLessonsResponse"
+                  "$ref" : "#/components/schemas/WordTestLessons"
                 }
               }
             },
@@ -2325,7 +2325,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/WordTestHubResponse"
+                  "$ref" : "#/components/schemas/WordTestHub"
                 }
               }
             },
@@ -4411,42 +4411,6 @@
         },
         "required" : [ "accessCode", "classId", "created", "level", "levelCode", "name", "season", "students" ]
       },
-      "Section" : {
-        "type" : "object",
-        "properties" : {
-          "gradingMode" : {
-            "type" : [ "string", "null" ],
-            "description" : "가장 최근 제출의 채점 방식 self·ai. 제출이 없거나 unavailable이면 null",
-            "enum" : [ "self", "ai" ]
-          },
-          "score" : {
-            "type" : [ "integer", "null" ],
-            "format" : "int32",
-            "description" : "맞은 문항 수. done일 때만, 그 밖은 null"
-          },
-          "section" : {
-            "type" : "string",
-            "description" : "A·B·C·D",
-            "enum" : [ "A", "B", "C", "D" ]
-          },
-          "state" : {
-            "type" : "string",
-            "description" : "unavailable(문항 없음) · not_started(제출 없음) · awaiting_mark(스스로 채점, 표시 전) · grading(AI 채점 중) · done(채점 끝) · retake(다시 찍기). 그 영역의 가장 최근 제출 하나로 정한다",
-            "enum" : [ "unavailable", "not_started", "awaiting_mark", "grading", "done", "retake" ]
-          },
-          "submissionId" : {
-            "type" : [ "integer", "null" ],
-            "format" : "int64",
-            "description" : "가장 최근 제출 id. 제출이 없거나 unavailable이면 null"
-          },
-          "total" : {
-            "type" : [ "integer", "null" ],
-            "format" : "int32",
-            "description" : "그 제출의 문항 수. done일 때만, 그 밖은 null"
-          }
-        },
-        "required" : [ "gradingMode", "score", "section", "state", "submissionId", "total" ]
-      },
       "SelfMarksRequest" : {
         "type" : "object",
         "properties" : {
@@ -6420,18 +6384,54 @@
         },
         "required" : [ "allViewed", "cardsViewed", "memKnown", "recallBest", "spellBest" ]
       },
-      "WordTestHubResponse" : {
+      "WordTestHub" : {
         "type" : "object",
         "properties" : {
           "sections" : {
             "type" : "array",
             "description" : "영역 A·B·C·D, 이 순서로 늘 네 개",
             "items" : {
-              "$ref" : "#/components/schemas/Section"
+              "$ref" : "#/components/schemas/WordTestHubSection"
             }
           }
         },
         "required" : [ "sections" ]
+      },
+      "WordTestHubSection" : {
+        "type" : "object",
+        "properties" : {
+          "gradingMode" : {
+            "type" : [ "string", "null" ],
+            "description" : "가장 최근 제출의 채점 방식 self·ai. 제출이 없거나 unavailable이면 null",
+            "enum" : [ "self", "ai" ]
+          },
+          "score" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "맞은 문항 수. done일 때만, 그 밖은 null"
+          },
+          "section" : {
+            "type" : "string",
+            "description" : "A·B·C·D",
+            "enum" : [ "A", "B", "C", "D" ]
+          },
+          "state" : {
+            "type" : "string",
+            "description" : "unavailable(문항 없음) · not_started(제출 없음) · awaiting_mark(스스로 채점, 표시 전) · grading(AI 채점 중) · done(채점 끝) · retake(다시 찍기). 그 영역의 가장 최근 제출 하나로 정한다",
+            "enum" : [ "unavailable", "not_started", "awaiting_mark", "grading", "done", "retake" ]
+          },
+          "submissionId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64",
+            "description" : "가장 최근 제출 id. 제출이 없거나 unavailable이면 null"
+          },
+          "total" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "그 제출의 문항 수. done일 때만, 그 밖은 null"
+          }
+        },
+        "required" : [ "gradingMode", "score", "section", "state", "submissionId", "total" ]
       },
       "WordTestItemResult" : {
         "type" : "object",
@@ -6464,14 +6464,30 @@
         },
         "required" : [ "answer", "no", "prompt", "result", "written" ]
       },
-      "WordTestLessonsResponse" : {
+      "WordTestLessonItem" : {
+        "type" : "object",
+        "properties" : {
+          "lessonCode" : {
+            "type" : "string",
+            "description" : "회차 코드",
+            "example" : "L2-B1-05"
+          },
+          "title" : {
+            "type" : "string",
+            "description" : "회차 제목",
+            "example" : "Reading Day 5"
+          }
+        },
+        "required" : [ "lessonCode", "title" ]
+      },
+      "WordTestLessons" : {
         "type" : "object",
         "properties" : {
           "items" : {
             "type" : "array",
             "description" : "열린 회차 중 단어시험 문항이 있는 회차, 반 진도표 순서(두 반이면 반 id 순으로 이어 붙이고 같은 회차는 한 번만). 없으면 빈 배열",
             "items" : {
-              "$ref" : "#/components/schemas/Item"
+              "$ref" : "#/components/schemas/WordTestLessonItem"
             }
           }
         },
