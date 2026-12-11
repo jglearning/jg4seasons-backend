@@ -7,6 +7,7 @@ import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.UserRole;
+import com.jglearning.jg4seasons.infra.storage.MemoryPhotoStorage;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -47,6 +48,9 @@ class TeacherWordTestDetailTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    MemoryPhotoStorage photos;
 
     TestData data;
     long academyId;
@@ -89,6 +93,7 @@ class TeacherWordTestDetailTest {
     @AfterEach
     void resetClock() {
         clock.reset();
+        photos.clear();
     }
 
     @Test

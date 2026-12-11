@@ -58,6 +58,8 @@ class WordTestAnswerKeyTest {
 
     @BeforeEach
     void setUp() {
+        // 저장소는 컨텍스트 공용 빈 — 앞 클래스의 서명 기록(lastViewTtl)이 "서명하지 않음" 단언을 흔들지 않게
+        photos.clear();
         clock.set(Instant.parse("2026-11-26T03:00:00Z"));
         data = new TestData(jdbc);
         academyId = data.academy("정답 학원");
@@ -262,6 +264,7 @@ class WordTestAnswerKeyTest {
         assertProblem(answerKey(classmate, academyId, id), HttpStatus.NOT_FOUND, "NOT_FOUND");
         assertProblem(answerKey(stranger, otherAcademy, id), HttpStatus.NOT_FOUND, "NOT_FOUND");
         assertProblem(answerKey(studentId, academyId, id + 1000), HttpStatus.NOT_FOUND, "NOT_FOUND");
+        assertThat(photos.lastViewTtl()).isNull();
     }
 
     @Test
