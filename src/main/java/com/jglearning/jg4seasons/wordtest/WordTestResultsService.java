@@ -114,7 +114,7 @@ class WordTestResultsService implements WordTestResults {
                 row.submittedAt(),
                 graded ? row.gradedAt() : null,
                 graded ? itemsOf(row) : null,
-                photos.viewUrlOf(row.id()),
+                photos.viewUrlOf(row),
                 markEditCount(row));
     }
 

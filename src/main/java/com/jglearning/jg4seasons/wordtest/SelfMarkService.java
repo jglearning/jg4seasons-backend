@@ -63,7 +63,7 @@ public class SelfMarkService {
                         item.no(), item.prompt(), item.answer(), item.accepted(), item.hint()))
                 .toList();
         // 서명은 본인·self 확인을 지난 행에만 — 남의 제출 id로 사진 주소가 만들어지지 않는다
-        return new AnswerKeyResponse(row.id(), row.section(), key, photos.viewUrlOf(row.id()));
+        return new AnswerKeyResponse(row.id(), row.section(), key, photos.viewUrlOf(row));
     }
 
     /**
