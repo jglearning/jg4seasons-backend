@@ -7,6 +7,7 @@ import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.UserRole;
+import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -22,7 +23,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * D-1 POST /word-tests/uploads — 단어시험 사진 업로드 주소. 검사 순서: 로그인 → 학원 켜짐 → 회차 → 열림 → 형식. 오늘 = 서울 2026-11-26, 반은 L2-B1, 1회차 오늘·2회차
+ * D-1 POST /word-tests/uploads — 단어시험 사진 업로드 주소. 검사 순서: 로그인 → 학원 켜짐 → 회차 → 열림 → 형식 → 학생 하루 발급 한도. 오늘 = 서울 2026-11-26, 반은 L2-B1, 1회차 오늘·2회차
  * 내일. 사진 저장소는 테스트 메모리 구현
  */
 @IntegrationTest
@@ -46,9 +47,13 @@ class WordTestUploadTest {
     @Autowired
     MutableClock clock;
 
+    @Autowired
+    EntityManager entityManager;
+
     TestData data;
     long academyId;
     long studentId;
+    long classId;
 
     @BeforeEach
     void setUp() {
@@ -56,7 +61,7 @@ class WordTestUploadTest {
         data = new TestData(jdbc);
         academyId = data.academy("단어시험 학원");
         enableWordTest(academyId);
-        long classId = data.clazz(academyId, "L2-B1", "겨울 그린 A반", TestData.uniqueAccessCode(), "active");
+        classId = data.clazz(academyId, "L2-B1", "겨울 그린 A반", TestData.uniqueAccessCode(), "active");
         studentId = data.student(academyId, "김학생");
         data.enroll(classId, studentId);
         data.session(classId, 1, TODAY, LocalDate.of(2026, 11, 26), "scheduled");
@@ -158,6 +163,78 @@ class WordTestUploadTest {
     }
 
     @Test
+    void 하루_50번까지_발급하고_51번째는_429_DAILY_LIMIT() {
+        uploadOk(50);
+
+        MvcTestResult result = upload(student(), TODAY, "image/jpeg");
+        assertProblem(result, HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
+        assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("오늘은 사진을 더 올릴 수 없어요");
+    }
+
+    @Test
+    void 학원_날짜가_바뀌면_다시_발급한다() {
+        clock.set(Instant.parse("2026-11-26T14:59:59Z")); // 서울 11/26 23:59:59
+        uploadOk(50);
+        assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
+
+        clock.set(Instant.parse("2026-11-26T15:00:00Z")); // 서울 11/27 00:00
+        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
+    }
+
+    @Test
+    void UTC_자정에는_다시_세지_않는다() {
+        clock.set(Instant.parse("2026-11-25T15:00:00Z")); // 서울 11/26 00:00
+        uploadOk(50);
+
+        clock.set(Instant.parse("2026-11-26T00:00:00Z")); // UTC 자정, 서울 11/26 09:00
+        assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
+    }
+
+    @Test
+    void 다른_학생은_따로_센다() {
+        uploadOk(50);
+        long classmate = data.student(academyId, "이학생");
+        data.enroll(classId, classmate);
+
+        assertThat(upload(cookies.studentAccess(classmate, academyId), TODAY, "image/jpeg"))
+                .hasStatusOk();
+    }
+
+    @Test
+    void 검사에_걸린_요청은_세지_않는다() {
+        uploadOk(49);
+        assertProblem(upload(student(), TODAY, "image/gif"), HttpStatus.BAD_REQUEST, "INVALID_IMAGE");
+        assertProblem(upload(student(), "L2-B1-99", "image/jpeg"), HttpStatus.NOT_FOUND, "NOT_FOUND");
+        assertProblem(upload(student(), TOMORROW, "image/jpeg"), HttpStatus.LOCKED, "LESSON_LOCKED");
+
+        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
+        assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
+    }
+
+    @Test
+    void 한도가_찬_학생도_기능이_꺼지면_404가_먼저() {
+        uploadOk(50);
+        jdbc.update("update academy set settings = '{\"timezone\":\"Asia/Seoul\"}' where id = ?", academyId);
+        entityManager.clear(); // 앞 요청이 읽은 학원 설정을 테스트 트랜잭션 캐시에서 비움
+
+        assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.NOT_FOUND, "FEATURE_DISABLED");
+    }
+
+    @Test
+    void 한도가_찬_학생도_허용_반_밖이면_404가_먼저() {
+        uploadOk(50);
+        long otherClass = data.clazz(academyId, "L2-B1", "겨울 그린 B반", TestData.uniqueAccessCode(), "active");
+        jdbc.update(
+                "update academy set settings = ? where id = ?",
+                "{\"timezone\":\"Asia/Seoul\",\"features\":{\"wordTest\":true},\"wordTest\":{\"classIds\":["
+                        + otherClass + "]}}",
+                academyId);
+        entityManager.clear();
+
+        assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.NOT_FOUND, "FEATURE_DISABLED");
+    }
+
+    @Test
     void 기능이_꺼져도_기존_회차_상세는_그대로() {
         jdbc.update("update academy set settings = null where id = ?", academyId);
 
@@ -190,6 +267,12 @@ class WordTestUploadTest {
 
     private Cookie student() {
         return cookies.studentAccess(studentId, academyId);
+    }
+
+    private void uploadOk(int times) {
+        for (int i = 0; i < times; i++) {
+            assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
+        }
     }
 
     private MvcTestResult upload(Cookie access, String lessonCode, String contentType) {

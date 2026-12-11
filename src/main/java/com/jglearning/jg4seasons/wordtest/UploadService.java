@@ -9,8 +9,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * D-1 업로드 주소 발급. 검사는 기능 → 회차 → 열림 → 형식까지(문항·하루 횟수는 제출에서). 주소만 만들고 DB에는 아무것도 쓰지 않는다 — 올라간 사진은 제출 때
- * HeadObject로 확인한다(presigned PUT은 크기 상한을 서명에 걸 수 없음)
+ * D-1 업로드 주소 발급. 검사는 기능 → 회차 → 열림 → 형식 → 학생 하루 발급 한도(문항·영역별 하루 횟수는 제출에서). 한도는 검사를 모두 지난 요청만 센다. 주소만 만들고 DB에는
+ * 아무것도 쓰지 않는다 — 올라간 사진은 제출 때 HeadObject로 확인한다(presigned PUT은 크기 상한을 서명에 걸 수 없음)
  */
 @Service
 @Transactional(readOnly = true)
@@ -20,16 +20,19 @@ public class UploadService {
 
     private final WordTestAccess access;
     private final PhotoStorage storage;
+    private final UploadLimiter limiter;
 
-    UploadService(WordTestAccess access, PhotoStorage storage) {
+    UploadService(WordTestAccess access, PhotoStorage storage, UploadLimiter limiter) {
         this.access = access;
         this.storage = storage;
+        this.limiter = limiter;
     }
 
     public UploadResponse issue(long academyId, long studentId, String lessonCode, String contentType) {
         access.requireOpenLesson(academyId, studentId, lessonCode);
         String key = ImageKeys.newKey(academyId, studentId, contentType)
                 .orElseThrow(() -> new ApiException(WordTestErrorCode.INVALID_IMAGE, "JPEG·PNG 사진만 올릴 수 있어요"));
+        limiter.acquire(academyId, studentId);
         UploadTicket ticket = storage.presignPut(key, contentType, UPLOAD_TTL);
         return new UploadResponse(ticket.uploadUrl().toString(), key, ticket.headers(), ticket.expiresAt());
     }
