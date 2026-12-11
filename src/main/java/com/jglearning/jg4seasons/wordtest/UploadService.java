@@ -42,7 +42,10 @@ public class UploadService {
         return new UploadResponse(ticket.uploadUrl().toString(), key, ticket.headers(), ticket.expiresAt());
     }
 
-    /** 제출 검사(SubmissionService)와 같은 상한·문구. 업로드에서 통과한 크기가 제출에서 막히지 않게 */
+    /**
+     * 제출 검사(SubmissionService)와 같은 상한(MAX_BYTES)·하한(1바이트). 업로드에서 통과한 크기가 제출에서 막히지 않게. 0 이하 문구는 제출과 같고, 5MB 초과
+     * 문구는 "올릴"(제출은 "낼")
+     */
     private static OptionalLong checkedSize(Long size) {
         if (size == null) {
             return OptionalLong.empty();
