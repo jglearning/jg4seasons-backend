@@ -94,7 +94,7 @@ public class SubmissionStore {
 
     /**
      * pending → grading. 이미 grading이면(재시도) 그대로 true. 그 밖의 상태(graded·failed 등)면 false — 처리하지 않는다.
-     * 상태 변경은 이 셋(markGrading·markGraded·markFailed)에서만, 모두 조건부 UPDATE
+     * 상태 변경은 이 넷(AI 채점 markGrading·markGraded·markFailed, 스스로 채점 {@link #markSelfGraded})에서만, 모두 조건부 UPDATE
      */
     public boolean markGrading(long id) {
         SubmissionStatus.PENDING.moveTo(SubmissionStatus.GRADING);
@@ -177,10 +177,14 @@ public class SubmissionStore {
     }
 
     /**
-     * 스스로 채점 제출을 graded로, 점수를 새로. graded_at은 첫 저장 시각만(이미 있으면 그대로). self가 아니거나 confirming·graded가 아니면 아무것도 바꾸지 않고
-     * IllegalStateException(부르는 쪽이 잠근 행을 확인한 뒤라 오면 버그)
+     * 스스로 채점 제출을 graded로, 점수를 새로. current는 부르는 쪽이 잠가 읽은 상태: confirming이면 전이(confirming → graded) 검사, graded면 전이가 아니라 점수
+     * 갱신(표시를 고친 재저장). graded_at은 첫 저장 시각만(이미 있으면 그대로). self가 아니거나 confirming·graded가 아니면 아무것도 바꾸지 않고
+     * IllegalStateException(잠근 행을 확인한 뒤라 오면 버그)
      */
-    public void markSelfGraded(long id, int score, Instant now) {
+    public void markSelfGraded(long id, SubmissionStatus current, int score, Instant now) {
+        if (current != SubmissionStatus.GRADED) {
+            current.moveTo(SubmissionStatus.GRADED);
+        }
         int updated = jdbc.update(
                 "update word_test_submission set status = 'graded', score = :score,"
                         + " graded_at = coalesce(graded_at, :now), updated_at = :now"

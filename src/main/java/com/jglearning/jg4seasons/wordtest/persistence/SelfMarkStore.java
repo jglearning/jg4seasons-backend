@@ -36,17 +36,16 @@ public class SelfMarkStore {
                 (rs, i) -> new MarkRow(rs.getLong("item_id"), rs.getObject("wrong", Boolean.class)));
     }
 
-    /** 칸 값을 고친다: wrongItemIds에 든 문항은 true, 나머지는 false(표시 전 NULL이 남지 않음). 행은 지우지 않는다 */
-    public void update(long submissionId, Set<Long> wrongItemIds, Instant now) {
+    /** 칸 값을 고친다: wrongItemIds에 든 문항은 true, 나머지는 false(표시 전 NULL이 남지 않음). 행은 지우지 않는다. 고친 칸 수(그 제출의 칸 전부) */
+    public int update(long submissionId, Set<Long> wrongItemIds, Instant now) {
         MapSqlParameterSource params =
                 new MapSqlParameterSource().addValue("submission", submissionId).addValue("at", utc(now));
         if (wrongItemIds.isEmpty()) {
-            jdbc.update(
+            return jdbc.update(
                     "update word_test_self_mark set wrong = false, updated_at = :at where submission_id = :submission",
                     params);
-            return;
         }
-        jdbc.update(
+        return jdbc.update(
                 "update word_test_self_mark set wrong = (item_id in (:wrong)), updated_at = :at"
                         + " where submission_id = :submission",
                 params.addValue("wrong", wrongItemIds));

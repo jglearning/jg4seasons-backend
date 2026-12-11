@@ -54,7 +54,7 @@ public class SelfMarkService {
         SubmissionRow row = requireSelf(submissions
                 .findOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요")));
-        List<AnswerKeyResponse.Item> key = itemsOf(row, marks.marks(row.id())).stream()
+        List<AnswerKeyResponse.Item> key = itemsOf(row, cellsOf(row)).stream()
                 .map(item -> new AnswerKeyResponse.Item(
                         item.no(), item.prompt(), item.answer(), item.accepted(), item.hint()))
                 .toList();
@@ -75,7 +75,7 @@ public class SelfMarkService {
                 .lockOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요")));
         requireEditable(row);
-        List<MarkRow> cells = marks.marks(row.id());
+        List<MarkRow> cells = cellsOf(row);
         Map<Integer, Long> itemIdByNo =
                 itemsOf(row, cells).stream().collect(Collectors.toMap(WordTestItem::no, WordTestItem::id));
         Set<Long> wrong = new HashSet<>();
@@ -93,13 +93,24 @@ public class SelfMarkService {
             return response;
         }
         Instant now = clock.instant();
-        marks.update(row.id(), wrong, now);
-        marks.appendHistory(row.id(), wrongNos, studentId, now);
-        if (row.status() == SubmissionStatus.CONFIRMING) {
-            SubmissionStatus.CONFIRMING.moveTo(SubmissionStatus.GRADED);
+        int updated = marks.update(row.id(), wrong, now);
+        if (updated != cells.size()) {
+            throw new IllegalStateException(
+                    "표시 칸 갱신 수가 칸 수와 다르다: 제출 " + row.id() + " 칸 " + cells.size() + " 갱신 " + updated);
         }
-        submissions.markSelfGraded(row.id(), response.score(), now);
+        marks.appendHistory(row.id(), wrongNos, studentId, now);
+        submissions.markSelfGraded(row.id(), row.status(), response.score(), now);
         return response;
+    }
+
+    /** 그 제출의 칸. 칸이 없거나 total과 다르면 제출 때 만든 칸이 어긋난 것 — 조용히 0점·빈 정답을 주지 않고 버그로 */
+    private List<MarkRow> cellsOf(SubmissionRow row) {
+        List<MarkRow> cells = marks.marks(row.id());
+        if (cells.isEmpty() || cells.size() != row.total()) {
+            throw new IllegalStateException(
+                    "표시 칸 수가 문항 수와 다르다: 제출 " + row.id() + " 칸 " + cells.size() + " total " + row.total());
+        }
+        return cells;
     }
 
     /** 표시 전(NULL) 칸이 하나라도 있으면 첫 저장이라 다르다고 본다 */
@@ -117,14 +128,29 @@ public class SelfMarkService {
         Map<Long, WordTestItem> byId = items.of(row.lessonId(), row.section().dbValue()).stream()
                 .collect(Collectors.toMap(WordTestItem::id, Function.identity()));
         return cells.stream()
-                .map(cell -> Objects.requireNonNull(byId.get(cell.itemId()), () -> "표시 칸의 문항이 없다: " + cell.itemId()))
+                .map(cell -> {
+                    WordTestItem item = byId.get(cell.itemId());
+                    if (item == null) {
+                        // import가 표시 있는 문항 삭제를 거부한다 — 오면 버그
+                        throw new IllegalStateException("표시 칸의 문항이 없다: 제출 " + row.id() + " 문항 " + cell.itemId());
+                    }
+                    return item;
+                })
                 .sorted(Comparator.comparingInt(WordTestItem::no))
                 .toList();
     }
 
-    private static SubmissionRow requireSelf(SubmissionRow row) {
+    /**
+     * self 제출이 아니면 409. self인데 confirming·graded가 아니면 버그로 보고 IllegalStateException(500·ERROR 로그, ADR 0052). DB CHECK도 같은 조합을
+     * 막는다
+     */
+    static SubmissionRow requireSelf(SubmissionRow row) {
         if (row.gradingMode() != WordTestGrading.SELF) {
             throw new ApiException(WordTestErrorCode.NOT_SELF_GRADING, "스스로 채점하는 제출이 아니에요");
+        }
+        if (row.status() != SubmissionStatus.CONFIRMING && row.status() != SubmissionStatus.GRADED) {
+            throw new IllegalStateException(
+                    "스스로 채점 제출의 상태가 confirming·graded가 아니다: 제출 " + row.id() + " " + row.status());
         }
         return row;
     }

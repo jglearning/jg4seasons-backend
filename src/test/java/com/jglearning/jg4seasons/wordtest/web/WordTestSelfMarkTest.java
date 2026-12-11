@@ -209,6 +209,28 @@ class WordTestSelfMarkTest {
         assertThat(status(id)).isEqualTo("confirming");
     }
 
+    @Test
+    void 칸이_없거나_total과_다르면_버그로_보고_500() {
+        long noCells = submissionRow(studentId, "self");
+        jdbc.update("delete from word_test_self_mark where submission_id = ?", noCells);
+        jdbc.update("update word_test_submission set attempt_no = 2 where id = ?", noCells);
+        long mismatch = submissionRow(studentId, "self");
+        jdbc.update("update word_test_submission set total = 4 where id = ?", mismatch);
+
+        for (long id : List.of(noCells, mismatch)) {
+            assertThat(save(studentId, academyId, id, "[]"))
+                    .as("저장 %d", id)
+                    .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+            assertThat(mvc.get()
+                            .uri("/api/v1/word-tests/submissions/" + id + "/answer-key")
+                            .cookie(cookies.studentAccess(studentId, academyId))
+                            .exchange())
+                    .as("정답 %d", id)
+                    .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+            assertThat(status(id)).isEqualTo("confirming");
+        }
+    }
+
     /** 제출 행(과 self면 B 문항마다 빈 칸) */
     private long submissionRow(long student, String gradingMode) {
         jdbc.update(
