@@ -154,6 +154,27 @@ class RunComparisonTest {
     }
 
     @Test
+    void 같은_버전인데_라벨이_다르면_거부() {
+        RunCells a = run("v1", cell("p1", 3, Label.WRONG, "lak", "lake", "lake", CORRECT));
+        RunCells b = run("v1", cell("p1", 3, Label.CORRECT, null, "lake", "lake", CORRECT));
+
+        assertThatThrownBy(() -> RunComparison.compare(a, b))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("라벨이 다름")
+                .hasMessageContaining("p1 3번");
+    }
+
+    @Test
+    void 같은_버전인데_쓴_글자가_다르면_거부() {
+        RunCells a = run("v1", cell("p1", 3, Label.WRONG, "lak", "lake", "lak", WRONG));
+        RunCells b = run("v1", cell("p1", 3, Label.WRONG, "lakk", "lake", "lak", WRONG));
+
+        assertThatThrownBy(() -> RunComparison.compare(a, b))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("라벨이 다름");
+    }
+
+    @Test
     void A_D와_illegible은_비교에서_빠진다() {
         RunCells a = run(
                 "v1",

@@ -8,13 +8,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
 /**
  * 두 실행을 같은 칸끼리 비교. 비율만 보면 "A에서 고친 칸 3개, 새로 틀린 칸 3개"가 0으로 보이므로 칸 단위로 센다.
  *
- * <p>평가셋 이름·버전이 다르면 라벨이 다를 수 있어 거부. 한쪽이라도 읽기에 실패한 사진은 양쪽에서 빼고, 그 밖의 칸 목록이 다르면 거부.
+ * <p>평가셋 이름·버전이 다르면 라벨이 다를 수 있어 거부. 같은 버전인데 칸의 라벨·정답·쓴 글자가 다르면(버전을 올리지 않고 고침) 거부. 한쪽이라도 읽기에 실패한 사진은 양쪽에서 빼고, 그 밖의 칸 목록이 다르면 거부.
  */
 public final class RunComparison {
 
@@ -40,6 +41,13 @@ public final class RunComparison {
         for (Map.Entry<Key, CellOutcome> entry : cellsA.entrySet()) {
             CellOutcome ca = entry.getValue();
             CellOutcome cb = cellsB.get(entry.getKey());
+            if (ca.label() != cb.label()
+                    || !Objects.equals(ca.answer(), cb.answer())
+                    || !Objects.equals(ca.written(), cb.written())) {
+                // 버전을 올리지 않고 라벨을 고친 두 실행: 모델 출력이 같아도 A만 맞음·B만 맞음이 생김
+                throw new IllegalArgumentException("같은 평가셋 버전인데 라벨이 다름: " + ca.photo() + " " + ca.no()
+                        + "번. 라벨을 고쳤으면 setVersion을 올림");
+            }
             CellClass clsA = CellClass.of(ca);
             CellClass clsB = CellClass.of(cb);
             if (clsA.matchesLabel() && clsB.matchesLabel()) {
