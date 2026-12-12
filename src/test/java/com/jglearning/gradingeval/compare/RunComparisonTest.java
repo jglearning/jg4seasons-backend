@@ -141,6 +141,19 @@ class RunComparisonTest {
     }
 
     @Test
+    void 인쇄된_첫_글자_문항에서_B만_고쳐_읽은_칸도_목록에_든다() {
+        CellOutcome a = new CellOutcome(
+                "p1", "B", 17, Label.WRONG, "rond", "ground", List.of(), "g", "rond", false, WRONG, List.of());
+        CellOutcome b = new CellOutcome(
+                "p1", "B", 17, Label.WRONG, "rond", "ground", List.of(), "g", "round", false, CORRECT, List.of());
+
+        Comparison c = RunComparison.compare(run("v1", a), run("v2", b));
+
+        assertThat(c.correctedB()).isEqualTo(1);
+        assertThat(c.correctedOnlyB()).extracting(CorrectedCell::readB).containsExactly("round");
+    }
+
+    @Test
     void A_D와_illegible은_비교에서_빠진다() {
         RunCells a = run(
                 "v1",

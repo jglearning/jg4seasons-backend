@@ -129,6 +129,24 @@ class MetricsTest {
     }
 
     @Test
+    void 인쇄된_첫_글자_문항은_글자를_빼고_정답으로_읽어도_고쳐_읽음() {
+        // hint g, 정답 ground, 학생 rond(틀림), 모델이 round로 읽음 → 운영 판정은 g + round = ground로 맞음
+        CellOutcome corrected = cellWithHint("B", Label.WRONG, "rond", "ground", "g", "round", CORRECT);
+        CellOutcome kept = cellWithHint("B", Label.WRONG, "rond", "ground", "g", "rond", WRONG);
+
+        assertThat(CellClass.of(corrected).correctedToAnswer()).isTrue();
+        assertThat(CellClass.of(kept).correctedToAnswer()).isFalse();
+    }
+
+    @Test
+    void 인쇄된_글자가_한_글자가_아니면_붙여_보지_않는다() {
+        // 숙어 hint(b… g… a…)는 운영도 붙여 보지 않음
+        CellOutcome cell = cellWithHint("B", Label.WRONG, "be god at", "be good at", "b… g… a…", "e good at", WRONG);
+
+        assertThat(CellClass.of(cell).correctedToAnswer()).isFalse();
+    }
+
+    @Test
     void wrong_라벨이_없으면_틀린_답을_맞음_처리는_잴_수_없음() {
         Report report = Metrics.compute(List.of(cell("B", Label.CORRECT, null, "lake", "lake", CORRECT)));
 

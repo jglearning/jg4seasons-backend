@@ -53,6 +53,16 @@ public record CellClass(
         if (read.isEmpty()) {
             return false;
         }
+        if (matchesKey(cell, read)) {
+            return true;
+        }
+        // 운영 SpellingJudge처럼 인쇄된 한 글자를 붙여서도 봄(g + round = ground)
+        return PrintedHint.letter(cell.section(), cell.hint())
+                .map(letter -> matchesKey(cell, letter + read))
+                .orElse(false);
+    }
+
+    private static boolean matchesKey(CellOutcome cell, String read) {
         if (SpellingJudge.normalize(cell.answer()).equals(read)) {
             return true;
         }
