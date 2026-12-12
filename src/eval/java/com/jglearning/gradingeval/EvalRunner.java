@@ -73,6 +73,7 @@ public final class EvalRunner {
         String startedAt = clock.instant().toString();
         Pass first = pass(manifest, prepared);
         Comparison repeat = null;
+        RunRecord.PassRecord secondPass = null;
         long in = first.inputTokens, out = first.outputTokens;
         int requested = first.requested, tokenless = first.tokenless;
         if (options.repeat() == 2) {
@@ -82,6 +83,7 @@ public final class EvalRunner {
             requested += second.requested;
             tokenless += second.tokenless;
             repeat = RunComparison.compare(first.runCells(manifest, options), second.runCells(manifest, options));
+            secondPass = new RunRecord.PassRecord(second.modelCounts, second.promptVersion(), second.failed);
         }
         double cost = (in * options.priceInPerMTok() + out * options.priceOutPerMTok()) / 1_000_000.0;
         RunRecord record = new RunRecord(
@@ -108,6 +110,7 @@ public final class EvalRunner {
                 requested,
                 tokenless,
                 first.failed,
+                secondPass,
                 startedAt);
         return new RunResult(record, first.cells, Metrics.compute(first.cells), repeat, first.photos);
     }

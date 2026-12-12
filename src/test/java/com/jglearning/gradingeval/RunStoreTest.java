@@ -100,6 +100,7 @@ class RunStoreTest {
                 2,
                 0,
                 Map.of("x1.jpg", "REFUSED"),
+                null,
                 "2026-12-12T10:00:00Z");
         return new RunResult(record, cells, Metrics.compute(cells), null, List.of());
     }

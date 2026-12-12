@@ -178,7 +178,19 @@ public final class ReportWriter {
         if (result.repeat() != null) {
             md.append("## 반복 실행\n\n- 같은 버전 두 번 실행: 결과가 달라진 칸 ")
                     .append(result.repeat().changedResult())
-                    .append("\n\n");
+                    .append('\n');
+            RunRecord.PassRecord second = r.secondPass();
+            md.append("- 두 번째 실행: 응답 모델 ")
+                    .append(models(second.modelsByPhotoCount()))
+                    .append(" · 프롬프트 ")
+                    .append(second.promptVersion())
+                    .append(" · 읽기 실패 ")
+                    .append(second.failedPhotos().size())
+                    .append("장");
+            if (!second.failedPhotos().isEmpty()) {
+                md.append('(').append(kinds(second.failedPhotos())).append(')');
+            }
+            md.append("\n\n");
             comparison(md, result.repeat());
         }
         if (previous != null) {
@@ -194,18 +206,23 @@ public final class ReportWriter {
             md.append("- 읽기 실패 사진 0/").append(photoCount).append("장\n\n");
             return;
         }
-        Map<String, Long> byKind = new TreeMap<>(
-                r.failedPhotos().values().stream().collect(Collectors.groupingBy(kind -> kind, Collectors.counting())));
         md.append("- 읽기 실패 사진 ")
                 .append(r.failedPhotos().size())
                 .append('/')
                 .append(photoCount)
                 .append("장(지표에서 뺌): ")
-                .append(byKind.entrySet().stream()
-                        .map(e -> e.getKey() + " " + e.getValue())
-                        .collect(Collectors.joining(", ")))
+                .append(kinds(r.failedPhotos()))
                 .append('\n');
         md.append("> 일부 사진만으로 계산한 지표. 실패한 사진은 읽기 어려운 사진일 수 있어 지표가 실제보다 좋게 나올 수 있음\n\n");
+    }
+
+    /** 실패 종류별 건수(이름순): "REFUSED 1, TIMEOUT 2" */
+    private static String kinds(Map<String, String> failedPhotos) {
+        Map<String, Long> byKind = new TreeMap<>(
+                failedPhotos.values().stream().collect(Collectors.groupingBy(kind -> kind, Collectors.counting())));
+        return byKind.entrySet().stream()
+                .map(e -> e.getKey() + " " + e.getValue())
+                .collect(Collectors.joining(", "));
     }
 
     private static void comparison(StringBuilder md, Comparison c) {

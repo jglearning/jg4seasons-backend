@@ -13,6 +13,7 @@ import java.util.Map;
  * @param photosRequested 읽기를 요청한 사진 수(실패 포함, 모든 pass). 장당 비용 분모
  * @param tokenlessPhotos read 안에서 실패해 토큰을 알 수 없는 사진 수(비용 과소)
  * @param failedPhotos 첫 pass에서 읽기에 실패한 사진 → 실패 종류
+ * @param secondPass passes가 2일 때 두 번째 pass 기록, 1이면 null
  * @param startedAt ISO-8601 UTC
  */
 public record RunRecord(
@@ -35,12 +36,29 @@ public record RunRecord(
         int photosRequested,
         int tokenlessPhotos,
         Map<String, String> failedPhotos,
+        PassRecord secondPass,
         String startedAt) {
 
     public RunRecord {
         modelsByPhotoCount = Map.copyOf(modelsByPhotoCount);
         sections = List.copyOf(sections);
         failedPhotos = Map.copyOf(failedPhotos);
+        if ((passes == 2) != (secondPass != null)) {
+            throw new IllegalArgumentException("두 번째 실행 기록은 passes가 2일 때만: passes " + passes);
+        }
+    }
+
+    /**
+     * 두 번째 pass의 응답 모델·프롬프트 버전·실패. 토큰·비용은 두 pass 합계라 모델·실패도 둘 다 남김
+     *
+     * @param failedPhotos 사진 → 실패 종류
+     */
+    public record PassRecord(
+            Map<String, Integer> modelsByPhotoCount, String promptVersion, Map<String, String> failedPhotos) {
+        public PassRecord {
+            modelsByPhotoCount = Map.copyOf(modelsByPhotoCount);
+            failedPhotos = Map.copyOf(failedPhotos);
+        }
     }
 
     /** 비교 결과에 붙일 모델 표기: 한 모델이면 그 이름, 여럿이면 "이름×사진 수" 목록, 없으면 요청 모델 */

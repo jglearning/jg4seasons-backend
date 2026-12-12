@@ -93,6 +93,7 @@ class ReportWriterTest {
         String md = ReportWriter.render(result(Purpose.SMOKE, repeat), previous);
 
         assertThat(md).contains("같은 버전 두 번 실행: 결과가 달라진 칸 1");
+        assertThat(md).contains("두 번째 실행: 응답 모델 m-2 1장 · 프롬프트 v1 · 읽기 실패 1장(TIMEOUT 1)");
         assertThat(md).contains("A = model-a · 프롬프트 v1, B = model-b · 프롬프트 v2");
         assertThat(md).contains("정답 쪽으로 고쳐 읽음: A 1 · B 2");
         assertThat(md).contains("| b1.jpg | B | 7 | voon | noon |");
@@ -122,6 +123,7 @@ class ReportWriterTest {
                 4,
                 1,
                 Map.of("x1.jpg", "REFUSED"),
+                repeat == null ? null : new RunRecord.PassRecord(Map.of("m-2", 1), "v1", Map.of("b1.jpg", "TIMEOUT")),
                 "2026-12-12T10:00:00Z");
         List<PhotoRow> photos = List.of(
                 new PhotoRow("b1.jpg", "B", List.of("page=9"), 2, 1, "m-1", null),

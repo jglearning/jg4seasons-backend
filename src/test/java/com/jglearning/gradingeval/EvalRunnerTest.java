@@ -183,6 +183,35 @@ class EvalRunnerTest {
         assertThat(run.cells().get(1).read()).isEqualTo("noon");
     }
 
+    @Test
+    void repeat_2면_두_번째_실행의_실패와_응답_모델도_남긴다() throws IOException {
+        EvalManifest manifest = manifest(
+                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake"));
+        reader.on("b1.jpg", () -> {
+            throw new ReadFailure(ReadFailure.Kind.TIMEOUT, "느림");
+        });
+        reader.on("b2.jpg", () -> result("m-1", 10, 1, "noon"));
+        reader.on("b2.jpg", () -> result("m-2", 10, 1, "noon"));
+
+        RunRecord record = runner().run(manifest, dir, options(2)).record();
+
+        assertThat(record.failedPhotos()).isEmpty();
+        assertThat(record.secondPass()).isNotNull();
+        assertThat(record.secondPass().failedPhotos()).containsExactly(java.util.Map.entry("b1.jpg", "TIMEOUT"));
+        assertThat(record.secondPass().modelsByPhotoCount()).containsExactly(java.util.Map.entry("m-2", 1));
+    }
+
+    @Test
+    void repeat_1이면_두_번째_실행_기록이_없다() throws IOException {
+        EvalManifest manifest = manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake"));
+
+        assertThat(runner().run(manifest, dir, options(1)).record().secondPass())
+                .isNull();
+    }
+
     // --- 도우미 ---
 
     private EvalRunner runner() {
