@@ -37,6 +37,8 @@ class GradingEvalMainFlowTest {
     private int readerCreated;
     private String readAs = "cake";
     private ReadFailure.Kind failWith;
+    private int readCount;
+    private String errAtFirstRead;
 
     @BeforeEach
     void 평가셋() throws IOException {
@@ -54,6 +56,19 @@ class GradingEvalMainFlowTest {
         assertThat(code).isZero();
         assertThat(readerCreated).isEqualTo(1);
         assertThat(onlyRunDir().resolve("report.md")).exists();
+    }
+
+    @Test
+    void 모델_호출_전에_호출_예정_횟수를_알린다() throws IOException {
+        Files.write(set.resolve("b2.jpg"), new byte[] {4, 5, 6});
+        writeManifestTwoPhotos();
+
+        int code = run(clockAt("2026-12-12T10:00:00Z"), "--resize", "none", "--repeat", "3");
+
+        assertThat(code).isZero();
+        assertThat(readCount).isEqualTo(6);
+        assertThat(errAtFirstRead).contains("모델 호출 예정: 사진 2장 × 3회 = 6회");
+        assertThat(onlyRunDir().resolve("cells-3.jsonl")).exists();
     }
 
     @Test
@@ -164,6 +179,9 @@ class GradingEvalMainFlowTest {
 
     private AnswerSheetReader fakeReader() {
         return (image, mediaType, itemCount) -> {
+            if (readCount++ == 0) {
+                errAtFirstRead = err();
+            }
             if (failWith != null) {
                 throw new ReadFailure(failWith, "가짜 실패");
             }
@@ -193,6 +211,18 @@ class GradingEvalMainFlowTest {
 
     private void writeManifest(String label, String written) throws IOException {
         writeManifest(1, label, written);
+    }
+
+    private void writeManifestTwoPhotos() throws IOException {
+        Files.writeString(set.resolve("manifest.json"), """
+                {"setName":"precheck","setVersion":1,"confirmed":true,
+                 "revisions":[{"version":1,"changedItems":0,"reason":"r"}],
+                 "photos":[
+                  {"file":"b1.jpg","lessonCode":"L1-B1-01","section":"B","studentId":"s-1","split":"DEV","tags":[],
+                   "items":[{"no":1,"answer":"cake","accepted":[],"hint":null,"label":"correct","written":null,"tags":[]}]},
+                  {"file":"b2.jpg","lessonCode":"L1-B1-01","section":"B","studentId":"s-1","split":"DEV","tags":[],
+                   "items":[{"no":1,"answer":"cake","accepted":[],"hint":null,"label":"correct","written":null,"tags":[]}]}]}
+                """);
     }
 
     private void writeManifestVersion(int version) throws IOException {

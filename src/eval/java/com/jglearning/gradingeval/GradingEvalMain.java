@@ -118,6 +118,8 @@ public final class GradingEvalMain {
             return 2;
         }
 
+        int photos = manifest.photos().size();
+        err.println("모델 호출 예정: 사진 " + photos + "장 × " + options.repeat() + "회 = " + photos * options.repeat() + "회");
         AnswerSheetReader reader = readers.create(key, options.requestedModel());
         RunResult result;
         try {
