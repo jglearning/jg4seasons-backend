@@ -71,14 +71,20 @@
     return null
   }
 
-  /** 학생 표시가 있고 illegible이 아닌 칸이 분모, 라벨 = 학생 표시인 칸이 분자 */
+  /** 학생 표시가 있고 라벨이 정해진 칸(illegible 빼고)에서 라벨이 학생 표시와 다른지. 미정 칸은 다르다고 보지 않음 */
+  function differsFromStudent(item) {
+    const mark = studentMark(item)
+    return mark != null && item.label != null && item.label !== 'illegible' && item.label !== mark
+  }
+
+  /** 학생 표시가 있고 라벨이 정해진 칸(미정·illegible 빼고)이 분모, 라벨 = 학생 표시인 칸이 분자 */
   function agreement(manifest) {
     let agreed = 0
     let compared = 0
     for (const photo of manifest.photos) {
       for (const item of photo.items) {
         const mark = studentMark(item)
-        if (mark == null || item.label === 'illegible') continue
+        if (mark == null || item.label == null || item.label === 'illegible') continue
         compared++
         if (item.label === mark) agreed++
       }
@@ -192,6 +198,7 @@
     itemProblem,
     manifestProblems,
     studentMark,
+    differsFromStudent,
     agreement,
     countChanged,
     photosNeedingReview,

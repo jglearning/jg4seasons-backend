@@ -69,10 +69,14 @@ test('일치율은_illegible과_학생표시_없는_칸을_뺀다', () => {
         item(2, { label: 'wrong', written: 'aple', tags: ['student=correct'] }),
         item(3, { label: 'illegible', tags: ['student=correct'] }),
         item(4, { label: 'correct' }),
+        item(5, { label: null, tags: ['student=correct'] }),
       ]),
     ],
   })
   assert.deepEqual(core.agreement(m), { agreed: 1, compared: 2 })
+  assert.equal(core.differsFromStudent(m.photos[0].items[1]), true)
+  assert.equal(core.differsFromStudent(m.photos[0].items[0]), false)
+  assert.equal(core.differsFromStudent(m.photos[0].items[4]), false)
   assert.equal(core.studentMark(item(1, { tags: ['x', 'student=wrong'] })), 'wrong')
   assert.equal(core.studentMark(item(1)), null)
 })
