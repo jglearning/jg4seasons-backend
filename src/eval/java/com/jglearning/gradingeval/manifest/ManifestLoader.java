@@ -1,8 +1,8 @@
 package com.jglearning.gradingeval.manifest;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -25,6 +26,9 @@ public final class ManifestLoader {
 
     private static final Set<String> SECTIONS = Set.of("A", "B", "C", "D");
 
+    /** 운영 제출과 같은 형식만. 그 밖의 형식은 축소(ImageIO)나 모델 요청에서 실행 중에 실패 */
+    private static final Pattern IMAGE_FILE = Pattern.compile("(?i).+\\.(jpe?g|png)");
+
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
@@ -37,8 +41,14 @@ public final class ManifestLoader {
         EvalManifest manifest = parse(setDir.resolve(FILE_NAME));
         checkSet(manifest);
         List<EvalManifest.Photo> photos = manifest.photos();
+        Map<String, Integer> firstIndex = new HashMap<>();
         for (int i = 0; i < photos.size(); i++) {
             checkPhoto(i + 1, photos.get(i));
+            // 같은 파일이 두 번이면 칸이 지표에 두 번 들어가고, 같은 칸 비교는 모델을 다 부른 뒤에 실패
+            Integer first = firstIndex.putIfAbsent(photos.get(i).file(), i + 1);
+            if (first != null) {
+                throw new ManifestException(at(i + 1, photos.get(i)) + ": 같은 파일이 " + first + "번 사진에도 있음");
+            }
         }
         for (int i = 0; i < photos.size(); i++) {
             if (!Files.isRegularFile(setDir.resolve(photos.get(i).file()))) {
@@ -56,8 +66,10 @@ public final class ManifestLoader {
         byte[] bytes;
         try {
             bytes = Files.readAllBytes(file);
+        } catch (NoSuchFileException e) {
+            throw new ManifestException("manifest.json 없음: " + file, e);
         } catch (IOException e) {
-            throw new UncheckedIOException("manifest를 읽지 못함: " + file, e);
+            throw new ManifestException("manifest를 읽지 못함: " + file, e);
         }
         try {
             return JSON.readValue(bytes, EvalManifest.class);
@@ -92,6 +104,9 @@ public final class ManifestLoader {
             throw new ManifestException(index + "번 사진: file 없음");
         }
         String at = at(index, photo);
+        if (!IMAGE_FILE.matcher(photo.file()).matches()) {
+            throw new ManifestException(at + ": jpg·jpeg·png만");
+        }
         if (photo.section() == null || !SECTIONS.contains(photo.section())) {
             throw new ManifestException(at + ": 영역은 A·B·C·D 중 하나(" + photo.section() + ")");
         }

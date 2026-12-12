@@ -190,6 +190,34 @@ class ManifestLoaderTest {
     }
 
     @Test
+    void 같은_사진_파일이_두_번이면_거부() throws IOException {
+        photoOf(1).put("file", "b1.jpg");
+
+        assertRejected("2번 사진(b1.jpg): 같은 파일이 1번 사진에도 있음");
+    }
+
+    @Test
+    void 사진_확장자가_jpg_jpeg_png가_아니면_거부() throws IOException {
+        photoOf(0).put("file", "b1.heic");
+
+        assertRejected("1번 사진(b1.heic): jpg·jpeg·png만");
+    }
+
+    @Test
+    void 확장자는_대소문자를_가리지_않는다() throws IOException {
+        photoOf(0).put("file", "b1.JPEG");
+
+        assertThat(load().photos().getFirst().file()).isEqualTo("b1.JPEG");
+    }
+
+    @Test
+    void manifest_파일이_없으면_manifest_오류() {
+        assertThatThrownBy(() -> ManifestLoader.load(dir))
+                .isInstanceOf(ManifestException.class)
+                .hasMessageContaining("manifest.json 없음");
+    }
+
+    @Test
     void 사진이_없으면_거부() throws IOException {
         replacePhotos();
 
