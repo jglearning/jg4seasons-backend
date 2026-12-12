@@ -16,6 +16,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,7 @@ public final class GradingEvalMain {
         return run(args, env, clock, err, GradingEvalMain::anthropicReader);
     }
 
-    /** 종료 코드: 0 성공, 1 결과는 저장했지만 비교 실패·성공한 사진 0장, 2 모델 호출 전 검사 실패(비용 없음), 3 설정 오류로 멈춤 */
+    /** 종료 코드: 0 성공, 1 결과는 저장했지만 비교 실패·어느 회차라도 성공한 사진 0장·흔들림 비교 칸 0개, 2 모델 호출 전 검사 실패(비용 없음), 3 설정 오류로 멈춤 */
     static int run(String[] args, Map<String, String> env, Clock clock, PrintStream err, ReaderFactory readers) {
         Map<String, String> opts;
         RunOptions options;
@@ -136,8 +137,7 @@ public final class GradingEvalMain {
         System.out.println("결과: " + runDir.toAbsolutePath());
         Comparison comparison = null;
         int code = 0;
-        if (result.photos().stream().allMatch(photo -> photo.failure() != null)) {
-            err.println("읽기에 성공한 사진 없음(결과는 저장함). 사진별 실패 종류는 결과 표에");
+        if (readFailures(result, err)) {
             code = 1;
         }
         if (previous != null) {
@@ -191,6 +191,37 @@ public final class GradingEvalMain {
         if (!opts.containsKey(flag)) {
             throw new IllegalArgumentException(flag + " 필요");
         }
+    }
+
+    /**
+     * 회차별 읽기 실패를 알림. 결과 표에만 두면 뒤 회차가 모두 실패해 반복의 목적(흔들림)을 못 이뤄도 종료 코드 0으로 끝남
+     *
+     * @return 어느 회차라도 읽기에 성공한 사진이 없거나 흔들림을 비교할 칸이 없으면 true(종료 코드 1)
+     */
+    private static boolean readFailures(RunResult result, PrintStream err) {
+        RunRecord r = result.record();
+        int photos = result.photos().size();
+        List<Map<String, String>> failedByPass = new ArrayList<>();
+        failedByPass.add(r.failedPhotos());
+        r.extraPasses().forEach(pass -> failedByPass.add(pass.failedPhotos()));
+        boolean repeated = failedByPass.size() > 1;
+        boolean failed = false;
+        for (int n = 1; n <= failedByPass.size(); n++) {
+            int count = failedByPass.get(n - 1).size();
+            String prefix = repeated ? n + "회차 " : "";
+            if (repeated) {
+                err.println(prefix + "읽기 실패 " + count + "/" + photos + "장");
+            }
+            if (photos > 0 && count == photos) {
+                err.println(prefix + "읽기에 성공한 사진 없음(결과는 저장함). 사진별 실패 종류는 결과 표에");
+                failed = true;
+            }
+        }
+        if (result.stability() != null && result.stability().comparedCells() == 0) {
+            err.println("흔들림: 비교할 칸 없음(결과는 저장함). 결과 표 반복 실행 절 참고");
+            failed = true;
+        }
+        return failed;
     }
 
     /** 숫자가 아니어도 범위 밖과 같은 문구(parseInt 기본 문구는 "For input string") */
