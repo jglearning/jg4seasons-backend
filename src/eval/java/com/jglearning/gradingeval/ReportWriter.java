@@ -175,23 +175,12 @@ public final class ReportWriter {
         }
         md.append("- ").append(RESIZE_NOTE).append("\n\n");
 
-        if (result.repeat() != null) {
-            md.append("## 반복 실행\n\n- 같은 버전 두 번 실행: 결과가 달라진 칸 ")
-                    .append(result.repeat().changedResult())
-                    .append('\n');
-            RunRecord.PassRecord second = r.secondPass();
-            md.append("- 두 번째 실행: 응답 모델 ")
-                    .append(models(second.modelsByPhotoCount()))
-                    .append(" · 프롬프트 ")
-                    .append(second.promptVersion())
-                    .append(" · 읽기 실패 ")
-                    .append(second.failedPhotos().size())
-                    .append("장");
-            if (!second.failedPhotos().isEmpty()) {
-                md.append('(').append(kinds(second.failedPhotos())).append(')');
-            }
-            md.append("\n\n");
-            comparison(md, result.repeat());
+        if (result.stability() != null) {
+            md.append("## 반복 실행\n\n- 흔들리는 칸 ")
+                    .append(result.stability().unstable().size())
+                    .append('(')
+                    .append(result.stability().passes())
+                    .append("회 실행)\n\n");
         }
         if (previous != null) {
             md.append("## 이전 실행과 같은 칸 비교\n\n");

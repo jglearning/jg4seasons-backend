@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jglearning.gradingeval.compare.Comparison;
 import com.jglearning.gradingeval.compare.CorrectedCell;
 import com.jglearning.gradingeval.compare.RunLabel;
+import com.jglearning.gradingeval.compare.Stability;
+import com.jglearning.gradingeval.compare.UnstableCell;
 import com.jglearning.gradingeval.manifest.Label;
 import com.jglearning.gradingeval.metrics.CellOutcome;
 import com.jglearning.gradingeval.metrics.Metrics;
@@ -75,8 +77,7 @@ class ReportWriterTest {
 
     @Test
     void 반복_실행과_이전_실행_비교에_모델_프롬프트_버전과_고쳐_읽기() {
-        Comparison repeat = new Comparison(
-                new RunLabel("m", "v1"), new RunLabel("m", "v1"), 0, 0, 2, 0, 1, 0, 0, List.of(), Set.of());
+        Stability repeat = new Stability(2, 2, Set.of(), List.of(unstable()), 0, 0, 0, 1);
         Comparison previous = new Comparison(
                 new RunLabel("model-a", "v1"),
                 new RunLabel("model-b", "v2"),
@@ -92,8 +93,7 @@ class ReportWriterTest {
 
         String md = ReportWriter.render(result(Purpose.SMOKE, repeat), previous);
 
-        assertThat(md).contains("같은 버전 두 번 실행: 결과가 달라진 칸 1");
-        assertThat(md).contains("두 번째 실행: 응답 모델 m-2 1장 · 프롬프트 v1 · 읽기 실패 1장(TIMEOUT 1)");
+        assertThat(md).contains("흔들리는 칸 1(2회 실행)");
         assertThat(md).contains("A = model-a · 프롬프트 v1, B = model-b · 프롬프트 v2");
         assertThat(md).contains("정답 쪽으로 고쳐 읽음: A 1 · B 2");
         assertThat(md).contains("| b1.jpg | B | 7 | zoon | soon |");
@@ -102,7 +102,7 @@ class ReportWriterTest {
 
     // --- 도우미 ---
 
-    private static RunResult result(Purpose purpose, Comparison repeat) {
+    private static RunResult result(Purpose purpose, Stability repeat) {
         RunRecord record = new RunRecord(
                 "requested",
                 Map.of("m-1", 3),
@@ -123,12 +123,28 @@ class ReportWriterTest {
                 4,
                 1,
                 Map.of("x1.jpg", "REFUSED"),
-                repeat == null ? null : new RunRecord.PassRecord(Map.of("m-2", 1), "v1", Map.of("b1.jpg", "TIMEOUT")),
+                repeat == null
+                        ? List.of()
+                        : List.of(new RunRecord.PassRecord(2, Map.of("m-2", 1), "v1", Map.of("b1.jpg", "TIMEOUT"))),
                 "2026-12-12T10:00:00Z");
         List<PhotoRow> photos = List.of(
                 new PhotoRow("b1.jpg", "B", List.of("page=9"), 2, 1, "m-1", null),
                 new PhotoRow("x1.jpg", "B", List.of("page=9"), 0, 0, null, "REFUSED"));
-        return new RunResult(record, CELLS, Metrics.compute(CELLS), repeat, photos);
+        List<PassResult> extras =
+                repeat == null ? List.of() : List.of(new PassResult(2, CELLS, Metrics.compute(CELLS), photos));
+        return new RunResult(record, CELLS, Metrics.compute(CELLS), photos, extras, repeat);
+    }
+
+    private static UnstableCell unstable() {
+        return new UnstableCell(
+                "b1.jpg",
+                "B",
+                1,
+                Label.CORRECT,
+                "cake",
+                List.of("cake", "cove"),
+                List.of(AnswerResult.CORRECT, AnswerResult.WRONG),
+                1);
     }
 
     private static CellOutcome cell(
