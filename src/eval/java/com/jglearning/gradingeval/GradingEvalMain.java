@@ -22,8 +22,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 실행: {@code ./gradlew gradingEval -PevalArgs="--set <dir> --out <dir> --purpose smoke|baseline --price-in <n>
- * --price-out <n> [--resize 1600|none] [--model <id>] [--repeat 1|2] [--compare <runDir>]"}.
+ * 실행: {@code ./gradlew gradingEval --args='--set <dir> --out <dir> --purpose smoke|baseline --price-in <n>
+ * --price-out <n> [--resize 1600|none] [--model <id>] [--repeat 1|2] [--compare <runDir>]'}. 경로에 공백이 있으면 큰따옴표로 감쌈.
  *
  * <p>키는 환경 변수 {@code JG4SEASONS_LLM_API_KEY}(운영과 같은 이름). 인자·키·manifest·비교 대상·사진·결과 폴더 검사가 모두 통과한 뒤에만 모델을 부름.
  * 호출 뒤에는 칸 결과를 먼저 저장하고 비교·결과 표를 씀. 요청은 운영과 같음(제한 시간 30초, SDK 재시도 0, effort low, 프롬프트 운영 파일).

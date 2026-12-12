@@ -81,12 +81,11 @@ sourceSets.test {
 	runtimeClasspath += eval.output
 }
 
-// 실행: ./gradlew gradingEval -PevalArgs="--set <dir> --out <dir> ..." (어떤 작업도 이 작업에 의존하지 않는다 — build·CI에서 돌지 않음)
+// 실행: ./gradlew gradingEval --args='--set "<dir>" --out <dir> ...' (JavaExec 기본 --args라 따옴표 안 공백 유지. 어떤 작업도 이 작업에 의존하지 않는다 — build·CI에서 돌지 않음)
 tasks.register<JavaExec>("gradingEval") {
 	description = "단어시험 채점 평가셋 실행(모델 호출, 비용 발생)"
 	classpath = eval.runtimeClasspath
 	mainClass = "com.jglearning.gradingeval.GradingEvalMain"
-	args((gradle.startParameter.projectProperties["evalArgs"] ?: "").split(" ").filter { it.isNotBlank() })
 }
 
 // 이미지(Dockerfile)가 이 이름으로 받는다. 실행할 수 없는 plain jar는 만들지 않는다

@@ -78,7 +78,7 @@
 
 ```bash
 export JG4SEASONS_LLM_API_KEY=...   # 운영과 같은 이름
-./gradlew gradingEval -PevalArgs="--set <평가셋 폴더> --out <결과 폴더> --purpose smoke --price-in 3 --price-out 15"
+./gradlew gradingEval --args='--set "<평가셋 폴더>" --out <결과 폴더> --purpose smoke --price-in 3 --price-out 15'
 ```
 
 | 인자 | 뜻 |
