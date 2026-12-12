@@ -177,11 +177,31 @@ class SystemWordTestSettingsTest {
         assertThat(on).hasStatus(400);
         assertThat(on).bodyJson().extractingPath("$.errors[0].field").isEqualTo("classIds");
         assertThat(on).bodyJson().extractingPath("$.detail").isEqualTo("단어시험을 쓸 반을 하나 이상 골라 주세요");
+        assertThat(savedSettings()).isNull();
+        assertThat(audits()).isZero();
 
         MvcTestResult off = put(operator(), academyId, "{\"enabled\":false,\"grading\":\"self\",\"classIds\":[]}");
         assertThat(off).hasStatusOk();
         assertThat(off).bodyJson().extractingPath("$.enabled").isEqualTo(false);
         assertThat(off).bodyJson().extractingPath("$.classIds").asArray().isEmpty();
+    }
+
+    @Test
+    void 끄면서_보낸_반은_그대로_남고_학생은_막힌다() {
+        MvcTestResult off =
+                put(operator(), academyId, "{\"enabled\":false,\"grading\":\"self\",\"classIds\":[" + classA + "]}");
+
+        assertThat(off).hasStatusOk();
+        assertThat(off).bodyJson().extractingPath("$.enabled").isEqualTo(false);
+        assertThat(off).bodyJson().extractingPath("$.classIds").asArray().containsExactly((int) classA);
+        assertThat(jdbc.queryForObject(
+                        "select cast(json_extract(settings, '$.wordTest.classIds') as char) from academy where id = ?",
+                        String.class,
+                        academyId))
+                .isEqualTo("[" + classA + "]");
+        MvcTestResult student = studentLessons(studentA);
+        assertThat(student).hasStatus(404);
+        assertThat(student).bodyJson().extractingPath("$.code").isEqualTo("FEATURE_DISABLED");
     }
 
     @Test
@@ -208,6 +228,16 @@ class SystemWordTestSettingsTest {
         assertThat(added).bodyJson().extractingPath("$.errors[0].field").isEqualTo("classIds");
         assertThat(added).bodyJson().extractingPath("$.detail").isEqualTo("진행 중인 반만 새로 고를 수 있어요");
         assertThat(savedSettings()).isNull();
+
+        // 보관 반도 진행 중이 아니다(화면 목록에는 없지만 직접 보낸 요청)
+        MvcTestResult archived = put(
+                operator(),
+                academyId,
+                "{\"enabled\":true,\"grading\":\"self\",\"classIds\":[" + classA + "," + classD + "]}");
+        assertThat(archived).hasStatus(400);
+        assertThat(archived).bodyJson().extractingPath("$.errors[0].field").isEqualTo("classIds");
+        assertThat(savedSettings()).isNull();
+        assertThat(audits()).isZero();
     }
 
     @Test
@@ -220,6 +250,49 @@ class SystemWordTestSettingsTest {
                 "{\"enabled\":true,\"grading\":\"ai\",\"classIds\":[" + classA + "," + classC + "]}");
         assertThat(kept).hasStatusOk();
         assertThat(kept).bodyJson().extractingPath("$.classIds").asArray().containsExactly((int) classA, (int) classC);
+        assertThat(kept).bodyJson().extractingPath("$.grading").isEqualTo("ai");
+        assertThat(jdbc.queryForObject(
+                        "select json_unquote(json_extract(settings, '$.wordTest.grading')) from academy where id = ?",
+                        String.class,
+                        academyId))
+                .isEqualTo("ai");
+    }
+
+    @Test
+    void 응답_classes는_바꾼_뒤_목록으로_거른다() {
+        // 끝난 반 C를 목록에서 빼면 응답 체크 목록에서도 빠진다(화면은 응답을 그대로 다시 그림)
+        settings(
+                "{\"features\":{\"wordTest\":true},\"wordTest\":{\"grading\":\"self\",\"classIds\":[" + classC + "]}}");
+
+        MvcTestResult result =
+                put(operator(), academyId, "{\"enabled\":true,\"grading\":\"self\",\"classIds\":[" + classA + "]}");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.classes[*].id")
+                .asArray()
+                .containsExactly((int) classA, (int) classB);
+    }
+
+    @Test
+    void 같은_값으로_두_번_보내도_감사는_두_건() {
+        String body = "{\"enabled\":true,\"grading\":\"self\",\"classIds\":[" + classA + "]}";
+        assertThat(put(operator(), academyId, body)).hasStatusOk();
+        assertThat(put(operator(), academyId, body)).hasStatusOk();
+
+        assertThat(audits()).isEqualTo(2);
+        String lastBefore = jdbc.queryForObject(
+                "select cast(json_extract(detail, '$.before') as char) from audit_log where academy_id = ?"
+                        + " and action = 'WORD_TEST_SETTINGS_SET' order by id desc limit 1",
+                String.class,
+                academyId);
+        String lastAfter = jdbc.queryForObject(
+                "select cast(json_extract(detail, '$.after') as char) from audit_log where academy_id = ?"
+                        + " and action = 'WORD_TEST_SETTINGS_SET' order by id desc limit 1",
+                String.class,
+                academyId);
+        assertThat(lastBefore).isEqualTo(lastAfter);
     }
 
     @Test
