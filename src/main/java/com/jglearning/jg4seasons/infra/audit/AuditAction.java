@@ -21,5 +21,7 @@ public enum AuditAction {
     /** 교사·관리자가 반 화면에서 미리보기 학생으로 들어가기(ADR 0047, 대상 = 반, detail 없음) */
     PREVIEW_ENTER,
     /** 미리보기 학생 처음부터 다시(새 미리보기 학생으로 교체 후 들어가기, 대상 = 반, detail 없음) */
-    PREVIEW_RESET
+    PREVIEW_RESET,
+    /** 운영자 학원 단어시험 설정 바꾸기(#142, 대상 = 학원, detail에 전·후 enabled·grading·classIds — 학원 전체는 classIds null) */
+    WORD_TEST_SETTINGS_SET
 }

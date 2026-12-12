@@ -1508,6 +1508,92 @@
         "tags" : [ "system-academy-controller" ]
       }
     },
+    "/api/v1/system/academies/{id}/word-test" : {
+      "get" : {
+        "description" : "켜기(features.wordTest)·채점 방식(wordTest.grading, 없으면 self)·쓸 반(wordTest.classIds, null = 학원 전체)과 고를 수 있는 반 목록. 없는 학원 404",
+        "operationId" : "getWordTestSettings",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WordTestSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "학원 단어시험 설정",
+        "tags" : [ "system-academy-controller" ]
+      },
+      "put" : {
+        "description" : "세 칸 통째로. classIds null(학원 전체) 400, enabled true인데 빈 목록 400, 그 학원 반이 아닌 id 404, 지금 목록에 없던 반을 새로 넣을 때 진행 중이 아니면 400 — 모두 아무것도 바뀌지 않는다. 이미 목록에 있던 끝난 반은 그대로 둘 수 있다. 채점 방식을 바꾸면 새 제출부터 적용되고 이미 낸 제출은 그때 방식 그대로. 학생·교사 경로에는 다음 요청부터 반영. 응답은 GET과 같다. 감사 기록 WORD_TEST_SETTINGS_SET(전·후 값). 없는 학원 404. X-CSRF 필요",
+        "operationId" : "setWordTestSettings",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WordTestSettingsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WordTestSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "학원 단어시험 설정 바꾸기",
+        "tags" : [ "system-academy-controller" ]
+      }
+    },
     "/api/v1/talk/config" : {
       "get" : {
         "description" : "시작 화면 재료: 구독 여부, 레벨, 시간 제한, 오늘 남은 횟수, 주제 카드, 오늘 회차 단어. 구독이 없으면 200에 entitled false(lessonWords는 빈 배열). 학원 기능·학생 허용(ADR 0040) 꺼짐 404 FEATURE_DISABLED(진입 버튼을 숨길 신호), 반이 없으면 404 NOT_FOUND",
@@ -6672,6 +6758,86 @@
           }
         },
         "required" : [ "confirming", "submitted" ]
+      },
+      "WordTestSettingsClass" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "반 상태. 진행 중(active)이 아닌 반은 새로 고를 수 없다",
+            "enum" : [ "active", "finished", "archived" ]
+          },
+          "studentCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "지금 소속 학생 수"
+          }
+        },
+        "required" : [ "id", "name", "status", "studentCount" ]
+      },
+      "WordTestSettingsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "classIds" : {
+            "type" : "array",
+            "description" : "단어시험을 쓸 반 id, 0~200개. null 불가(학원 전체로 바꾸는 길 없음). enabled true면 1개 이상. 같은 id는 한 번으로. 그 학원 반이 아닌 id가 있으면 404, 지금 목록에 없던 반을 새로 넣을 때 진행 중이 아니면 400 — 둘 다 아무것도 바뀌지 않는다",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64",
+              "exclusiveMinimum" : 0
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "학원 단어시험 켜기(features.wordTest)"
+          },
+          "grading" : {
+            "type" : "string",
+            "description" : "채점 방식. 바꾸면 새 제출부터 적용되고 이미 낸 제출은 그때 방식 그대로",
+            "enum" : [ "self", "ai" ],
+            "pattern" : "^(self|ai)$"
+          }
+        },
+        "required" : [ "classIds", "enabled", "grading" ]
+      },
+      "WordTestSettingsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "classIds" : {
+            "type" : [ "array", "null" ],
+            "description" : "단어시험을 쓸 반 id, 오름차순. null = 학원 전체(예전 설정 — 이 API로는 만들 수 없다). 빈 배열 = 아무 반도 아님",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "classes" : {
+            "type" : "array",
+            "description" : "고를 수 있는 반: 진행 중 반 전부 + classIds에 있는 반(끝난 반 포함), id 순. 보관 반은 classIds에 없으면 빠진다",
+            "items" : {
+              "$ref" : "#/components/schemas/WordTestSettingsClass"
+            }
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "학원 단어시험 켜기(features.wordTest)"
+          },
+          "grading" : {
+            "type" : "string",
+            "description" : "채점 방식. 설정이 없으면 self",
+            "enum" : [ "self", "ai" ]
+          }
+        },
+        "required" : [ "classIds", "classes", "enabled", "grading" ]
       },
       "WordTestSubmission" : {
         "type" : "object",

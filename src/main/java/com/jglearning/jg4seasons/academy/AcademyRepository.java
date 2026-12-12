@@ -20,7 +20,7 @@ interface AcademyRepository extends Repository<Academy, Long> {
 
     Academy save(Academy academy);
 
-    /** 운영자 학원 만들기: slug 유일 키 위반을 이 자리에서 드러내려고 바로 flush */
+    /** 운영자 학원 만들기: slug 유일 키 위반을 이 자리에서 드러내려고 바로 flush. 단어시험 설정 쓰기: 같은 트랜잭션의 다음 읽기가 바뀐 값을 보게 */
     Academy saveAndFlush(Academy academy);
 
     /** 운영자 학원 목록 */
