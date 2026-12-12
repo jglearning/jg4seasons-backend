@@ -70,9 +70,35 @@ spotless {
 	}
 }
 
+// 단어시험 채점 평가 도구(이슈 #144). 운영 코드(main)를 쓰지만 운영 jar에는 들어가지 않는다.
+// 순수 로직은 test가 eval 출력을 클래스패스에 받아 CI에서 시험, 실행은 gradingEval 작업으로만
+val eval = sourceSets.create("eval") {
+	compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+	runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
+}
+sourceSets.test {
+	compileClasspath += eval.output
+	runtimeClasspath += eval.output
+}
+
+// 실행: ./gradlew gradingEval --args='--set "<dir>" --out <dir> ...' (JavaExec 기본 --args라 따옴표 안 공백 유지. 어떤 작업도 이 작업에 의존하지 않는다 — build·CI에서 돌지 않음)
+tasks.register<JavaExec>("gradingEval") {
+	description = "단어시험 채점 평가셋 실행(모델 호출, 비용 발생)"
+	classpath = eval.runtimeClasspath
+	mainClass = "com.jglearning.gradingeval.GradingEvalMain"
+}
+
 // 이미지(Dockerfile)가 이 이름으로 받는다. 실행할 수 없는 plain jar는 만들지 않는다
 tasks.bootJar {
 	archiveFileName = "app.jar"
+	// 평가 코드가 운영 jar에 섞이면 빌드 실패(CI 포함 매 빌드 확인)
+	doLast {
+		// archiveFile은 작업이 끝나기 전에 읽을 수 없어(Gradle 9) 출력 파일로 연다
+		val leaked = zipTree(outputs.files.singleFile).matching { include("**/com/jglearning/gradingeval/**") }.files
+		if (leaked.isNotEmpty()) {
+			throw GradleException("운영 jar에 평가 코드가 들어감: ${leaked.size}개")
+		}
+	}
 }
 
 tasks.jar {

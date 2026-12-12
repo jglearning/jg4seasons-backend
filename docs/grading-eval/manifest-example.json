@@ -1,0 +1,37 @@
+{
+  "setName": "example",
+  "setVersion": 2,
+  "confirmed": true,
+  "revisions": [
+    { "version": 1, "changedItems": 0, "reason": "first labels" },
+    { "version": 2, "changedItems": 1, "reason": "photo-b-01 no 2 relabeled after a second look" }
+  ],
+  "photos": [
+    {
+      "file": "photo-b-01.jpg",
+      "lessonCode": "L0-B0-01",
+      "section": "B",
+      "studentId": "anon-01",
+      "split": "DEV",
+      "tags": ["page=9"],
+      "items": [
+        { "no": 1, "answer": "apple", "accepted": [], "hint": null, "label": "correct", "written": null, "tags": [] },
+        { "no": 2, "answer": "river", "accepted": [], "hint": null, "label": "wrong", "written": "rivr", "tags": ["misspelled"] },
+        { "no": 3, "answer": "garden", "accepted": [], "hint": "g", "label": "correct", "written": "arden", "tags": [] },
+        { "no": 4, "answer": "gray", "accepted": ["grey"], "hint": null, "label": "blank", "written": null, "tags": [] },
+        { "no": 5, "answer": "be good at", "accepted": [], "hint": "b… g… a…", "label": "illegible", "written": null, "tags": [] }
+      ]
+    },
+    {
+      "file": "photo-c-01.jpg",
+      "lessonCode": "L0-B0-01",
+      "section": "C",
+      "studentId": "anon-02",
+      "split": "TEST",
+      "tags": [],
+      "items": [
+        { "no": 1, "answer": "cake", "accepted": [], "hint": null, "label": "correct", "written": null, "tags": [] }
+      ]
+    }
+  ]
+}
