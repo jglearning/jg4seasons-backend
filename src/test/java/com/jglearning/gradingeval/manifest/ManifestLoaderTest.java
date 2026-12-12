@@ -39,10 +39,10 @@ class ManifestLoaderTest {
                                 "B",
                                 "s-1",
                                 "DEV",
-                                item(1, "different", null, "correct", null),
-                                item(2, "top", null, "wrong", "tap"),
-                                item(3, "ground", "g", "correct", "round")),
-                        photo("c1.jpg", "C", "s-2", "TEST", item(1, "lake", null, "blank", null)))));
+                                item(1, "pleasant", null, "correct", null),
+                                item(2, "cup", null, "wrong", "cap"),
+                                item(3, "gravel", "g", "correct", "ravel")),
+                        photo("c1.jpg", "C", "s-2", "TEST", item(1, "cake", null, "blank", null)))));
     }
 
     @Test
@@ -63,9 +63,9 @@ class ManifestLoaderTest {
         assertThat(b.tags()).isEmpty();
         assertThat(b.items())
                 .containsExactly(
-                        new EvalManifest.Item(1, "different", List.of(), null, Label.CORRECT, null, List.of()),
-                        new EvalManifest.Item(2, "top", List.of(), null, Label.WRONG, "tap", List.of()),
-                        new EvalManifest.Item(3, "ground", List.of(), "g", Label.CORRECT, "round", List.of()));
+                        new EvalManifest.Item(1, "pleasant", List.of(), null, Label.CORRECT, null, List.of()),
+                        new EvalManifest.Item(2, "cup", List.of(), null, Label.WRONG, "cap", List.of()),
+                        new EvalManifest.Item(3, "gravel", List.of(), "g", Label.CORRECT, "ravel", List.of()));
         assertThat(loaded.photos().get(1).items().getFirst().label()).isEqualTo(Label.BLANK);
     }
 
@@ -76,7 +76,7 @@ class ManifestLoaderTest {
         assertThat(items).hasSize(3);
         assertThat(items.get(2).id()).isEqualTo(3);
         assertThat(items.get(2).no()).isEqualTo(3);
-        assertThat(items.get(2).answer()).isEqualTo("ground");
+        assertThat(items.get(2).answer()).isEqualTo("gravel");
         assertThat(items.get(2).hint()).isEqualTo("g");
         assertThat(items.get(2).prompt()).isEmpty();
     }
@@ -97,7 +97,7 @@ class ManifestLoaderTest {
 
     @Test
     void blank_illegible에_written이_있으면_거부() throws IOException {
-        itemOf(1, 0).put("written", "lake");
+        itemOf(1, 0).put("written", "cake");
 
         assertRejected("2번 사진(c1.jpg) 1번: blank에는 written을 쓰지 않음");
     }
@@ -111,14 +111,14 @@ class ManifestLoaderTest {
 
     @Test
     void D_영역의_첫_글자_hint도_인쇄된_글자_문항() throws IOException {
-        replacePhotos(photo("d1.jpg", "D", "s-1", "DEV", item(1, "importance", "i (중요성 · 명)", "correct", null)));
+        replacePhotos(photo("d1.jpg", "D", "s-1", "DEV", item(1, "kindness", "k (친절 · 명)", "correct", null)));
 
         assertRejected("1번 사진(d1.jpg) 1번: 인쇄된 글자가 있는 문항은 correct에도 written 필수");
     }
 
     @Test
     void A_영역의_품사_hint는_인쇄된_글자_문항이_아니다() throws IOException {
-        replacePhotos(photo("a1.jpg", "A", "s-1", "DEV", item(1, "정오", "명", "correct", null)));
+        replacePhotos(photo("a1.jpg", "A", "s-1", "DEV", item(1, "사과", "명", "correct", null)));
 
         assertThat(load().photos().getFirst().items().getFirst().written()).isNull();
     }

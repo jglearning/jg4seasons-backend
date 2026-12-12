@@ -30,7 +30,7 @@
       "split": "TEST",
       "tags": [],
       "items": [
-        { "no": 1, "answer": "lake", "accepted": [], "hint": null, "label": "correct", "written": null, "tags": [] }
+        { "no": 1, "answer": "cake", "accepted": [], "hint": null, "label": "correct", "written": null, "tags": [] }
       ]
     }
   ]

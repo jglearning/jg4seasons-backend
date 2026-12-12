@@ -17,10 +17,10 @@ import org.junit.jupiter.api.Test;
 class ReportWriterTest {
 
     private static final List<CellOutcome> CELLS = List.of(
-            cell("b1.jpg", "B", 1, Label.CORRECT, null, "lake", null, "love", AnswerResult.WRONG),
-            cell("b1.jpg", "B", 2, Label.CORRECT, "round", "ground", "g", "round", AnswerResult.CORRECT),
-            cell("d1.jpg", "D", 1, Label.CORRECT, "andy", "sandy", "s (모래로 덮인 · 형)", "andy", AnswerResult.WRONG),
-            cell("a1.jpg", "A", 1, Label.CORRECT, null, "정오", "명", "정오", AnswerResult.CORRECT));
+            cell("b1.jpg", "B", 1, Label.CORRECT, null, "cake", null, "cove", AnswerResult.WRONG),
+            cell("b1.jpg", "B", 2, Label.CORRECT, "ravel", "gravel", "g", "ravel", AnswerResult.CORRECT),
+            cell("d1.jpg", "D", 1, Label.CORRECT, "indy", "windy", "w (바람 부는 · 형)", "indy", AnswerResult.WRONG),
+            cell("a1.jpg", "A", 1, Label.CORRECT, null, "사과", "명", "사과", AnswerResult.CORRECT));
 
     @Test
     void 동작_확인이면_기준선_아님을_적는다() {
@@ -69,7 +69,7 @@ class ReportWriterTest {
     void 오판정_목록과_토큰_미집계_사진_수() {
         String md = ReportWriter.render(result(Purpose.SMOKE, null), null);
 
-        assertThat(md).contains("| b1.jpg | B | 1 | love | lake | correct | wrong | READ |");
+        assertThat(md).contains("| b1.jpg | B | 1 | cove | cake | correct | wrong | READ |");
         assertThat(md).contains("토큰 미집계 사진 1장(비용 과소)");
     }
 
@@ -87,7 +87,7 @@ class ReportWriterTest {
                 5,
                 1,
                 2,
-                List.of(new CorrectedCell("b1.jpg", "B", 7, "voon", "noon")),
+                List.of(new CorrectedCell("b1.jpg", "B", 7, "zoon", "soon")),
                 Set.of("x1.jpg"));
 
         String md = ReportWriter.render(result(Purpose.SMOKE, repeat), previous);
@@ -96,7 +96,7 @@ class ReportWriterTest {
         assertThat(md).contains("두 번째 실행: 응답 모델 m-2 1장 · 프롬프트 v1 · 읽기 실패 1장(TIMEOUT 1)");
         assertThat(md).contains("A = model-a · 프롬프트 v1, B = model-b · 프롬프트 v2");
         assertThat(md).contains("정답 쪽으로 고쳐 읽음: A 1 · B 2");
-        assertThat(md).contains("| b1.jpg | B | 7 | voon | noon |");
+        assertThat(md).contains("| b1.jpg | B | 7 | zoon | soon |");
         assertThat(md).contains("양쪽에서 뺀 사진: x1.jpg");
     }
 

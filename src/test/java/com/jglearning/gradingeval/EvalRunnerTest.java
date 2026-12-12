@@ -41,16 +41,16 @@ class EvalRunnerTest {
     @Test
     void 사진마다_읽고_판정해_칸_결과를_만든다() throws IOException {
         EvalManifest manifest =
-                manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT), item(2, "noon", Label.CORRECT)));
-        reader.on("b1.jpg", () -> result("m-1", 100, 20, "lake", "voon"));
+                manifest(photo("b1.jpg", "B", item(1, "cake", Label.CORRECT), item(2, "soon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 100, 20, "cake", "zoon"));
 
         RunResult run = runner().run(manifest, dir, options(1));
 
         assertThat(run.cells())
                 .extracting(CellOutcome::no, CellOutcome::read, CellOutcome::result)
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(1, "lake", AnswerResult.CORRECT),
-                        org.assertj.core.groups.Tuple.tuple(2, "voon", AnswerResult.WRONG));
+                        org.assertj.core.groups.Tuple.tuple(1, "cake", AnswerResult.CORRECT),
+                        org.assertj.core.groups.Tuple.tuple(2, "zoon", AnswerResult.WRONG));
         assertThat(run.report().total().metric(Metric.CORRECT_AS_WRONG).numerator())
                 .isEqualTo(1);
         assertThat(run.record().startedAt()).isEqualTo("2026-12-12T10:00:00Z");
@@ -61,9 +61,9 @@ class EvalRunnerTest {
     @Test
     void 읽기_실패_사진은_지표에서_빠지고_건수로_남는다() throws IOException {
         EvalManifest manifest = manifest(
-                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
-                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
-        reader.on("b1.jpg", () -> result("m-1", 100, 20, "lake"));
+                photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "soon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 100, 20, "cake"));
         reader.on("b2.jpg", () -> {
             throw new ReadFailure(ReadFailure.Kind.REFUSED, "거절");
         });
@@ -78,8 +78,8 @@ class EvalRunnerTest {
     @Test
     void 설정_오류는_다음_사진을_읽지_않고_멈춘다() throws IOException {
         EvalManifest manifest = manifest(
-                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
-                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
+                photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "soon", Label.CORRECT)));
         reader.on("b1.jpg", () -> {
             throw new ReadFailure(ReadFailure.Kind.CONFIG, "모델 없음");
         });
@@ -95,10 +95,10 @@ class EvalRunnerTest {
     @Test
     void A_D_사진도_읽지만_지표에는_넣지_않는다() throws IOException {
         EvalManifest manifest = manifest(
-                photo("a1.jpg", "A", item(1, "정오", Label.CORRECT)),
-                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)));
-        reader.on("a1.jpg", () -> result("m-1", 10, 1, "정오"));
-        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake"));
+                photo("a1.jpg", "A", item(1, "사과", Label.CORRECT)),
+                photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)));
+        reader.on("a1.jpg", () -> result("m-1", 10, 1, "사과"));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake"));
 
         RunResult run = runner().run(manifest, dir, options(1));
 
@@ -110,10 +110,10 @@ class EvalRunnerTest {
     @Test
     void 토큰과_비용을_합산한다() throws IOException {
         EvalManifest manifest = manifest(
-                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
-                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
-        reader.on("b1.jpg", () -> result("m-1", 1_000, 200, "lake"));
-        reader.on("b2.jpg", () -> result("m-1", 3_000, 800, "noon"));
+                photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "soon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 1_000, 200, "cake"));
+        reader.on("b2.jpg", () -> result("m-1", 3_000, 800, "soon"));
 
         RunRecord record = runner().run(manifest, dir, options(1)).record();
 
@@ -127,8 +127,8 @@ class EvalRunnerTest {
     @Test
     void 개수가_다른_응답의_토큰도_합산한다() throws IOException {
         EvalManifest manifest =
-                manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT), item(2, "noon", Label.CORRECT)));
-        reader.on("b1.jpg", () -> result("m-1", 500, 50, "lake"));
+                manifest(photo("b1.jpg", "B", item(1, "cake", Label.CORRECT), item(2, "soon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 500, 50, "cake"));
 
         RunRecord record = runner().run(manifest, dir, options(1)).record();
 
@@ -139,7 +139,7 @@ class EvalRunnerTest {
 
     @Test
     void read에서_던진_실패는_토큰_미집계로_표시한다() throws IOException {
-        EvalManifest manifest = manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)));
+        EvalManifest manifest = manifest(photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)));
         reader.on("b1.jpg", () -> {
             throw new ReadFailure(ReadFailure.Kind.TRUNCATED, "잘림");
         });
@@ -153,10 +153,10 @@ class EvalRunnerTest {
     @Test
     void 사진마다_실제_응답_모델을_남긴다() throws IOException {
         EvalManifest manifest = manifest(
-                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
-                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
-        reader.on("b1.jpg", () -> result("model-main", 1, 1, "lake"));
-        reader.on("b2.jpg", () -> result("model-fallback", 1, 1, "noon"));
+                photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "soon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("model-main", 1, 1, "cake"));
+        reader.on("b2.jpg", () -> result("model-fallback", 1, 1, "soon"));
 
         RunResult run = runner().run(manifest, dir, options(1));
 
@@ -170,9 +170,9 @@ class EvalRunnerTest {
     @Test
     void repeat_2면_두_번째_실행과의_달라진_칸_수를_기록한다() throws IOException {
         EvalManifest manifest =
-                manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT), item(2, "noon", Label.CORRECT)));
-        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake", "noon"));
-        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake", "voon"));
+                manifest(photo("b1.jpg", "B", item(1, "cake", Label.CORRECT), item(2, "soon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake", "soon"));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake", "zoon"));
 
         RunResult run = runner().run(manifest, dir, options(2));
 
@@ -180,20 +180,20 @@ class EvalRunnerTest {
         assertThat(run.repeat().changedResult()).isEqualTo(1);
         assertThat(run.record().passes()).isEqualTo(2);
         assertThat(run.record().inputTokens()).isEqualTo(20);
-        assertThat(run.cells().get(1).read()).isEqualTo("noon");
+        assertThat(run.cells().get(1).read()).isEqualTo("soon");
     }
 
     @Test
     void repeat_2면_두_번째_실행의_실패와_응답_모델도_남긴다() throws IOException {
         EvalManifest manifest = manifest(
-                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
-                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
-        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake"));
+                photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "soon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake"));
         reader.on("b1.jpg", () -> {
             throw new ReadFailure(ReadFailure.Kind.TIMEOUT, "느림");
         });
-        reader.on("b2.jpg", () -> result("m-1", 10, 1, "noon"));
-        reader.on("b2.jpg", () -> result("m-2", 10, 1, "noon"));
+        reader.on("b2.jpg", () -> result("m-1", 10, 1, "soon"));
+        reader.on("b2.jpg", () -> result("m-2", 10, 1, "soon"));
 
         RunRecord record = runner().run(manifest, dir, options(2)).record();
 
@@ -205,8 +205,8 @@ class EvalRunnerTest {
 
     @Test
     void repeat_1이면_두_번째_실행_기록이_없다() throws IOException {
-        EvalManifest manifest = manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)));
-        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake"));
+        EvalManifest manifest = manifest(photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake"));
 
         assertThat(runner().run(manifest, dir, options(1)).record().secondPass())
                 .isNull();
@@ -217,18 +217,18 @@ class EvalRunnerTest {
         EvalManifest manifest = manifest(photo(
                 "b1.jpg",
                 "B",
-                item(1, "lake", Label.CORRECT),
-                item(2, "noon", Label.CORRECT),
-                item(3, "top", Label.CORRECT),
-                item(4, "ground", Label.ILLEGIBLE)));
+                item(1, "cake", Label.CORRECT),
+                item(2, "soon", Label.CORRECT),
+                item(3, "cup", Label.CORRECT),
+                item(4, "gravel", Label.ILLEGIBLE)));
         reader.on(
                 "b1.jpg",
                 () -> new ReadResult(
                         List.of(
-                                new ReadItem(1, "lake", false),
-                                new ReadItem(2, "voon", false),
+                                new ReadItem(1, "cake", false),
+                                new ReadItem(2, "zoon", false),
                                 new ReadItem(3, null, true),
-                                new ReadItem(4, "gruond", false)),
+                                new ReadItem(4, "grvael", false)),
                         "m-1",
                         "v1",
                         10,

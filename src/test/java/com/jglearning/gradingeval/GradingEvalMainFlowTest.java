@@ -35,7 +35,7 @@ class GradingEvalMainFlowTest {
     private Path out;
     private final ByteArrayOutputStream err = new ByteArrayOutputStream();
     private int readerCreated;
-    private String readAs = "lake";
+    private String readAs = "cake";
     private ReadFailure.Kind failWith;
 
     @BeforeEach
@@ -107,7 +107,7 @@ class GradingEvalMainFlowTest {
         run(clockAt("2026-12-12T10:00:00Z"), "--resize", "none");
         Path previous = onlyRunDir();
         // 버전을 올리지 않고 라벨을 고침 → 비교는 호출 뒤에야 알 수 있음
-        writeManifest("wrong", "lak");
+        writeManifest("wrong", "cak");
 
         int code = run(clockAt("2026-12-12T11:00:00Z"), "--resize", "none", "--compare", previous.toString());
 
@@ -210,7 +210,7 @@ class GradingEvalMainFlowTest {
         String json = """
                 {"setName":"precheck","setVersion":%d,"confirmed":true,"revisions":[%s],
                  "photos":[{"file":"b1.jpg","lessonCode":"L1-B1-01","section":"B","studentId":"s-1","split":"DEV","tags":[],
-                   "items":[{"no":1,"answer":"lake","accepted":[],"hint":null,"label":"%s","written":%s,"tags":[]}]}]}
+                   "items":[{"no":1,"answer":"cake","accepted":[],"hint":null,"label":"%s","written":%s,"tags":[]}]}]}
                 """.formatted(version, revisions, label, writtenJson);
         Files.writeString(set.resolve("manifest.json"), json);
     }

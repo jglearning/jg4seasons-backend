@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * 답 칸에 인쇄된 글자가 있는 문항(학생이 그 뒤에 이어 씀). B 첫 글자({@code g})·숙어 낱말별 첫 글자({@code b… a… f…}), D 첫 글자와 뜻({@code i (중요성 ·
+ * 답 칸에 인쇄된 글자가 있는 문항(학생이 그 뒤에 이어 씀). B 첫 글자({@code g})·숙어 낱말별 첫 글자({@code b… p… o…}), D 첫 글자와 뜻({@code k (친절 ·
  * 명)}). A의 품사({@code 명})는 답 칸에 인쇄된 글자가 아니라서 제외.
  */
 public final class PrintedHint {

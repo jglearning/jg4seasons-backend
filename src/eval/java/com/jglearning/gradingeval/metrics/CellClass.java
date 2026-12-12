@@ -37,7 +37,7 @@ public record CellClass(
         };
     }
 
-    /** 대소문자·공백 차이는 같다고 봄. 인쇄된 한 글자 문항은 그 글자를 붙여 읽어도 같다고 봄(g + round = ground) */
+    /** 대소문자·공백 차이는 같다고 봄. 인쇄된 한 글자 문항은 그 글자를 붙여 읽어도 같다고 봄(g + ravel = gravel) */
     private static boolean readAsWritten(CellOutcome cell) {
         String read = SpellingJudge.normalize(cell.read());
         String written = SpellingJudge.normalize(cell.referenceWritten());
@@ -56,7 +56,7 @@ public record CellClass(
         if (matchesKey(cell, read)) {
             return true;
         }
-        // 운영 SpellingJudge처럼 인쇄된 한 글자를 붙여서도 봄(g + round = ground)
+        // 운영 SpellingJudge처럼 인쇄된 한 글자를 붙여서도 봄(g + ravel = gravel)
         return PrintedHint.letter(cell.section(), cell.hint())
                 .map(letter -> matchesKey(cell, letter + read))
                 .orElse(false);
