@@ -2,7 +2,6 @@ package com.jglearning.gradingeval.manifest;
 
 import com.jglearning.jg4seasons.content.api.WordTestItem;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * 평가셋 하나(폴더 = 버전): 사진마다 문항 정답 스냅숏과 사람이 확정한 라벨. 검사는 {@link ManifestLoader}.
@@ -57,21 +56,14 @@ public record EvalManifest(
     public record Item(
             int no, String answer, List<String> accepted, String hint, Label label, String written, List<String> tags) {
 
-        /** B 인쇄된 첫 글자(g)·숙어 낱말별 첫 글자(b… a… f…), D 첫 글자와 뜻(i (중요성 · 명)). A 품사(명)는 답 칸에 인쇄된 글자가 아님 */
-        private static final Pattern PRINTED_LETTER = Pattern.compile("[A-Za-z](\\s.*)?");
-
         public Item {
             accepted = copy(accepted);
             tags = copy(tags);
         }
 
-        /** 답 칸에 글자가 인쇄돼 있어 학생이 그 뒤에 이어 쓰는 문항인지(B·D) */
+        /** 답 칸에 글자가 인쇄돼 있어 학생이 그 뒤에 이어 쓰는 문항인지({@link PrintedHint}) */
         public boolean printedHint(String section) {
-            if (hint == null || !("B".equals(section) || "D".equals(section))) {
-                return false;
-            }
-            String h = hint.strip();
-            return PRINTED_LETTER.matcher(h).matches() || h.contains("…");
+            return PrintedHint.isPrinted(section, hint);
         }
     }
 
