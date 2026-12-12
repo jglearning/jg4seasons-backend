@@ -53,6 +53,32 @@ class GradingEvalMainTest {
         assertThat(err.toString(StandardCharsets.UTF_8)).contains("단가");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "6", "abc"})
+    void 반복_횟수가_1에서_5가_아니면_종료(String repeat) {
+        int code = GradingEvalMain.run(
+                new String[] {
+                    "--set",
+                    "s",
+                    "--out",
+                    "o",
+                    "--purpose",
+                    "smoke",
+                    "--price-in",
+                    "3",
+                    "--price-out",
+                    "15",
+                    "--repeat",
+                    repeat
+                },
+                Map.of("JG4SEASONS_LLM_API_KEY", "x"),
+                Clock.systemUTC(),
+                new PrintStream(err, true, StandardCharsets.UTF_8));
+
+        assertThat(code).isEqualTo(2);
+        assertThat(err.toString(StandardCharsets.UTF_8)).contains("--repeat는 1~5: " + repeat);
+    }
+
     @Test
     void 모르는_인자는_종료() {
         int code = GradingEvalMain.run(

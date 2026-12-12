@@ -2,13 +2,20 @@ package com.jglearning.gradingeval;
 
 import com.jglearning.gradingeval.compare.Comparison;
 import com.jglearning.gradingeval.compare.CorrectedCell;
+import com.jglearning.gradingeval.compare.Stability;
+import com.jglearning.gradingeval.compare.UnstableCell;
 import com.jglearning.gradingeval.metrics.Metric;
 import com.jglearning.gradingeval.metrics.Misjudgment;
 import com.jglearning.gradingeval.metrics.Report;
 import com.jglearning.gradingeval.metrics.SectionCount;
+import com.jglearning.jg4seasons.wordtest.grading.AnswerResult;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /** 결과 표(report.md). 숫자는 그대로 보여 주고 해석 문구는 고정 문구만 */
@@ -175,29 +182,161 @@ public final class ReportWriter {
         }
         md.append("- ").append(RESIZE_NOTE).append("\n\n");
 
-        if (result.repeat() != null) {
-            md.append("## 반복 실행\n\n- 같은 버전 두 번 실행: 결과가 달라진 칸 ")
-                    .append(result.repeat().changedResult())
-                    .append('\n');
-            RunRecord.PassRecord second = r.secondPass();
-            md.append("- 두 번째 실행: 응답 모델 ")
-                    .append(models(second.modelsByPhotoCount()))
-                    .append(" · 프롬프트 ")
-                    .append(second.promptVersion())
-                    .append(" · 읽기 실패 ")
-                    .append(second.failedPhotos().size())
-                    .append("장");
-            if (!second.failedPhotos().isEmpty()) {
-                md.append('(').append(kinds(second.failedPhotos())).append(')');
-            }
-            md.append("\n\n");
-            comparison(md, result.repeat());
+        if (result.stability() != null) {
+            repeat(md, result);
         }
         if (previous != null) {
             md.append("## 이전 실행과 같은 칸 비교\n\n");
             comparison(md, previous);
         }
         return md.toString();
+    }
+
+    /**
+     * 반복 실행 절: 실행별 모델·실패, 실행별 B+C 지표와 최소~최대(합산하지 않음), 흔들리는 칸. 대표 지표는 위 1회차 표
+     */
+    private static void repeat(StringBuilder md, RunResult result) {
+        RunRecord r = result.record();
+        Stability s = result.stability();
+        md.append("## 반복 실행\n\n대표 지표는 1회차. 아래는 실행별 값이며 합산하지 않음\n\n");
+        passLine(md, 1, r.modelsByPhotoCount(), r.promptVersion(), r.failedPhotos());
+        for (RunRecord.PassRecord pass : r.extraPasses()) {
+            passLine(md, pass.pass(), pass.modelsByPhotoCount(), pass.promptVersion(), pass.failedPhotos());
+        }
+        md.append('\n');
+
+        List<Report> reports = new ArrayList<>();
+        reports.add(result.report());
+        result.extraPasses().forEach(p -> reports.add(p.report()));
+        md.append("### 실행별 지표(").append(Report.TOTAL).append(")\n\n| 지표 |");
+        for (int n = 1; n <= reports.size(); n++) {
+            md.append(' ').append(n).append("회 |");
+        }
+        md.append(" 최소 ~ 최대 |\n|---|");
+        md.append("---|".repeat(reports.size() + 1)).append('\n');
+        for (Metric m : result.report().total().metrics()) {
+            md.append("| ").append(m.name()).append(" |");
+            List<Double> rates = new ArrayList<>();
+            for (Report report : reports) {
+                Metric same = report.total().metrics().stream()
+                        .filter(x -> x.name().equals(m.name()))
+                        .findFirst()
+                        .orElseThrow();
+                if (same.status() == Metric.Status.NOT_MEASURABLE) {
+                    md.append(" - |");
+                } else {
+                    rates.add(same.rate());
+                    // 회차마다 읽기 실패 사진이 달라 분모가 다를 수 있음. 적은 사진으로 낸 비율이 같은 조건 값처럼 보이지 않게
+                    md.append(' ')
+                            .append(pct(same.rate()))
+                            .append(" (")
+                            .append(same.numerator())
+                            .append('/')
+                            .append(same.denominator())
+                            .append(") |");
+                }
+            }
+            if (rates.isEmpty()) {
+                md.append(" - |\n");
+            } else {
+                md.append(' ')
+                        .append(pct(Collections.min(rates)))
+                        .append(" ~ ")
+                        .append(pct(Collections.max(rates)))
+                        .append(" |\n");
+            }
+        }
+        md.append('\n');
+
+        md.append("### 흔들리는 칸\n\n");
+        if (!s.excludedPhotos().isEmpty()) {
+            md.append("- 흔들림 계산에서 뺀 사진: ")
+                    .append(String.join(", ", new TreeSet<>(s.excludedPhotos())))
+                    .append('\n');
+        }
+        if (s.comparedCells() == 0) {
+            // 뺀 사진이 없으면 원인은 읽기 실패가 아니라 평가셋(B·C 칸이 없거나 모두 illegible)
+            md.append(
+                    s.excludedPhotos().isEmpty()
+                            ? "- 흔들림: 비교할 칸 없음(평가셋에 비교 대상 B·C 칸 없음, illegible 제외)\n\n"
+                            : "- 흔들림: 비교할 칸 없음(모든 실행에서 읽기에 성공한 B·C 사진 없음)\n\n");
+            return;
+        }
+        md.append("- 흔들리는 칸 ")
+                .append(s.unstable().size())
+                .append('/')
+                .append(s.comparedCells())
+                .append('(')
+                .append(s.passes())
+                .append("회 실행, 결과 또는 읽은 글자가 하나라도 다름)\n");
+        md.append("- 1회차 오판정 ")
+                .append(s.firstMisjudged())
+                .append("건 중 흔들리는 칸 ")
+                .append(s.firstMisjudgedUnstable())
+                .append("건 · 매번 같은 칸 ")
+                .append(s.firstMisjudgedStable())
+                .append("건\n");
+        md.append("- 흔들리는 칸을 unsure로 보내면: 걸러지는 1회차 오판정 ")
+                .append(s.firstMisjudgedUnstable())
+                .append("건 · 자동 처리에서 빠지는 1회차 맞은 칸 ")
+                .append(s.firstCorrectUnstable());
+        // 1회차 unclear, blank·illegible 라벨 칸처럼 오판정도 맞은 칸도 아닌 흔들리는 칸
+        int other = s.unstable().size() - s.firstMisjudgedUnstable() - s.firstCorrectUnstable();
+        if (other > 0) {
+            md.append("건 · 그 밖 ").append(other);
+        }
+        md.append("건\n");
+        if (s.unstable().isEmpty()) {
+            md.append('\n');
+            return;
+        }
+        md.append("\n| 사진 | 영역 | 번호 | 쓴 글자 | 읽은 글자(1회")
+                .append(s.passes() > 1 ? "~" + s.passes() + "회" : "")
+                .append(") | 결과 | 구분 |\n|---|---|---|---|---|---|---|\n");
+        for (UnstableCell c : s.unstable()) {
+            md.append("| ")
+                    .append(cell(c.photo()))
+                    .append(" | ")
+                    .append(c.section())
+                    .append(" | ")
+                    .append(c.no())
+                    .append(" | ")
+                    .append(cell(c.written()))
+                    .append(" | ")
+                    .append(c.reads().stream()
+                            .map(read -> read == null ? "-" : cell(read))
+                            .collect(Collectors.joining(" / ")))
+                    .append(" | ")
+                    .append(c.results().stream().map(AnswerResult::dbValue).collect(Collectors.joining(" / ")))
+                    .append(" | ")
+                    .append(stabilityKind(c, s.passes()))
+                    .append(" |\n");
+        }
+        md.append('\n');
+    }
+
+    private static void passLine(
+            StringBuilder md, int pass, Map<String, Integer> models, String prompt, Map<String, String> failed) {
+        md.append("- ")
+                .append(pass)
+                .append("회차: 응답 모델 ")
+                .append(models(models))
+                .append(" · 프롬프트 ")
+                .append(prompt)
+                .append(" · 읽기 실패 ")
+                .append(failed.size())
+                .append("장");
+        if (!failed.isEmpty()) {
+            md.append('(').append(kinds(failed)).append(')');
+        }
+        md.append('\n');
+    }
+
+    private static String stabilityKind(UnstableCell c, int passes) {
+        if (c.misjudgedPasses() == passes) {
+            return "매번 틀림";
+        }
+        return c.misjudgedPasses() > 0 ? "일부만 틀림" : "틀림 없음";
     }
 
     /** 사진별 표 맨 아래만 보면 일부 사진만으로 낸 지표를 놓침. 실패한 사진일수록 읽기 어려운 사진일 수 있어 지표 앞에 둠 */

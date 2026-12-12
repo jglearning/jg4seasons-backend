@@ -37,6 +37,9 @@ class GradingEvalMainFlowTest {
     private int readerCreated;
     private String readAs = "cake";
     private ReadFailure.Kind failWith;
+    private int readCount;
+    private java.util.function.IntPredicate failOnCall;
+    private String errAtFirstRead;
 
     @BeforeEach
     void 평가셋() throws IOException {
@@ -54,6 +57,19 @@ class GradingEvalMainFlowTest {
         assertThat(code).isZero();
         assertThat(readerCreated).isEqualTo(1);
         assertThat(onlyRunDir().resolve("report.md")).exists();
+    }
+
+    @Test
+    void 모델_호출_전에_호출_예정_횟수를_알린다() throws IOException {
+        Files.write(set.resolve("b2.jpg"), new byte[] {4, 5, 6});
+        writeManifestTwoPhotos();
+
+        int code = run(clockAt("2026-12-12T10:00:00Z"), "--resize", "none", "--repeat", "3");
+
+        assertThat(code).isZero();
+        assertThat(readCount).isEqualTo(6);
+        assertThat(errAtFirstRead).contains("모델 호출 예정: 사진 2장 × 3회 = 6회");
+        assertThat(onlyRunDir().resolve("cells-3.jsonl")).exists();
     }
 
     @Test
@@ -141,6 +157,39 @@ class GradingEvalMainFlowTest {
         assertThat(onlyRunDir().resolve("run.json")).exists();
     }
 
+    @Test
+    void 반복_실행이면_회차별_읽기_실패_장수를_알린다() throws IOException {
+        int code = run(clockAt("2026-12-12T10:00:00Z"), "--resize", "none", "--repeat", "2");
+
+        assertThat(code).isZero();
+        assertThat(err()).contains("1회차 읽기 실패 0/1장").contains("2회차 읽기 실패 0/1장");
+    }
+
+    @Test
+    void 뒤_회차에서_모든_사진이_실패하면_알리고_1() throws IOException {
+        failOnCall = call -> call >= 2;
+
+        int code = run(clockAt("2026-12-12T10:00:00Z"), "--resize", "none", "--repeat", "3");
+
+        assertThat(code).isEqualTo(1);
+        assertThat(err())
+                .contains("2회차 읽기 실패 1/1장")
+                .contains("2회차 읽기에 성공한 사진 없음")
+                .contains("흔들림: 비교할 칸 없음")
+                .doesNotContain("1회차 읽기에 성공한 사진 없음");
+        assertThat(onlyRunDir().resolve("cells-3.jsonl")).exists();
+    }
+
+    @Test
+    void 일회차만_모두_실패하면_일회차라고_알린다() throws IOException {
+        failOnCall = call -> call == 1;
+
+        int code = run(clockAt("2026-12-12T10:00:00Z"), "--resize", "none", "--repeat", "2");
+
+        assertThat(code).isEqualTo(1);
+        assertThat(err()).contains("1회차 읽기에 성공한 사진 없음").doesNotContain("2회차 읽기에 성공한 사진 없음");
+    }
+
     // --- 도우미 ---
 
     private int run(Clock clock, String... extra) {
@@ -164,8 +213,14 @@ class GradingEvalMainFlowTest {
 
     private AnswerSheetReader fakeReader() {
         return (image, mediaType, itemCount) -> {
+            if (readCount++ == 0) {
+                errAtFirstRead = err();
+            }
             if (failWith != null) {
                 throw new ReadFailure(failWith, "가짜 실패");
+            }
+            if (failOnCall != null && failOnCall.test(readCount)) {
+                throw new ReadFailure(ReadFailure.Kind.TIMEOUT, "가짜 실패");
             }
             return new ReadResult(List.of(new ReadItem(1, readAs, false)), "m-1", "v1", 10, 2);
         };
@@ -193,6 +248,18 @@ class GradingEvalMainFlowTest {
 
     private void writeManifest(String label, String written) throws IOException {
         writeManifest(1, label, written);
+    }
+
+    private void writeManifestTwoPhotos() throws IOException {
+        Files.writeString(set.resolve("manifest.json"), """
+                {"setName":"precheck","setVersion":1,"confirmed":true,
+                 "revisions":[{"version":1,"changedItems":0,"reason":"r"}],
+                 "photos":[
+                  {"file":"b1.jpg","lessonCode":"L1-B1-01","section":"B","studentId":"s-1","split":"DEV","tags":[],
+                   "items":[{"no":1,"answer":"cake","accepted":[],"hint":null,"label":"correct","written":null,"tags":[]}]},
+                  {"file":"b2.jpg","lessonCode":"L1-B1-01","section":"B","studentId":"s-1","split":"DEV","tags":[],
+                   "items":[{"no":1,"answer":"cake","accepted":[],"hint":null,"label":"correct","written":null,"tags":[]}]}]}
+                """);
     }
 
     private void writeManifestVersion(int version) throws IOException {

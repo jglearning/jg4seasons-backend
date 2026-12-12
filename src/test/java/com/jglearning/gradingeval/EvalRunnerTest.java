@@ -1,6 +1,7 @@
 package com.jglearning.gradingeval;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jglearning.gradingeval.manifest.EvalManifest;
@@ -168,7 +169,7 @@ class EvalRunnerTest {
     }
 
     @Test
-    void repeat_2면_두_번째_실행과의_달라진_칸_수를_기록한다() throws IOException {
+    void repeat_2면_두_번째_실행과의_흔들리는_칸_수를_기록한다() throws IOException {
         EvalManifest manifest =
                 manifest(photo("b1.jpg", "B", item(1, "cake", Label.CORRECT), item(2, "soon", Label.CORRECT)));
         reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake", "soon"));
@@ -176,11 +177,33 @@ class EvalRunnerTest {
 
         RunResult run = runner().run(manifest, dir, options(2));
 
-        assertThat(run.repeat()).isNotNull();
-        assertThat(run.repeat().changedResult()).isEqualTo(1);
+        assertThat(run.stability()).isNotNull();
+        assertThat(run.stability().unstable()).hasSize(1);
         assertThat(run.record().passes()).isEqualTo(2);
         assertThat(run.record().inputTokens()).isEqualTo(20);
         assertThat(run.cells().get(1).read()).isEqualTo("soon");
+    }
+
+    @Test
+    void repeat_3이면_실행마다_칸_결과와_지표를_보관한다() throws IOException {
+        EvalManifest manifest = manifest(photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake"));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cove"));
+        reader.on("b1.jpg", () -> result("m-2", 10, 1, "cave"));
+
+        RunResult run = runner().run(manifest, dir, options(3));
+
+        assertThat(run.extraPasses()).extracting(PassResult::pass).containsExactly(2, 3);
+        assertThat(run.extraPasses().get(1).cells().getFirst().read()).isEqualTo("cave");
+        assertThat(run.extraPasses().get(0).report()).isNotNull();
+        assertThat(run.record().extraPasses())
+                .extracting(RunRecord.PassRecord::pass)
+                .containsExactly(2, 3);
+        assertThat(run.record().extraPasses().get(1).modelsByPhotoCount()).containsExactly(Map.entry("m-2", 1));
+        assertThat(run.stability().passes()).isEqualTo(3);
+        assertThat(run.record().inputTokens()).isEqualTo(30);
+        assertThat(run.record().photosRequested()).isEqualTo(3);
+        assertThat(run.cells().getFirst().read()).isEqualTo("cake");
     }
 
     @Test
@@ -198,18 +221,65 @@ class EvalRunnerTest {
         RunRecord record = runner().run(manifest, dir, options(2)).record();
 
         assertThat(record.failedPhotos()).isEmpty();
-        assertThat(record.secondPass()).isNotNull();
-        assertThat(record.secondPass().failedPhotos()).containsExactly(java.util.Map.entry("b1.jpg", "TIMEOUT"));
-        assertThat(record.secondPass().modelsByPhotoCount()).containsExactly(java.util.Map.entry("m-2", 1));
+        assertThat(record.extraPasses()).singleElement().satisfies(second -> {
+            assertThat(second.failedPhotos()).containsExactly(Map.entry("b1.jpg", "TIMEOUT"));
+            assertThat(second.modelsByPhotoCount()).containsExactly(Map.entry("m-2", 1));
+        });
     }
 
     @Test
-    void repeat_1이면_두_번째_실행_기록이_없다() throws IOException {
+    void 두_번째_실행에서만_실패한_사진은_1회차_지표에_남는다() throws IOException {
+        EvalManifest manifest = manifest(
+                photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "soon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake"));
+        reader.on("b2.jpg", () -> result("m-1", 10, 1, "soon"));
+        reader.on("b2.jpg", () -> {
+            throw new ReadFailure(ReadFailure.Kind.TIMEOUT, "느림");
+        });
+
+        RunResult run = runner().run(manifest, dir, options(2));
+
+        assertThat(run.cells()).extracting(CellOutcome::photo).containsExactly("b1.jpg", "b2.jpg");
+        assertThat(run.stability().excludedPhotos()).containsExactly("b2.jpg");
+        assertThat(run.stability().comparedCells()).isEqualTo(1);
+        // 1회차 지표는 흔들림 계산에서 뺀 사진의 칸도 그대로 집계
+        assertThat(run.report().total().metric(Metric.ACCURACY_ERROR).denominator())
+                .isEqualTo(2);
+    }
+
+    @Test
+    void 반복_횟수_1과_5는_받는다() {
+        assertThatCode(() -> options(1)).doesNotThrowAnyException();
+        assertThatCode(() -> options(RunOptions.MAX_REPEAT)).doesNotThrowAnyException();
+        assertThat(RunOptions.MAX_REPEAT).isEqualTo(5);
+    }
+
+    @Test
+    void 세_번째_실행에서_설정_오류면_멈춘다() throws IOException {
+        EvalManifest manifest = manifest(photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake"));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake"));
+        reader.on("b1.jpg", () -> {
+            throw new ReadFailure(ReadFailure.Kind.CONFIG, "키 만료");
+        });
+
+        assertThatThrownBy(() -> runner().run(manifest, dir, options(3)))
+                .isInstanceOf(EvalRunner.ConfigStop.class)
+                .hasMessageContaining("3회차 1번째 사진(b1.jpg)")
+                .hasMessageContaining("이미 호출 2회");
+    }
+
+    @Test
+    void repeat_1이면_추가_실행과_흔들림이_없다() throws IOException {
         EvalManifest manifest = manifest(photo("b1.jpg", "B", item(1, "cake", Label.CORRECT)));
         reader.on("b1.jpg", () -> result("m-1", 10, 1, "cake"));
 
-        assertThat(runner().run(manifest, dir, options(1)).record().secondPass())
-                .isNull();
+        RunResult run = runner().run(manifest, dir, options(1));
+
+        assertThat(run.extraPasses()).isEmpty();
+        assertThat(run.record().extraPasses()).isEmpty();
+        assertThat(run.stability()).isNull();
     }
 
     @Test

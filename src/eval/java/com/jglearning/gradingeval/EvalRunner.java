@@ -1,8 +1,8 @@
 package com.jglearning.gradingeval;
 
-import com.jglearning.gradingeval.compare.Comparison;
+import com.jglearning.gradingeval.compare.PassStability;
 import com.jglearning.gradingeval.compare.RunCells;
-import com.jglearning.gradingeval.compare.RunComparison;
+import com.jglearning.gradingeval.compare.Stability;
 import com.jglearning.gradingeval.manifest.EvalManifest;
 import com.jglearning.gradingeval.manifest.Label;
 import com.jglearning.gradingeval.metrics.CellClass;
@@ -28,7 +28,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * 평가셋 실행: 사진마다 운영과 같은 읽기(`AnswerSheetReader.read`) → 검증(`ReadValidation.check`) → 판정(`Grading.grade`). 순차·재시도 없음.
+ * 평가셋 실행(repeat번, 실행마다 모든 사진): 사진마다 운영과 같은 읽기(`AnswerSheetReader.read`) → 검증(`ReadValidation.check`) → 판정(`Grading.grade`). 순차·재시도 없음.
  *
  * <p>읽기 실패({@link ReadFailure})는 조용히 버리지 않고 사진별 실패 종류로 남기며, 그 사진 칸은 지표에서 빠짐. 그 밖의 예외는 실행을 멈춤.
  */
@@ -71,20 +71,31 @@ public final class EvalRunner {
             throw new IllegalArgumentException("준비한 사진 수가 manifest와 다름");
         }
         String startedAt = clock.instant().toString();
-        Pass first = pass(manifest, prepared);
-        Comparison repeat = null;
-        RunRecord.PassRecord secondPass = null;
-        long in = first.inputTokens, out = first.outputTokens;
-        int requested = first.requested, tokenless = first.tokenless;
-        if (options.repeat() == 2) {
-            Pass second = pass(manifest, prepared);
-            in += second.inputTokens;
-            out += second.outputTokens;
-            requested += second.requested;
-            tokenless += second.tokenless;
-            repeat = RunComparison.compare(first.runCells(manifest, options), second.runCells(manifest, options));
-            secondPass = new RunRecord.PassRecord(second.modelCounts, second.promptVersion(), second.failed);
+        List<Pass> passes = new ArrayList<>(options.repeat());
+        for (int n = 1; n <= options.repeat(); n++) {
+            int callsBefore = passes.stream().mapToInt(p -> p.requested).sum();
+            passes.add(pass(manifest, prepared, n, callsBefore));
         }
+        Pass first = passes.getFirst();
+        long in = 0, out = 0;
+        int requested = 0, tokenless = 0;
+        for (Pass p : passes) {
+            in += p.inputTokens;
+            out += p.outputTokens;
+            requested += p.requested;
+            tokenless += p.tokenless;
+        }
+        List<RunRecord.PassRecord> extraRecords = new ArrayList<>();
+        List<PassResult> extraResults = new ArrayList<>();
+        for (int n = 2; n <= passes.size(); n++) {
+            Pass p = passes.get(n - 1);
+            extraRecords.add(new RunRecord.PassRecord(n, p.modelCounts, p.promptVersion(), p.failed));
+            extraResults.add(new PassResult(n, p.cells, Metrics.compute(p.cells), p.photos));
+        }
+        Stability stability = passes.size() < 2
+                ? null
+                : PassStability.of(
+                        passes.stream().map(p -> p.runCells(manifest, options)).toList());
         double cost = (in * options.priceInPerMTok() + out * options.priceOutPerMTok()) / 1_000_000.0;
         RunRecord record = new RunRecord(
                 options.requestedModel(),
@@ -110,12 +121,16 @@ public final class EvalRunner {
                 requested,
                 tokenless,
                 first.failed,
-                secondPass,
+                extraRecords,
                 startedAt);
-        return new RunResult(record, first.cells, Metrics.compute(first.cells), repeat, first.photos);
+        return new RunResult(record, first.cells, Metrics.compute(first.cells), first.photos, extraResults, stability);
     }
 
-    private Pass pass(EvalManifest manifest, List<PhotoResizer.Prepared> preparedPhotos) {
+    /**
+     * @param number 실행 번호(1부터)
+     * @param callsBefore 앞 실행들에서 이미 부른 횟수(설정 오류로 멈출 때 버려지는 호출 수 표시용)
+     */
+    private Pass pass(EvalManifest manifest, List<PhotoResizer.Prepared> preparedPhotos, int number, int callsBefore) {
         Pass pass = new Pass();
         for (int p = 0; p < manifest.photos().size(); p++) {
             EvalManifest.Photo photo = manifest.photos().get(p);
@@ -128,7 +143,7 @@ public final class EvalRunner {
             } catch (ReadFailure failure) {
                 if (failure.kind() == ReadFailure.Kind.CONFIG) {
                     // 키·권한·모델 이름 오류는 사진마다 같아 남은 호출이 낭비. 첫 사진에서 멈춤
-                    throw new ConfigStop(photo.file(), failure);
+                    throw new ConfigStop(number, p + 1, photo.file(), callsBefore + pass.requested - 1, failure);
                 }
                 // read 안에서 실패하면 응답 토큰을 알 수 없음(비용 과소로 표시)
                 pass.tokenless++;
@@ -187,8 +202,11 @@ public final class EvalRunner {
 
     /** 설정 오류(401·403·404)로 실행을 멈춤. 결과는 저장하지 않음(실행 명령 종료 코드 3) */
     public static final class ConfigStop extends RuntimeException {
-        ConfigStop(String file, ReadFailure cause) {
-            super(file + "에서 설정 오류(키·권한·모델 이름): " + cause.getMessage(), cause);
+        ConfigStop(int pass, int photoIndex, String file, int callsBefore, ReadFailure cause) {
+            super(
+                    pass + "회차 " + photoIndex + "번째 사진(" + file + ")에서 설정 오류(키·권한·모델 이름): " + cause.getMessage()
+                            + ". 이미 호출 " + callsBefore + "회(결과 저장 안 함)",
+                    cause);
         }
     }
 

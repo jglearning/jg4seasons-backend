@@ -20,10 +20,11 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 실행 폴더 {@code <시각>-<평가셋>-v<n>-<모델>/}: {@code run.json}(실행 기록·지표·반복 비교), {@code cells.jsonl}(칸 결과 한 줄씩),
- * {@code report.md}. 다음 실행의 {@code --compare}가 이 폴더를 다시 읽음.
+ * 실행 폴더 {@code <시각>-<평가셋>-v<n>-<모델>/}: {@code run.json}(실행 기록·지표·실행별 지표·흔들림), {@code cells.jsonl}(1회차 칸 결과 한
+ * 줄씩), 반복하면 {@code cells-2.jsonl}…, {@code report.md}. 다음 실행의 {@code --compare}가 이 폴더의 1회차를 다시 읽음.
  */
 public final class RunStore {
 
@@ -74,21 +75,45 @@ public final class RunStore {
             Map<String, Object> run = new LinkedHashMap<>();
             run.put("record", r);
             run.put("report", result.report());
-            run.put("repeat", result.repeat());
             run.put("photos", result.photos());
+            List<Map<String, Object>> extras = new ArrayList<>();
+            for (PassResult pass : result.extraPasses()) {
+                Map<String, Object> extra = new LinkedHashMap<>();
+                extra.put("pass", pass.pass());
+                extra.put("report", pass.report());
+                extra.put("photos", pass.photos());
+                extras.add(extra);
+            }
+            run.put("extraPasses", extras);
+            run.put("stability", result.stability());
             Files.writeString(
                     dir.resolve(RUN_JSON),
                     JSON.writer().with(SerializationFeature.INDENT_OUTPUT).writeValueAsString(run),
                     StandardCharsets.UTF_8);
-            StringBuilder lines = new StringBuilder();
-            for (CellOutcome cell : result.cells()) {
-                lines.append(JSON.writeValueAsString(cell)).append('\n');
+            writeCells(dir.resolve(cellsFile(1)), result.cells());
+            for (PassResult pass : result.extraPasses()) {
+                writeCells(dir.resolve(cellsFile(pass.pass())), pass.cells());
             }
-            Files.writeString(dir.resolve(CELLS), lines, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException("실행 결과를 쓰지 못함: " + (dir == null ? outRoot : dir), e);
         }
         return dir;
+    }
+
+    /** 실행 번호별 칸 결과 파일 이름: 1회차 {@code cells.jsonl}(이전 형식과 같음), n회차 {@code cells-n.jsonl} */
+    public static String cellsFile(int pass) {
+        if (pass < 1) {
+            throw new IllegalArgumentException("실행 번호는 1부터: " + pass);
+        }
+        return pass == 1 ? CELLS : "cells-" + pass + ".jsonl";
+    }
+
+    private static void writeCells(Path file, List<CellOutcome> cells) throws IOException {
+        StringBuilder lines = new StringBuilder();
+        for (CellOutcome cell : cells) {
+            lines.append(JSON.writeValueAsString(cell)).append('\n');
+        }
+        Files.writeString(file, lines, StandardCharsets.UTF_8);
     }
 
     public static void writeReport(Path runDir, String reportMarkdown) {
@@ -110,11 +135,14 @@ public final class RunStore {
         }
     }
 
-    /** 저장한 실행을 같은 칸 비교용으로 읽음 */
+    /**
+     * 저장한 실행의 1회차를 같은 칸 비교용으로 읽음. 실행 기록은 비교에 쓰는 칸만 읽어, 반복 기록 형식이 바뀐 이전 실행(두 번째 실행 칸 {@code secondPass})도
+     * 읽힘
+     */
     public static RunCells loadCells(Path runDir) {
         try {
             JsonNode run = JSON.readTree(Files.readString(runDir.resolve(RUN_JSON), StandardCharsets.UTF_8));
-            RunRecord record = JSON.treeToValue(run.get("record"), RunRecord.class);
+            ComparedRecord record = JSON.treeToValue(comparedFields(run.get("record"), runDir), ComparedRecord.class);
             List<CellOutcome> cells = new ArrayList<>();
             for (String line : Files.readAllLines(runDir.resolve(CELLS), StandardCharsets.UTF_8)) {
                 if (!line.isBlank()) {
@@ -124,7 +152,7 @@ public final class RunStore {
             return new RunCells(
                     record.setName(),
                     record.setVersion(),
-                    record.modelLabel(),
+                    RunRecord.modelLabel(record.modelsByPhotoCount(), record.requestedModel()),
                     record.promptVersion(),
                     cells,
                     record.failedPhotos().keySet());
@@ -132,6 +160,53 @@ public final class RunStore {
             throw new UncheckedIOException("이전 실행을 읽지 못함: " + runDir, e);
         } catch (JacksonException e) {
             throw new IllegalArgumentException("이전 실행 형식 오류: " + runDir + " " + e.getOriginalMessage(), e);
+        }
+    }
+
+    /**
+     * 실행 기록에서 비교에 쓰는 칸만. 빠지거나 null인 칸은 이름을 모아 거부(Jackson 생성자 예외는 어느 칸인지 알려 주지 않음)
+     */
+    private static JsonNode comparedFields(JsonNode record, Path runDir) {
+        if (record == null || !record.isObject()) {
+            throw new IllegalArgumentException("run.json에 record가 없음: " + runDir);
+        }
+        ObjectNode picked = JSON.createObjectNode();
+        List<String> missing = new ArrayList<>();
+        for (String field : COMPARED_FIELDS) {
+            JsonNode value = record.get(field);
+            if (value == null || value.isNull()) {
+                missing.add(field);
+            } else {
+                picked.set(field, value);
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "run.json record에 비교용 칸이 빠짐: " + String.join(", ", missing) + " (" + runDir + ")");
+        }
+        return picked;
+    }
+
+    private static final List<String> COMPARED_FIELDS =
+            List.of("requestedModel", "modelsByPhotoCount", "promptVersion", "setName", "setVersion", "failedPhotos");
+
+    /** {@link RunRecord} 중 비교에 쓰는 칸. 버전은 빠지면 0으로 읽히지 않게 Integer */
+    private record ComparedRecord(
+            String requestedModel,
+            Map<String, Integer> modelsByPhotoCount,
+            String promptVersion,
+            String setName,
+            Integer setVersion,
+            Map<String, String> failedPhotos) {
+        ComparedRecord {
+            if (requestedModel == null
+                    || modelsByPhotoCount == null
+                    || promptVersion == null
+                    || setName == null
+                    || setVersion == null
+                    || failedPhotos == null) {
+                throw new IllegalArgumentException("run.json record에 비교용 칸이 빠짐");
+            }
         }
     }
 
