@@ -104,7 +104,7 @@ class ReportWriterTest {
         String md = ReportWriter.render(result(Purpose.SMOKE, threePasses()), null);
 
         assertThat(md).contains("| 지표 | 1회 | 2회 | 3회 | 최소 ~ 최대 |");
-        assertThat(md).contains("| 자동 판정 정확도(오류율) | 50.00% | 0.00% | 100.00% | 0.00% ~ 100.00% |");
+        assertThat(md).contains("| 자동 판정 정확도(오류율) | 50.00% (1/2) | 0.00% (0/2) | 100.00% (2/2) | 0.00% ~ 100.00% |");
         assertThat(md).contains("| 틀린 답을 맞음 처리 | - | - | - | - |");
     }
 

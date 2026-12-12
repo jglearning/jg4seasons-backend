@@ -226,7 +226,14 @@ public final class ReportWriter {
                     md.append(" - |");
                 } else {
                     rates.add(same.rate());
-                    md.append(' ').append(pct(same.rate())).append(" |");
+                    // 회차마다 읽기 실패 사진이 달라 분모가 다를 수 있음. 적은 사진으로 낸 비율이 같은 조건 값처럼 보이지 않게
+                    md.append(' ')
+                            .append(pct(same.rate()))
+                            .append(" (")
+                            .append(same.numerator())
+                            .append('/')
+                            .append(same.denominator())
+                            .append(") |");
                 }
             }
             if (rates.isEmpty()) {
