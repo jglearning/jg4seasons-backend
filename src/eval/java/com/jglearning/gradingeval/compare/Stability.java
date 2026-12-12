@@ -30,6 +30,20 @@ public record Stability(
         if (passes < 2) {
             throw new IllegalArgumentException("흔들림은 실행이 둘 이상일 때만: " + passes);
         }
+        if (comparedCells < 0
+                || firstMisjudged < 0
+                || firstMisjudgedUnstable < 0
+                || firstMisjudgedStable < 0
+                || firstCorrectUnstable < 0
+                || firstMisjudged > comparedCells) {
+            throw new IllegalArgumentException("개수는 0 이상, 1회차 오판정은 비교한 칸 수 이하");
+        }
+        for (UnstableCell cell : unstable) {
+            if (cell.reads().size() != passes) {
+                throw new IllegalArgumentException("흔들리는 칸의 실행별 목록이 실행 수와 다름: " + cell.photo() + " " + cell.no() + "번 "
+                        + cell.reads().size() + "개, 실행 수 " + passes);
+            }
+        }
         if (firstMisjudged != firstMisjudgedUnstable + firstMisjudgedStable) {
             throw new IllegalArgumentException("1회차 오판정 수가 나눈 합과 다름");
         }

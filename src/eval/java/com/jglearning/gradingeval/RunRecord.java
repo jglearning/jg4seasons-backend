@@ -44,9 +44,18 @@ public record RunRecord(
         sections = List.copyOf(sections);
         failedPhotos = Map.copyOf(failedPhotos);
         extraPasses = List.copyOf(extraPasses);
+        if (passes < 1 || passes > RunOptions.MAX_REPEAT) {
+            throw new IllegalArgumentException("passes는 1~" + RunOptions.MAX_REPEAT + ": " + passes);
+        }
         if (extraPasses.size() != passes - 1) {
             throw new IllegalArgumentException(
                     "추가 실행 기록 수가 passes - 1과 다름: passes " + passes + ", 기록 " + extraPasses.size());
+        }
+        for (int i = 0; i < extraPasses.size(); i++) {
+            if (extraPasses.get(i).pass() != i + 2) {
+                throw new IllegalArgumentException("추가 실행 번호는 2부터 차례로: " + (i + 1) + "번째 기록이 "
+                        + extraPasses.get(i).pass());
+            }
         }
     }
 
