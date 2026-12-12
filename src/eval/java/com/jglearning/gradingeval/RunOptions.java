@@ -20,8 +20,11 @@ public record RunOptions(
         if (repeat != 1 && repeat != 2) {
             throw new IllegalArgumentException("--repeat는 1 또는 2: " + repeat);
         }
-        if (priceInPerMTok < 0 || priceOutPerMTok < 0) {
-            throw new IllegalArgumentException("단가가 음수");
+        // 0은 자리 표시로 넣은 값일 수 있어 비용이 공짜처럼 보임. NaN은 음수 검사를 지나 비용이 NaN이 됨
+        if (!(Double.isFinite(priceInPerMTok) && priceInPerMTok > 0)
+                || !(Double.isFinite(priceOutPerMTok) && priceOutPerMTok > 0)) {
+            throw new IllegalArgumentException(
+                    "단가는 0보다 큰 수(USD / 100만 토큰): 입력 " + priceInPerMTok + ", 출력 " + priceOutPerMTok);
         }
     }
 }

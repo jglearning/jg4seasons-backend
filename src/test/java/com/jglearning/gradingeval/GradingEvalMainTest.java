@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class GradingEvalMainTest {
 
@@ -35,6 +37,19 @@ class GradingEvalMainTest {
 
         assertThat(code).isEqualTo(2);
         assertThat(err.toString(StandardCharsets.UTF_8)).contains("--price-in");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "NaN", "Infinity", "-1"})
+    void 단가가_0이거나_수가_아니면_종료(String price) {
+        int code = GradingEvalMain.run(
+                new String[] {"--set", "s", "--out", "o", "--purpose", "smoke", "--price-in", price, "--price-out", "15"},
+                Map.of("JG4SEASONS_LLM_API_KEY", "x"),
+                Clock.systemUTC(),
+                new PrintStream(err, true, StandardCharsets.UTF_8));
+
+        assertThat(code).isEqualTo(2);
+        assertThat(err.toString(StandardCharsets.UTF_8)).contains("단가");
     }
 
     @Test
