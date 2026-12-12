@@ -73,7 +73,8 @@ public final class EvalRunner {
         String startedAt = clock.instant().toString();
         List<Pass> passes = new ArrayList<>(options.repeat());
         for (int n = 1; n <= options.repeat(); n++) {
-            passes.add(pass(manifest, prepared));
+            int callsBefore = passes.stream().mapToInt(p -> p.requested).sum();
+            passes.add(pass(manifest, prepared, n, callsBefore));
         }
         Pass first = passes.getFirst();
         long in = 0, out = 0;
@@ -125,7 +126,11 @@ public final class EvalRunner {
         return new RunResult(record, first.cells, Metrics.compute(first.cells), first.photos, extraResults, stability);
     }
 
-    private Pass pass(EvalManifest manifest, List<PhotoResizer.Prepared> preparedPhotos) {
+    /**
+     * @param number 실행 번호(1부터)
+     * @param callsBefore 앞 실행들에서 이미 부른 횟수(설정 오류로 멈출 때 버려지는 호출 수 표시용)
+     */
+    private Pass pass(EvalManifest manifest, List<PhotoResizer.Prepared> preparedPhotos, int number, int callsBefore) {
         Pass pass = new Pass();
         for (int p = 0; p < manifest.photos().size(); p++) {
             EvalManifest.Photo photo = manifest.photos().get(p);
@@ -138,7 +143,7 @@ public final class EvalRunner {
             } catch (ReadFailure failure) {
                 if (failure.kind() == ReadFailure.Kind.CONFIG) {
                     // 키·권한·모델 이름 오류는 사진마다 같아 남은 호출이 낭비. 첫 사진에서 멈춤
-                    throw new ConfigStop(photo.file(), failure);
+                    throw new ConfigStop(number, p + 1, photo.file(), callsBefore + pass.requested - 1, failure);
                 }
                 // read 안에서 실패하면 응답 토큰을 알 수 없음(비용 과소로 표시)
                 pass.tokenless++;
@@ -197,8 +202,11 @@ public final class EvalRunner {
 
     /** 설정 오류(401·403·404)로 실행을 멈춤. 결과는 저장하지 않음(실행 명령 종료 코드 3) */
     public static final class ConfigStop extends RuntimeException {
-        ConfigStop(String file, ReadFailure cause) {
-            super(file + "에서 설정 오류(키·권한·모델 이름): " + cause.getMessage(), cause);
+        ConfigStop(int pass, int photoIndex, String file, int callsBefore, ReadFailure cause) {
+            super(
+                    pass + "회차 " + photoIndex + "번째 사진(" + file + ")에서 설정 오류(키·권한·모델 이름): " + cause.getMessage()
+                            + ". 이미 호출 " + callsBefore + "회(결과 저장 안 함)",
+                    cause);
         }
     }
 

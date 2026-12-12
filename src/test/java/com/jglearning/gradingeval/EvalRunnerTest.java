@@ -255,7 +255,8 @@ class EvalRunnerTest {
 
         assertThatThrownBy(() -> runner().run(manifest, dir, options(3)))
                 .isInstanceOf(EvalRunner.ConfigStop.class)
-                .hasMessageContaining("b1.jpg");
+                .hasMessageContaining("3회차 1번째 사진(b1.jpg)")
+                .hasMessageContaining("이미 호출 2회");
     }
 
     @Test
