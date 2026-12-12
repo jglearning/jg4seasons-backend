@@ -23,6 +23,16 @@ public record Metric(
         Status status,
         String note) {
 
+    public Metric {
+        // 판정 방향이 있는데 목표가 없으면 분모가 생기는 순간 언박싱 NPE. 반대는 목표가 결과 표에만 보이고 판정에 안 쓰임
+        if ((direction == Direction.NONE) != (target == null)) {
+            throw new IllegalArgumentException(name + ": 목표는 판정 방향이 있을 때만(방향 " + direction + ", 목표 " + target + ")");
+        }
+        if ((denominator == 0) != (status == Status.NOT_MEASURABLE)) {
+            throw new IllegalArgumentException(name + ": 분모 0과 잴 수 없음은 함께(분모 " + denominator + ", 상태 " + status + ")");
+        }
+    }
+
     public static final String ACCURACY_ERROR = "자동 판정 정확도(오류율)";
     public static final String CORRECT_AS_WRONG = "맞는 답을 틀림 처리";
     public static final String WRONG_AS_CORRECT = "틀린 답을 맞음 처리";
