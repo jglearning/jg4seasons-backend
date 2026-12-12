@@ -4,10 +4,13 @@ import com.jglearning.jg4seasons.infra.security.Principals;
 import com.jglearning.jg4seasons.teacher.TeacherWordTestService;
 import com.jglearning.jg4seasons.teacher.web.dto.TeacherWordTestDetail;
 import com.jglearning.jg4seasons.teacher.web.dto.TeacherWordTestList;
+import com.jglearning.jg4seasons.teacher.web.dto.TeacherWordTestMatrix;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.security.RolesAllowed;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -49,6 +52,29 @@ public class TeacherWordTestController {
                     @Pattern(regexp = "^[ABCD]$", message = "영역은 A·B·C·D 중 하나예요")
                     String section) {
         return wordTests.list(Principals.academyId(jwt), Principals.userId(jwt), classId, lessonCode, section);
+    }
+
+    @Operation(
+            summary = "반 단어시험 매트릭스",
+            description =
+                    "학생(현재 소속, 이름 순) × 회차(seq 순, 휴강 행 제외) — 학생·열·fromSeq·toSeq 규칙은 청취 매트릭스와 같다(빼면 오늘 회차가 든 8개 묶음)."
+                            + " 칸은 그 학생·회차·영역의 마지막 시도, 제출이 없으면 회차 키가 없다. hasTest = 그 회차에 이 영역 문항이 있는가."
+                            + " summary = 오늘 회차의 이 영역 낸 학생 수·표시 대기 수(오늘 회차가 범위 밖·개강 전·시험 없음이면 null)."
+                            + " 검사 순서: 범위(교사는 진행 중 담당 반, 관리자는 학원 반 전부 — 그 밖 404 NOT_FOUND) → 기능 꺼진 학원·허용 반 밖 반 404 FEATURE_DISABLED."
+                            + " 요청한 교사가 비활성화됐으면 401")
+    @GetMapping("/api/v1/teacher/classes/{classId}/word-tests/matrix")
+    public TeacherWordTestMatrix getClassWordTestMatrix(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable @Positive long classId,
+            @Parameter(description = "영역", example = "B", schema = @Schema(allowableValues = {"A", "B", "C", "D"}))
+                    @RequestParam
+                    @Pattern(regexp = "^[ABCD]$", message = "영역은 A·B·C·D 중 하나예요")
+                    String section,
+            @Parameter(description = "시작 seq(포함) 1~99") @RequestParam(required = false) @Min(1) @Max(99)
+                    Integer fromSeq,
+            @Parameter(description = "끝 seq(포함) 1~99") @RequestParam(required = false) @Min(1) @Max(99) Integer toSeq) {
+        SeqRange.validate(fromSeq, toSeq);
+        return wordTests.matrix(Principals.academyId(jwt), Principals.userId(jwt), classId, section, fromSeq, toSeq);
     }
 
     @Operation(

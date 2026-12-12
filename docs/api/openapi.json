@@ -2186,6 +2186,79 @@
         "tags" : [ "teacher-word-test-controller" ]
       }
     },
+    "/api/v1/teacher/classes/{classId}/word-tests/matrix" : {
+      "get" : {
+        "description" : "학생(현재 소속, 이름 순) × 회차(seq 순, 휴강 행 제외) — 학생·열·fromSeq·toSeq 규칙은 청취 매트릭스와 같다(빼면 오늘 회차가 든 8개 묶음). 칸은 그 학생·회차·영역의 마지막 시도, 제출이 없으면 회차 키가 없다. hasTest = 그 회차에 이 영역 문항이 있는가. summary = 오늘 회차의 이 영역 낸 학생 수·표시 대기 수(오늘 회차가 범위 밖·개강 전·시험 없음이면 null). 검사 순서: 범위(교사는 진행 중 담당 반, 관리자는 학원 반 전부 — 그 밖 404 NOT_FOUND) → 기능 꺼진 학원·허용 반 밖 반 404 FEATURE_DISABLED. 요청한 교사가 비활성화됐으면 401",
+        "operationId" : "getClassWordTestMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "classId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        }, {
+          "description" : "영역",
+          "example" : "B",
+          "in" : "query",
+          "name" : "section",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "A", "B", "C", "D" ],
+            "pattern" : "^[ABCD]$"
+          }
+        }, {
+          "description" : "시작 seq(포함) 1~99",
+          "in" : "query",
+          "name" : "fromSeq",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 99,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "끝 seq(포함) 1~99",
+          "in" : "query",
+          "name" : "toSeq",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 99,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeacherWordTestMatrix"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "반 단어시험 매트릭스",
+        "tags" : [ "teacher-word-test-controller" ]
+      }
+    },
     "/api/v1/teacher/students/{studentId}/personal-code/regenerate" : {
       "post" : {
         "description" : "교사는 담당 반에 지금 소속인 학생만, 관리자는 학원 안 어느 반이든 지금 소속인 학생 — 그 밖(다른 학원·담당 아님·퇴원·반 없음)은 404. 새 코드(숫자 4자리, 0으로 시작 가능) 평문은 이 응답에서만(다시 볼 수 없음). 옛 코드는 바로 무효, 그 학생의 refresh는 모두 끊긴다(남은 access는 최대 30분). 감사 로그. 요청한 교사가 비활성화됐으면 401. X-CSRF 필요. 본문(선택) personalCode로 새 번호를 정할 수 있다(숫자 4자리, 본문·칸이 없거나 빈 문자열이면 무작위): 학원에서 이미 쓰는 번호(그 학생의 지금 번호 포함)는 409 PERSONAL_CODE_TAKEN, 아무것도 바뀌지 않는다. 담당 범위 404가 409보다 먼저. 감사 detail에 chosen: true(번호 없음)",
@@ -6169,6 +6242,47 @@
         },
         "required" : [ "lessonCode", "students" ]
       },
+      "TeacherWordTestMatrix" : {
+        "type" : "object",
+        "properties" : {
+          "cells" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/components/schemas/TeacherWordTestSummary"
+              }
+            },
+            "description" : "학생 id(문자열) → 회차 코드 → 그 학생·회차·요청 영역의 마지막 제출. 학생 키는 항상 있다(빈 객체 가능). 회차 키는 제출이 있을 때만 — opened·hasTest와 무관하게 제출이 있으면 온다"
+          },
+          "class" : {
+            "$ref" : "#/components/schemas/MatrixClass"
+          },
+          "sessions" : {
+            "type" : "array",
+            "description" : "요청 범위의 실제 수업(휴강 제외), seq 순 — 4.2와 같은 열",
+            "items" : {
+              "$ref" : "#/components/schemas/WordTestMatrixSession"
+            }
+          },
+          "students" : {
+            "type" : "array",
+            "description" : "현재 소속 학생(이름 순) — 4.2와 같은 학생",
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixStudent"
+            }
+          },
+          "summary" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/WordTestMatrixSummary"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "오늘 회차(isCurrent)의 요청 영역 요약. 오늘 회차가 범위 밖이거나, 개강 전이거나, 그 회차에 이 영역 문항이 없으면 null"
+          }
+        },
+        "required" : [ "cells", "class", "sessions", "students", "summary" ]
+      },
       "TeacherWordTestStudent" : {
         "type" : "object",
         "properties" : {
@@ -6506,6 +6620,58 @@
           }
         },
         "required" : [ "items" ]
+      },
+      "WordTestMatrixSession" : {
+        "type" : "object",
+        "properties" : {
+          "hasTest" : {
+            "type" : "boolean",
+            "description" : "이 회차에 요청한 영역 문항이 있는가. false면 시험 없음"
+          },
+          "isCurrent" : {
+            "type" : "boolean",
+            "description" : "오늘 회차인가"
+          },
+          "lesson" : {
+            "$ref" : "#/components/schemas/MatrixLesson",
+            "description" : "열 머리글은 code 끝(07 → 7회, S1 → 보충 1). number는 정렬용"
+          },
+          "opened" : {
+            "type" : "boolean",
+            "description" : "회차가 열렸는가(학원 날짜·allowFutureLessons 포함 — 학생 화면과 같은 규칙). false면 '수업 전'"
+          },
+          "scheduledDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "seq" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "진도표 행 번호(휴강 행도 번호를 차지한다)"
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "done = 이 회차 수업 날짜가 오늘(학원 날짜) 이전(응답 때 계산, 진도표 4.5와 같은 기준)",
+            "enum" : [ "scheduled", "done" ]
+          }
+        },
+        "required" : [ "hasTest", "isCurrent", "lesson", "opened", "scheduledDate", "seq", "status" ]
+      },
+      "WordTestMatrixSummary" : {
+        "type" : "object",
+        "properties" : {
+          "confirming" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "그중 마지막 제출이 confirming(스스로 채점 표시 대기)인 학생 수"
+          },
+          "submitted" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "오늘 회차에 이 영역을 낸 학생 수(마지막 제출 상태 무관)"
+          }
+        },
+        "required" : [ "confirming", "submitted" ]
       },
       "WordTestSubmission" : {
         "type" : "object",

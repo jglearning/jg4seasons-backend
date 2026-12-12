@@ -69,6 +69,11 @@ class WordTestResultsService implements WordTestResults {
     }
 
     @Override
+    public void requireClassEnabled(long academyId, long classId) {
+        access.requireClassEnabled(academyId, classId);
+    }
+
+    @Override
     public boolean hasItems(long lessonId, String section) {
         return items.count(lessonId, Section.fromDb(section).dbValue()) > 0;
     }

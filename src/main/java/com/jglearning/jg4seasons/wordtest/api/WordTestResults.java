@@ -17,6 +17,12 @@ public interface WordTestResults {
     /** 학원이 비활성이면 401, 기능이 꺼져 있으면 404 FEATURE_DISABLED(ApiException) */
     void requireEnabled(long academyId);
 
+    /**
+     * requireEnabled에 더해 이 반이 허용 반(settings {@code wordTest.classIds})이 아니면 404 FEATURE_DISABLED. 학원이 비활성이면 401. 반이 그 학원·범위
+     * 안인지는 부르는 쪽이 먼저 확인한다(교사 반 매트릭스 #140)
+     */
+    void requireClassEnabled(long academyId, long classId);
+
     /** 그 회차·영역에 시험지(문항)가 있는지. section은 A~D(대문자) */
     boolean hasItems(long lessonId, String section);
 

@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
 /**
  * 학생 단어시험 API의 공통 앞부분 검사. 순서: 학원 활성(401) → 기능 켜짐(404 FEATURE_DISABLED) → 허용 반(404 FEATURE_DISABLED, ADR 0052) → 회차 있음(404
  * NOT_FOUND) → 열림(StudentLessonGate: 404·403 LICENSE_INACTIVE·423 LESSON_LOCKED). 학생·학원은 JWT에서만. 학생 경로는 모두
- * {@link #requireStudentEnabled}·{@link #requireAllowedClasses}·{@link #requireOpenLesson} 중 하나를 거친다 — 교사 경로({@link
- * #requireEnabled})는 허용 반을 보지 않는다
+ * {@link #requireStudentEnabled}·{@link #requireAllowedClasses}·{@link #requireOpenLesson} 중 하나를 거친다 — 교사 경로는 학원 단위({@link
+ * #requireEnabled})이고, 교사 반 매트릭스만 반 단위로 허용 반을 본다({@link #requireClassEnabled})
  */
 @Component
 class WordTestAccess {
@@ -45,6 +45,22 @@ class WordTestAccess {
         if (!academies.wordTestEnabled(academyId)) {
             // 문구는 옮기기 전 title 그대로(화면은 detail ?? title)
             throw new ApiException(CommonErrorCode.FEATURE_DISABLED, "단어시험을 쓸 수 없는 학원이에요");
+        }
+    }
+
+    /**
+     * 학원 활성 → 기능 켜짐 → 이 반이 허용 반인가(교사 반 매트릭스 #140 — 반 단위). 허용 반 목록({@link WordTestClassScope.Only}) 밖이면 학생 경로와 같은 404
+     * FEATURE_DISABLED(화면은 단어시험 탭을 숨긴다). 반이 그 학원·교사 범위 안인지는 부르는 쪽이 먼저 확인한다
+     */
+    void requireClassEnabled(long academyId, long classId) {
+        requireEnabled(academyId);
+        switch (academies.wordTestClassScope(academyId)) {
+            case WordTestClassScope.All all -> {}
+            case WordTestClassScope.Only only -> {
+                if (!only.allows(classId)) {
+                    throw new ApiException(CommonErrorCode.FEATURE_DISABLED, "단어시험을 쓸 수 없는 반이에요");
+                }
+            }
         }
     }
 
