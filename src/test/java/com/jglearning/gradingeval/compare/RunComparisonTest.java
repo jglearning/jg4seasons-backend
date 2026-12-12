@@ -55,6 +55,16 @@ class RunComparisonTest {
     }
 
     @Test
+    void 평가셋_이름이_다르면_거부() {
+        RunCells a = run("v1", cell("p1", 1, Label.CORRECT, null, "lake", "lake", CORRECT));
+        RunCells b = new RunCells("zerostep", 1, "m", "v1", a.cells(), Set.of());
+
+        assertThatThrownBy(() -> RunComparison.compare(a, b))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("평가셋이 다름");
+    }
+
+    @Test
     void 평가셋_버전이_다르면_거부() {
         RunCells a = run("v1", cell("p1", 1, Label.CORRECT, null, "lake", "lake", CORRECT));
         RunCells b = new RunCells("precheck", 2, "m", "v1", a.cells(), Set.of());

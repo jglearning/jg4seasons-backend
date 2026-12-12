@@ -212,6 +212,34 @@ class EvalRunnerTest {
                 .isNull();
     }
 
+    @Test
+    void 사진별_라벨과_다름은_자동_판정한_칸만_illegible은_빼고_센다() throws IOException {
+        EvalManifest manifest = manifest(photo(
+                "b1.jpg",
+                "B",
+                item(1, "lake", Label.CORRECT),
+                item(2, "noon", Label.CORRECT),
+                item(3, "top", Label.CORRECT),
+                item(4, "ground", Label.ILLEGIBLE)));
+        reader.on(
+                "b1.jpg",
+                () -> new ReadResult(
+                        List.of(
+                                new ReadItem(1, "lake", false),
+                                new ReadItem(2, "voon", false),
+                                new ReadItem(3, null, true),
+                                new ReadItem(4, "gruond", false)),
+                        "m-1",
+                        "v1",
+                        10,
+                        1));
+
+        RunResult run = runner().run(manifest, dir, options(1));
+
+        assertThat(run.cells().get(2).result()).isEqualTo(AnswerResult.UNCLEAR);
+        assertThat(run.photos().getFirst().mismatches()).isEqualTo(1);
+    }
+
     // --- 도우미 ---
 
     private EvalRunner runner() {

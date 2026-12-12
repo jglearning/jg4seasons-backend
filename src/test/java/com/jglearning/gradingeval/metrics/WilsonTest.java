@@ -15,6 +15,12 @@ class WilsonTest {
     }
 
     @Test
+    void 경계에_걸리지_않는_값으로_식을_확인한다() {
+        // 0건 상한 = z²/(n + z²), z = 1.959964
+        assertThat(Wilson.upper(0, 189)).isCloseTo(0.0199203, within(1e-6));
+    }
+
+    @Test
     void 오류_0건이면_765칸에서_상한이_0_5퍼센트_이하() {
         assertThat(Wilson.upper(0, 765)).isLessThanOrEqualTo(0.005);
         assertThat(Wilson.upper(0, 764)).isGreaterThan(0.005);

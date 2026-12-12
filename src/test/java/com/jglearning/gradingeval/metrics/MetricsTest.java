@@ -190,11 +190,90 @@ class MetricsTest {
     }
 
     @Test
-    void 자동_처리는_50과_85_두_줄로_판정() {
+    void 자동_처리는_50과_85_두_줄로_따로_판정() {
+        // 10/10, 하한 72.2% → 50%는 통과, 85%는 미달
         Report report = Metrics.compute(correctCells(10));
 
-        assertThat(report.total().metric(Metric.AUTO_START).target()).isEqualTo(0.50);
-        assertThat(report.total().metric(Metric.AUTO_GOAL).target()).isEqualTo(0.85);
+        Metric start = report.total().metric(Metric.AUTO_START);
+        Metric goal = report.total().metric(Metric.AUTO_GOAL);
+        assertThat(start.numerator()).isEqualTo(10);
+        assertThat(start.denominator()).isEqualTo(10);
+        assertThat(start.status()).isEqualTo(Metric.Status.PASS);
+        assertThat(goal.status()).isEqualTo(Metric.Status.FAIL);
+    }
+
+    @Test
+    void 틀린_답을_맞음_처리는_결과_CORRECT만_센다() {
+        Report report = Metrics.compute(List.of(
+                cell("B", Label.WRONG, "lak", "lake", "lake", CORRECT),
+                cell("B", Label.WRONG, "lak", "lake", "lak", WRONG),
+                cell("B", Label.WRONG, "lak", "lake", "", BLANK),
+                cell("B", Label.WRONG, "lak", "lake", null, UNCLEAR)));
+
+        Metric m = report.total().metric(Metric.WRONG_AS_CORRECT);
+        assertThat(m.numerator()).isEqualTo(1);
+        assertThat(m.denominator()).isEqualTo(3);
+    }
+
+    @Test
+    void 맞는_답을_틀림_처리_통과는_765칸_기준() {
+        // 정확도 목표(2%)를 잘못 넘기면 189칸에서 통과로 바뀜
+        assertThat(Metrics.compute(correctCells(765))
+                        .total()
+                        .metric(Metric.CORRECT_AS_WRONG)
+                        .status())
+                .isEqualTo(Metric.Status.PASS);
+        assertThat(Metrics.compute(correctCells(764))
+                        .total()
+                        .metric(Metric.CORRECT_AS_WRONG)
+                        .status())
+                .isEqualTo(Metric.Status.FAIL);
+        assertThat(Metrics.compute(correctCells(189))
+                        .total()
+                        .metric(Metric.CORRECT_AS_WRONG)
+                        .status())
+                .isEqualTo(Metric.Status.FAIL);
+    }
+
+    @Test
+    void 틀린_답을_맞음_처리_통과는_189칸_기준() {
+        List<CellOutcome> pass = Collections.nCopies(189, cell("B", Label.WRONG, "lak", "lake", "lak", WRONG));
+        List<CellOutcome> fail = Collections.nCopies(188, cell("B", Label.WRONG, "lak", "lake", "lak", WRONG));
+
+        assertThat(Metrics.compute(pass).total().metric(Metric.WRONG_AS_CORRECT).status())
+                .isEqualTo(Metric.Status.PASS);
+        assertThat(Metrics.compute(fail).total().metric(Metric.WRONG_AS_CORRECT).status())
+                .isEqualTo(Metric.Status.FAIL);
+    }
+
+    @Test
+    void printed_hint_줄은_인쇄된_글자_문항의_읽기_오류를_센다() {
+        Report report = Metrics.compute(List.of(
+                cellWithHint("B", Label.CORRECT, "round", "ground", "g", "gound", WRONG),
+                cell("B", Label.CORRECT, null, "lake", "lave", WRONG)));
+
+        Report.PrintedHintLine line = report.printedHint();
+        assertThat(line.cells()).isEqualTo(1);
+        assertThat(line.readErrors()).isEqualTo(1);
+        assertThat(line.judgeErrors()).isZero();
+    }
+
+    @Test
+    void A_D_줄은_칸_자동_판정_라벨과_다름_맞는_답을_틀림_처리를_따로_센다() {
+        Report report = Metrics.compute(List.of(
+                cell("D", Label.CORRECT, null, "sandy", "sandy", CORRECT),
+                cell("D", Label.CORRECT, null, "sandy", "sanby", WRONG),
+                cell("D", Label.CORRECT, null, "sandy", null, UNCLEAR),
+                cell("D", Label.BLANK, null, "sandy", "s", WRONG)));
+
+        SectionCount d = report.excluded().stream()
+                .filter(s -> s.section().equals("D"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(d.cells()).isEqualTo(4);
+        assertThat(d.automatic()).isEqualTo(3);
+        assertThat(d.mismatches()).isEqualTo(1);
+        assertThat(d.correctMarkedWrong()).isEqualTo(1);
     }
 
     @Test
