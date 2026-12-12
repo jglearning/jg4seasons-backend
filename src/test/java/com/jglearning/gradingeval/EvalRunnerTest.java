@@ -1,0 +1,217 @@
+package com.jglearning.gradingeval;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.jglearning.gradingeval.manifest.EvalManifest;
+import com.jglearning.gradingeval.manifest.Label;
+import com.jglearning.gradingeval.manifest.Split;
+import com.jglearning.gradingeval.metrics.CellOutcome;
+import com.jglearning.gradingeval.metrics.Metric;
+import com.jglearning.jg4seasons.wordtest.grading.AnswerResult;
+import com.jglearning.jg4seasons.wordtest.reading.AnswerSheetReader;
+import com.jglearning.jg4seasons.wordtest.reading.ReadFailure;
+import com.jglearning.jg4seasons.wordtest.reading.ReadItem;
+import com.jglearning.jg4seasons.wordtest.reading.ReadResult;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class EvalRunnerTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-12T10:00:00Z"), ZoneOffset.UTC);
+
+    @TempDir
+    Path dir;
+
+    private final FakeReader reader = new FakeReader();
+
+    @Test
+    void 사진마다_읽고_판정해_칸_결과를_만든다() throws IOException {
+        EvalManifest manifest =
+                manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT), item(2, "noon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 100, 20, "lake", "voon"));
+
+        RunResult run = runner().run(manifest, dir, options(1));
+
+        assertThat(run.cells())
+                .extracting(CellOutcome::no, CellOutcome::read, CellOutcome::result)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(1, "lake", AnswerResult.CORRECT),
+                        org.assertj.core.groups.Tuple.tuple(2, "voon", AnswerResult.WRONG));
+        assertThat(run.report().total().metric(Metric.CORRECT_AS_WRONG).numerator())
+                .isEqualTo(1);
+        assertThat(run.record().startedAt()).isEqualTo("2026-12-12T10:00:00Z");
+        assertThat(run.record().promptVersion()).isEqualTo("v1");
+        assertThat(run.record().temperature()).isEqualTo("unset");
+    }
+
+    @Test
+    void 읽기_실패_사진은_지표에서_빠지고_건수로_남는다() throws IOException {
+        EvalManifest manifest = manifest(
+                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 100, 20, "lake"));
+        reader.on("b2.jpg", () -> {
+            throw new ReadFailure(ReadFailure.Kind.REFUSED, "거절");
+        });
+
+        RunResult run = runner().run(manifest, dir, options(1));
+
+        assertThat(run.report().total().metric(Metric.AUTO_START).denominator()).isEqualTo(1);
+        assertThat(run.record().failedPhotos()).containsEntry("b2.jpg", "REFUSED");
+        assertThat(run.photos().get(1).failure()).isEqualTo("REFUSED");
+    }
+
+    @Test
+    void A_D_사진도_읽지만_지표에는_넣지_않는다() throws IOException {
+        EvalManifest manifest = manifest(
+                photo("a1.jpg", "A", item(1, "정오", Label.CORRECT)),
+                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)));
+        reader.on("a1.jpg", () -> result("m-1", 10, 1, "정오"));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake"));
+
+        RunResult run = runner().run(manifest, dir, options(1));
+
+        assertThat(run.cells()).hasSize(2);
+        assertThat(run.report().total().metric(Metric.AUTO_START).denominator()).isEqualTo(1);
+        assertThat(run.report().excluded().getFirst().cells()).isEqualTo(1);
+    }
+
+    @Test
+    void 토큰과_비용을_합산한다() throws IOException {
+        EvalManifest manifest = manifest(
+                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 1_000, 200, "lake"));
+        reader.on("b2.jpg", () -> result("m-1", 3_000, 800, "noon"));
+
+        RunRecord record = runner().run(manifest, dir, options(1)).record();
+
+        assertThat(record.inputTokens()).isEqualTo(4_000);
+        assertThat(record.outputTokens()).isEqualTo(1_000);
+        // 입력 3$/MTok, 출력 15$/MTok → 0.012 + 0.015
+        assertThat(record.costUsd()).isEqualTo(0.027, org.assertj.core.data.Offset.offset(1e-12));
+        assertThat(record.photosRequested()).isEqualTo(2);
+    }
+
+    @Test
+    void 개수가_다른_응답의_토큰도_합산한다() throws IOException {
+        EvalManifest manifest =
+                manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT), item(2, "noon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 500, 50, "lake"));
+
+        RunRecord record = runner().run(manifest, dir, options(1)).record();
+
+        assertThat(record.failedPhotos()).containsEntry("b1.jpg", "COUNT_MISMATCH");
+        assertThat(record.inputTokens()).isEqualTo(500);
+        assertThat(record.tokenlessPhotos()).isZero();
+    }
+
+    @Test
+    void read에서_던진_실패는_토큰_미집계로_표시한다() throws IOException {
+        EvalManifest manifest = manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)));
+        reader.on("b1.jpg", () -> {
+            throw new ReadFailure(ReadFailure.Kind.TRUNCATED, "잘림");
+        });
+
+        RunRecord record = runner().run(manifest, dir, options(1)).record();
+
+        assertThat(record.tokenlessPhotos()).isEqualTo(1);
+        assertThat(record.photosRequested()).isEqualTo(1);
+    }
+
+    @Test
+    void 사진마다_실제_응답_모델을_남긴다() throws IOException {
+        EvalManifest manifest = manifest(
+                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("model-main", 1, 1, "lake"));
+        reader.on("b2.jpg", () -> result("model-fallback", 1, 1, "noon"));
+
+        RunResult run = runner().run(manifest, dir, options(1));
+
+        assertThat(run.record().modelsByPhotoCount())
+                .containsEntry("model-main", 1)
+                .containsEntry("model-fallback", 1);
+        assertThat(run.photos().get(1).model()).isEqualTo("model-fallback");
+        assertThat(run.runCells().model()).contains("model-main").contains("model-fallback");
+    }
+
+    @Test
+    void repeat_2면_두_번째_실행과의_달라진_칸_수를_기록한다() throws IOException {
+        EvalManifest manifest =
+                manifest(photo("b1.jpg", "B", item(1, "lake", Label.CORRECT), item(2, "noon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake", "noon"));
+        reader.on("b1.jpg", () -> result("m-1", 10, 1, "lake", "voon"));
+
+        RunResult run = runner().run(manifest, dir, options(2));
+
+        assertThat(run.repeat()).isNotNull();
+        assertThat(run.repeat().changedResult()).isEqualTo(1);
+        assertThat(run.record().passes()).isEqualTo(2);
+        assertThat(run.record().inputTokens()).isEqualTo(20);
+        assertThat(run.cells().get(1).read()).isEqualTo("noon");
+    }
+
+    // --- 도우미 ---
+
+    private EvalRunner runner() {
+        return new EvalRunner(reader, CLOCK);
+    }
+
+    private static RunOptions options(int repeat) {
+        return new RunOptions(Purpose.SMOKE, 3.0, 15.0, repeat, Resize.NONE, "requested-model");
+    }
+
+    private EvalManifest manifest(EvalManifest.Photo... photos) throws IOException {
+        for (EvalManifest.Photo p : photos) {
+            Files.write(dir.resolve(p.file()), p.file().getBytes(StandardCharsets.UTF_8));
+        }
+        return new EvalManifest("precheck", 1, true, List.of(new EvalManifest.Revision(1, 0, "처음")), List.of(photos));
+    }
+
+    private static EvalManifest.Photo photo(String file, String section, EvalManifest.Item... items) {
+        return new EvalManifest.Photo(file, "L1-B1-01", section, "s-1", Split.DEV, List.of("t"), List.of(items));
+    }
+
+    private static EvalManifest.Item item(int no, String answer, Label label) {
+        return new EvalManifest.Item(no, answer, List.of(), null, label, null, List.of());
+    }
+
+    private static ReadResult result(String model, long in, long out, String... texts) {
+        List<ReadItem> items = new java.util.ArrayList<>();
+        for (int i = 0; i < texts.length; i++) {
+            items.add(new ReadItem(i + 1, texts[i], false));
+        }
+        return new ReadResult(items, model, "v1", in, out);
+    }
+
+    /** 사진 내용(= 파일 이름 바이트)별로 정해진 응답을 차례로 돌려준다 */
+    private static final class FakeReader implements AnswerSheetReader {
+
+        private final Map<String, Deque<Supplier<ReadResult>>> answers = new HashMap<>();
+
+        void on(String file, Supplier<ReadResult> answer) {
+            answers.computeIfAbsent(file, k -> new ArrayDeque<>()).add(answer);
+        }
+
+        @Override
+        public ReadResult read(byte[] image, String mediaType, int itemCount) {
+            Deque<Supplier<ReadResult>> queue = answers.get(new String(image, StandardCharsets.UTF_8));
+            Supplier<ReadResult> next = queue.size() > 1 ? queue.poll() : queue.peek();
+            return next.get();
+        }
+    }
+}
