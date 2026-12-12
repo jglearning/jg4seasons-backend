@@ -115,7 +115,7 @@ public final class Metrics {
                         wrongLabels,
                         Metric.WRONG_AS_CORRECT_TARGET,
                         Metric.Direction.ERROR_MAX,
-                        "잴 수 없음(틀림 라벨 0)"),
+                        "잴 수 없음(분모 0: 자동 판정한 틀림 라벨 칸 없음)"),
                 Metric.of(
                         Metric.AUTO_START,
                         automatic,
@@ -132,7 +132,13 @@ public final class Metrics {
                         "잴 수 없음(분모 0: 라벨 있는 칸 없음)"),
                 Metric.of(
                         Metric.BLANK_MATCH, blankMatched, blankLabels, null, Metric.Direction.NONE, "잴 수 없음(빈칸 라벨 0)"),
-                Metric.of(Metric.CORRECTED, corrected, wrongLabels, null, Metric.Direction.NONE, "잴 수 없음(틀림 라벨 0)"),
+                Metric.of(
+                        Metric.CORRECTED,
+                        corrected,
+                        wrongLabels,
+                        null,
+                        Metric.Direction.NONE,
+                        "잴 수 없음(분모 0: 자동 판정한 틀림 라벨 칸 없음)"),
                 Metric.of(Metric.JUDGE_ERRORS, judgeErrors, misjudged, null, Metric.Direction.NONE, "오판정 없음"));
         return new Report.Scope(name, metrics);
     }

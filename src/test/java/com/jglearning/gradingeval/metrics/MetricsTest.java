@@ -152,7 +152,15 @@ class MetricsTest {
 
         Metric m = report.total().metric(Metric.WRONG_AS_CORRECT);
         assertThat(m.status()).isEqualTo(Metric.Status.NOT_MEASURABLE);
-        assertThat(m.note()).contains("틀림 라벨 0");
+        assertThat(m.note()).isEqualTo("잴 수 없음(분모 0: 자동 판정한 틀림 라벨 칸 없음)");
+    }
+
+    @Test
+    void 틀림_라벨이_있어도_모두_unclear면_같은_이유로_잴_수_없음() {
+        Report report = Metrics.compute(List.of(cell("B", Label.WRONG, "lak", "lake", null, UNCLEAR)));
+
+        assertThat(report.total().metric(Metric.WRONG_AS_CORRECT).note()).isEqualTo("잴 수 없음(분모 0: 자동 판정한 틀림 라벨 칸 없음)");
+        assertThat(report.total().metric(Metric.CORRECTED).note()).isEqualTo("잴 수 없음(분모 0: 자동 판정한 틀림 라벨 칸 없음)");
     }
 
     @Test

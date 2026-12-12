@@ -59,7 +59,7 @@ class ReportWriterTest {
     void 잴_수_없는_지표와_A_D_줄과_printed_hint_줄() {
         String md = ReportWriter.render(result(Purpose.SMOKE, null), null);
 
-        assertThat(md).contains("잴 수 없음(틀림 라벨 0)");
+        assertThat(md).contains("잴 수 없음(분모 0: 자동 판정한 틀림 라벨 칸 없음)");
         assertThat(md).contains("판정 문제 미해결(ADR 0052)");
         assertThat(md).contains("| D | 1 | 1 | 1 | 1 |");
         assertThat(md).contains("printed-hint: 1칸, 읽기 오류 0, 판정 오류 0");
