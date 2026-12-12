@@ -82,7 +82,7 @@ class TeacherWordTestMatrixTest {
         item(1, "B");
         submission("ai", kim, 1, "B", 1, "graded", 3);
         long kimLatest = submission("self", kim, 1, "B", 2, "confirming", null);
-        submission("ai", kim, 1, "A", 1, "graded", 4);
+        submission("ai", kim, 1, "A", 2, "graded", 4); // 다른 영역의 같은 시도 번호 — 칸에 섞이지 않아야(#140 리뷰 1)
         long parkOnly = submission("ai", park, 2, "B", 1, "graded", 2);
 
         MvcTestResult result = matrix(teacherId, UserRole.TEACHER, "section=B&fromSeq=1&toSeq=8");
@@ -113,6 +113,57 @@ class TeacherWordTestMatrixTest {
         json.extractingPath("$.sessions[0].status").isEqualTo("done");
         json.extractingPath("$.sessions[2].opened").isEqualTo(false);
         json.extractingPath("$.sessions[2].status").isEqualTo("scheduled");
+    }
+
+    @Test
+    void 묶음_경계_오늘이_8이면_1부터_9면_9부터() {
+        // 오늘 = seq 8(11-24)·9(11-25) — 묶음 시작 계산이 1 어긋나면 갈린다(#140 리뷰 4)
+        clock.set(Instant.parse("2026-11-24T03:00:00Z"));
+        assertThat(matrix(teacherId, UserRole.TEACHER, "section=B"))
+                .bodyJson()
+                .extractingPath("$.sessions[*].seq")
+                .isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7, 8));
+
+        clock.set(Instant.parse("2026-11-25T03:00:00Z"));
+        assertThat(matrix(teacherId, UserRole.TEACHER, "section=B"))
+                .bodyJson()
+                .extractingPath("$.sessions[*].seq")
+                .isEqualTo(List.of(9, 10, 11, 12));
+    }
+
+    @Test
+    void 떠난_학생과_소속이_어긋난_다른_학원_학생은_행도_칸도_없다() {
+        // 제출 표에 학원 칸이 없어 학생 묶음만이 경계 — 명단 밖 학생의 제출은 칸에 나오면 안 된다(#140 리뷰 7)
+        long stranger = data.student(data.academy("다른 학원"), "남의 학원 학생");
+        data.enroll(classId, stranger);
+        submission("ai", stranger, 10, "B", 1, "graded", 4);
+        submission("ai", lee, 10, "B", 1, "graded", 4);
+        data.leave(classId, lee);
+
+        var json = assertThat(matrix(teacherId, UserRole.TEACHER, "section=B")).bodyJson();
+
+        json.extractingPath("$.students[*].id").isEqualTo(List.of((int) kim, (int) park));
+        json.extractingPath("$.cells").asMap().containsOnlyKeys(String.valueOf(kim), String.valueOf(park));
+    }
+
+    @Test
+    void 응답_JSON_키() {
+        item(10, "B");
+        submission("ai", kim, 10, "B", 1, "graded", 3);
+
+        var json = assertThat(matrix(teacherId, UserRole.TEACHER, "section=B")).bodyJson();
+
+        json.extractingPath("$").asMap().containsOnlyKeys("class", "sessions", "students", "cells", "summary");
+        json.extractingPath("$.class").asMap().containsOnlyKeys("id", "name", "level");
+        json.extractingPath("$.sessions[0]")
+                .asMap()
+                .containsOnlyKeys("seq", "lesson", "scheduledDate", "status", "isCurrent", "opened", "hasTest");
+        json.extractingPath("$.sessions[0].lesson").asMap().containsOnlyKeys("code", "number", "title");
+        json.extractingPath("$.students[0]").asMap().containsOnlyKeys("id", "name", "school", "grade");
+        json.extractingPath(cell(kim, 10))
+                .asMap()
+                .containsOnlyKeys("id", "status", "gradingMode", "score", "total", "attemptNo", "submittedAt");
+        json.extractingPath("$.summary").asMap().containsOnlyKeys("submitted", "confirming");
     }
 
     @Test
@@ -158,6 +209,17 @@ class TeacherWordTestMatrixTest {
 
         json.extractingPath("$.summary.submitted").isEqualTo(2);
         json.extractingPath("$.summary.confirming").isEqualTo(1);
+    }
+
+    @Test
+    void 시험은_있는데_아무도_안_냈으면_요약은_0() {
+        // null 조건은 범위 밖·개강 전·문항 없음 셋뿐 — 0명은 칩을 0으로 보여야 한다(#140 리뷰 3)
+        item(10, "B");
+
+        var json = assertThat(matrix(teacherId, UserRole.TEACHER, "section=B")).bodyJson();
+
+        json.extractingPath("$.summary.submitted").isEqualTo(0);
+        json.extractingPath("$.summary.confirming").isEqualTo(0);
     }
 
     @Test
@@ -229,6 +291,16 @@ class TeacherWordTestMatrixTest {
     }
 
     @Test
+    void 다른_학원_관리자는_404_NOT_FOUND() {
+        // 관리자 갈래(학원 반 전부)도 학원 경계는 지킨다(#140 리뷰 8)
+        long otherAcademy = data.academy("관리자 다른 학원");
+        settings(otherAcademy, "{\"wordTest\":true}", null);
+        long otherAdmin = data.staff(otherAcademy, "다른 관리자", "admin");
+
+        assertNotFound(matrix(otherAdmin, UserRole.ADMIN, otherAcademy, "section=B"), "NOT_FOUND");
+    }
+
+    @Test
     void 담당이_아닌_반은_404() {
         long notMine = data.staff(academyId, "옆 반 교사", "teacher");
 
@@ -280,7 +352,9 @@ class TeacherWordTestMatrixTest {
                 "",
                 "section=B&fromSeq=1",
                 "section=B&toSeq=8",
-                "section=B&fromSeq=5&toSeq=4")) {
+                "section=B&fromSeq=5&toSeq=4",
+                "section=B&fromSeq=0&toSeq=8",
+                "section=B&fromSeq=1&toSeq=100")) {
             MvcTestResult result = matrix(teacherId, UserRole.TEACHER, query);
             assertThat(result).as(query).hasStatus(400);
             assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");

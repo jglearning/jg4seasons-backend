@@ -52,14 +52,25 @@ class SubmissionStoreLatestTest {
         long latest = submission(first, lesson1, "B", 3);
         submission(first, lesson1, "A", 5);
         long onlyOne = submission(first, lesson2, "B", 1);
+        // 다른 영역의 같은 시도 번호 — 바깥 section 조건이 없으면 섞인다(#140 리뷰 1)
+        submission(first, lesson2, "A", 1);
+        // 학생마다 시도 수가 다름 — 서브쿼리가 학생별로 묶지 않으면 회차 최대 3에 밀려 빠진다(#140 리뷰 2)
+        long secondOnly = submission(second, lesson1, "B", 1);
 
         List<SubmissionRow> rows =
                 submissions.latestAmong(List.of(first, second), List.of(lesson1, lesson2), Section.B);
 
         assertThat(rows)
                 .extracting(
-                        SubmissionRow::id, SubmissionRow::lessonId, SubmissionRow::attemptNo, SubmissionRow::section)
-                .containsExactlyInAnyOrder(tuple(latest, lesson1, 3, Section.B), tuple(onlyOne, lesson2, 1, Section.B));
+                        SubmissionRow::id,
+                        SubmissionRow::studentId,
+                        SubmissionRow::lessonId,
+                        SubmissionRow::attemptNo,
+                        SubmissionRow::section)
+                .containsExactlyInAnyOrder(
+                        tuple(latest, first, lesson1, 3, Section.B),
+                        tuple(onlyOne, first, lesson2, 1, Section.B),
+                        tuple(secondOnly, second, lesson1, 1, Section.B));
     }
 
     @Test
