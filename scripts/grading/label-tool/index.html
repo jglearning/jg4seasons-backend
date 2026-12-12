@@ -37,6 +37,7 @@
   <span id="setInfo" class="stat"></span>
   <span id="stats" class="stat"></span>
   <span id="resume" hidden>이전 작업 저장본이 있음 <button id="resumeYes">이어서 하기</button> <button id="resumeNo">처음부터</button></span>
+  <span id="saveState" class="msg"></span>
 </header>
 <main>
   <div id="list"></div>
@@ -62,6 +63,7 @@ let original = null // 파일에서 연 그대로(버전·바뀐 칸 기준)
 let manifest = null // 작업본
 let reviewed = new Set()
 let images = new Map() // 파일 이름 → object URL
+let broken = new Set() // 열리지 않은 사진 파일
 let current = 0
 let pendingRestore = null
 
@@ -76,59 +78,81 @@ function key() {
   return C.storageKey(original)
 }
 
+/** 브라우저 저장. 실패하거나 저장하지 않으면 header에 계속 표시(다음 안내 문구가 덮지 않게) */
 function save() {
   // "이어서 하기"를 고르기 전에는 저장하지 않음(고르기 전에 손댄 것으로 이전 저장본을 덮지 않게)
   if (pendingRestore != null) {
-    $('notice').textContent = '이전 저장본을 쓸지 먼저 고르세요. 고르기 전 변경은 브라우저에 저장되지 않음'
-    return
+    $('saveState').textContent = '저장 안 됨: 이전 저장본을 쓸지 먼저 고르세요'
+    return false
   }
   try {
     localStorage.setItem(key(), JSON.stringify({ manifest, reviewed: [...reviewed] }))
+    $('saveState').textContent = ''
+    return true
   } catch (e) {
-    $('notice').textContent = '브라우저 저장 실패: ' + e.name + ' (내려받기로 저장하세요)'
+    $('saveState').textContent = '브라우저 저장 실패: ' + e.name + ' (확정 없이 내려받기로 보관하세요)'
+    return false
   }
 }
 
-function sameFiles(a, b) {
-  return a.photos.length === b.photos.length && a.photos.every((p, i) => p.file === b.photos[i].file)
+/** 이어서 하기 선택 전에는 확정·내려받기·채우기를 막음 */
+function blockedByResume() {
+  if (pendingRestore == null) return false
+  $('notice').textContent = '이전 저장본을 쓸지("이어서 하기"/"처음부터") 먼저 고르세요'
+  return true
 }
 
 $('folder').addEventListener('change', (event) => {
   openEntries([...event.target.files].map((file) => ({ path: file.webkitRelativePath, file })))
+  event.target.value = '' // 같은 폴더를 다시 골라도 change가 나도록
 })
+
+function clearScreen(message) {
+  original = manifest = null
+  pendingRestore = null
+  $('resume').hidden = true
+  ;['list', 'view', 'side', 'problems'].forEach((id) => $(id).replaceChildren())
+  $('setInfo').textContent = ''
+  $('stats').textContent = ''
+  $('saveState').textContent = ''
+  $('notice').textContent = message
+}
 
 /** 폴더의 파일들({path: '폴더/이름', file}). 폴더 바로 아래의 manifest.json과 사진만 씀 */
 async function openEntries(entries) {
-  for (const url of images.values()) URL.revokeObjectURL(url)
-  images = new Map()
+  // manifest를 먼저 읽고 검사한 뒤에만 화면·사진을 바꿈(실패하면 이전 세트를 남기지 않고 비움)
   const top = entries.filter((e) => e.path.split('/').length === 2)
   const manifestEntry = top.find((e) => e.file.name === 'manifest.json')
-  if (!manifestEntry) {
-    $('notice').textContent = '폴더 바로 아래에 manifest.json이 없음'
-    return
+  if (!manifestEntry) return clearScreen('폴더 바로 아래에 manifest.json이 없음')
+  let opened
+  try {
+    opened = JSON.parse(await manifestEntry.file.text())
+  } catch (e) {
+    return clearScreen('manifest.json을 읽지 못함: ' + e.message)
   }
-  const manifestFile = manifestEntry.file
+  const shape = C.structureProblems(opened)
+  if (shape.length > 0) return clearScreen('manifest.json 모양이 틀림: ' + shape.slice(0, 5).join(' / '))
+
+  for (const url of images.values()) URL.revokeObjectURL(url)
+  images = new Map()
+  broken = new Set()
   for (const e of top) {
     if (/\.(jpe?g|png)$/i.test(e.file.name)) images.set(e.file.name, URL.createObjectURL(e.file))
   }
-  try {
-    original = JSON.parse(await manifestFile.text())
-  } catch (e) {
-    $('notice').textContent = 'manifest.json을 읽지 못함: ' + e.message
-    return
-  }
+  original = opened
   manifest = clone(original)
   reviewed = new Set()
   current = 0
   $('notice').textContent = ''
+  $('saveState').textContent = ''
   $('problems').replaceChildren()
-  const stored = localStorage.getItem(key())
   pendingRestore = null
+  const stored = localStorage.getItem(key())
   if (stored) {
     try {
       const s = JSON.parse(stored)
-      if (sameFiles(s.manifest, original)) pendingRestore = s
-      else $('notice').textContent = '저장본의 사진 목록이 달라 쓰지 않음'
+      if (!s || !s.manifest || !Array.isArray(s.manifest.photos)) throw new Error('모양')
+      pendingRestore = s
     } catch (e) {
       $('notice').textContent = '저장본을 읽지 못해 쓰지 않음'
     }
@@ -138,17 +162,30 @@ async function openEntries(entries) {
 }
 
 $('resumeYes').addEventListener('click', () => {
-  manifest = pendingRestore.manifest
-  reviewed = new Set(pendingRestore.reviewed)
-  pendingRestore = null
-  $('resume').hidden = true
-  render()
-})
-
-$('resumeNo').addEventListener('click', () => {
+  // 저장본에서는 라벨·쓴 글자만 옮김(정답·hint·tags·문항은 방금 연 파일 것)
+  const r = C.mergeSaved(original, pendingRestore)
+  manifest = r.manifest
+  reviewed = new Set(r.reviewed)
   pendingRestore = null
   $('resume').hidden = true
   save()
+  render()
+  $('notice').textContent = '저장본에서 칸 ' + r.carried + '개를 옮김' +
+    (r.skipped ? ' · 정답·hint가 달라졌거나 없어진 칸 ' + r.skipped + '개는 옮기지 않음' : '')
+})
+
+$('resumeNo').addEventListener('click', () => {
+  // 덮기 전에 이전 저장본을 백업 키로 한 번 옮김("저장본 지우기"가 함께 지움)
+  const prev = localStorage.getItem(key())
+  try {
+    if (prev != null) localStorage.setItem(key() + ':backup', prev)
+  } catch (e) {
+    $('saveState').textContent = '이전 저장본 백업 실패: ' + e.name
+  }
+  pendingRestore = null
+  $('resume').hidden = true
+  save()
+  if (prev != null) $('notice').textContent = '처음부터 시작. 이전 저장본은 ' + key() + ':backup 키에 남김'
 })
 
 $('clear').addEventListener('click', () => {
@@ -165,24 +202,26 @@ $('clear').addEventListener('click', () => {
   $('notice').textContent = '브라우저 저장본 ' + keys.length + '개 지움(이 세트의 모든 버전). 화면의 작업은 그대로'
 })
 
-function download(m) {
+function download(m, name) {
   const blob = new Blob([JSON.stringify(m, null, 2) + '\n'], { type: 'application/json' })
   const a = el('a')
   a.href = URL.createObjectURL(blob)
-  a.download = 'manifest.json'
+  a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
 $('draft').addEventListener('click', () => {
-  if (!manifest) return
-  download(manifest)
-  $('notice').textContent = '확정 없이 내려받음(confirmed 그대로). 실행기는 확정 전 manifest를 거부함'
+  if (!manifest || blockedByResume()) return
+  // 실행기가 읽는 manifest.json과 다른 이름: 확정된 세트를 고치던 중이어도 세트 폴더의 확정본을 덮지 않게
+  const name = 'manifest-' + original.setName + '-v' + original.setVersion + '.draft.json'
+  download(manifest, name)
+  $('notice').textContent = '작업본 내려받기 요청: ' + name + '. 보관용이며 세트 폴더의 manifest.json으로 쓰지 않음'
 })
 
 $('confirm').addEventListener('click', () => {
-  if (!manifest) return
-  const result = C.confirm(manifest, original, $('reason').value, [...reviewed])
+  if (!manifest || blockedByResume()) return
+  const result = C.confirm(manifest, original, $('reason').value, [...reviewed].filter(viewable))
   const list = $('problems')
   list.replaceChildren()
   if (result.problems) {
@@ -191,19 +230,38 @@ $('confirm').addEventListener('click', () => {
     $('notice').textContent = '확정 안 됨: 문제 ' + result.problems.length + '건'
     return
   }
-  download(result.manifest)
+  const out = result.manifest
+  const name = 'manifest-' + out.setName + '-v' + out.setVersion + '.json'
+  download(out, name)
   const before = original.setVersion
-  original = clone(result.manifest)
-  manifest = result.manifest
+  original = clone(out)
+  manifest = out
   reviewed = new Set()
   $('reason').value = ''
   save()
-  $('notice').textContent = '확정해 내려받음: v' + before + ' → v' + manifest.setVersion + '. 세트 폴더의 manifest.json을 덮어쓰고 --check로 확인한 뒤 브라우저 저장본을 지우세요'
+  const cells = out.photos.reduce((n, p) => n + p.items.length, 0)
+  $('notice').textContent = '확정본 내려받기 요청: ' + name + ' (v' + before + ' → v' + out.setVersion + '). ' +
+    '다운로드 폴더에 이 파일이 있는지 보고 세트 폴더의 manifest.json으로 바꿔 넣은 뒤, --check가 "' +
+    out.setName + ' v' + out.setVersion + ', 사진 ' + out.photos.length + '장, 칸 ' + cells + '개"를 내면 브라우저 저장본을 지우세요'
   render()
 })
 
 function render() {
   if (!manifest) return
+  try {
+    renderAll()
+  } catch (e) {
+    $('notice').textContent = '화면을 그리지 못함: ' + e.message + ' (manifest 모양 확인)'
+  }
+}
+
+function renderAll() {
+  renderStats()
+  renderList()
+  renderPhoto()
+}
+
+function renderStats() {
   $('setInfo').textContent = manifest.setName + ' v' + manifest.setVersion + (original.confirmed ? ' (확정된 세트 고치기)' : ' (확정 전)')
   const items = manifest.photos.flatMap((p) => p.items)
   const undecided = items.filter((i) => i.label == null).length
@@ -214,8 +272,19 @@ function render() {
   $('stats').textContent = '사진 ' + manifest.photos.length + '장 · 칸 ' + items.length + ' · 미정 ' + undecided + ' · 학생 표시와 다름 ' + differs +
     ' · 일치 ' + a.agreed + '/' + a.compared + ' · 검사 문제 ' + problems + ' · 다 봤음 필요 ' + need +
     (original.confirmed ? ' · 바뀐 칸 ' + C.countChanged(original, manifest) : '')
-  renderList()
-  renderPhoto()
+}
+
+/** 파일 이름으로 사진 찾기. 정확히 같은 이름이 없으면 대소문자만 다른 이름(Windows에서 실행기는 대소문자를 가리지 않음) */
+function imageUrl(file) {
+  if (images.has(file)) return images.get(file)
+  const lower = file.toLowerCase()
+  for (const [name, url] of images) if (name.toLowerCase() === lower) return url
+  return null
+}
+
+/** 사진을 볼 수 없으면 "다 봤음"을 표시할 수 없음 */
+function viewable(file) {
+  return imageUrl(file) != null && !broken.has(file)
 }
 
 function renderList() {
@@ -223,12 +292,13 @@ function renderList() {
   list.replaceChildren()
   manifest.photos.forEach((p, i) => {
     const row = el('div', null, i === current ? 'on' : '')
-    const tags = p.tags.length ? ' ' + p.tags.join(' ') : ''
+    const tags = (p.tags || []).length ? ' ' + p.tags.join(' ') : ''
     row.append(el('span', (reviewed.has(p.file) ? '✓ ' : '· ') + (i + 1) + '. ' + p.section + tags, reviewed.has(p.file) ? 'ok' : ''))
     const undecided = p.items.filter((it) => it.label == null).length
     const bad = p.items.filter((it) => C.itemProblem(p.section, it) != null).length
     const notes = []
-    if (!images.has(p.file)) notes.push('사진 없음')
+    if (imageUrl(p.file) == null) notes.push('사진 없음')
+    else if (broken.has(p.file)) notes.push('사진 열리지 않음')
     if (undecided) notes.push('미정 ' + undecided)
     if (bad) notes.push('문제 ' + bad)
     if (notes.length) row.append(el('div', notes.join(' · '), 'warn'))
@@ -244,10 +314,17 @@ function renderPhoto() {
   const p = manifest.photos[current]
   const view = $('view')
   view.replaceChildren()
-  if (images.has(p.file)) {
+  const url = imageUrl(p.file)
+  if (url != null) {
     const img = el('img')
-    img.src = images.get(p.file)
     img.alt = p.file
+    img.addEventListener('error', () => {
+      if (broken.has(p.file)) return
+      broken.add(p.file)
+      reviewed.delete(p.file)
+      render()
+    })
+    img.src = url
     view.append(img)
   } else {
     view.append(el('div', '사진 없음: ' + p.file, 'missing'))
@@ -261,6 +338,8 @@ function renderPhoto() {
   const box = el('input')
   box.type = 'checkbox'
   box.checked = reviewed.has(p.file)
+  box.disabled = !viewable(p.file)
+  if (box.disabled) check.title = '사진이 없거나 열리지 않아 표시할 수 없음'
   box.addEventListener('change', () => {
     if (box.checked) reviewed.add(p.file)
     else reviewed.delete(p.file)
@@ -272,11 +351,12 @@ function renderPhoto() {
   const fill = el('button', '인쇄 글자 채우기')
   fill.title = '인쇄된 글자가 있는 문항 중 correct이고 쓴 글자가 빈 칸만. 한 글자는 정답에서 그 글자를 뺀 값, 숙어는 정답 전체'
   fill.addEventListener('click', () => {
+    if (blockedByResume()) return
     const r = C.fillPrinted(p.section, p.items)
     p.items = r.items
     save()
     render()
-    $('notice').textContent = (current + 1) + '번 사진: 채움 ' + r.filled + ' · 건너뜀 ' + r.skipped + '(정답이 인쇄 글자로 시작하지 않음)'
+    $('notice').textContent = (current + 1) + '번 사진: 채움 ' + r.filled + ' · 건너뜀 ' + r.skipped + '(정답이 인쇄 글자로 시작하지 않거나 한 글자)'
   })
   bar.append(fill)
   side.append(bar)
@@ -308,17 +388,25 @@ function renderPhoto() {
       l.append(r, document.createTextNode(' ' + label))
       labels.append(l)
     })
-    if (problem) labels.append(el('div', problem, 'msg'))
+    const msg = el('div', problem, 'msg')
+    labels.append(msg)
     tr.append(labels)
     const wtd = el('td')
     const input = el('input')
     input.type = 'text'
     input.value = item.written ?? ''
     input.disabled = item.label === 'blank' || item.label === 'illegible'
-    input.addEventListener('change', () => {
+    // 표를 다시 만들지 않음: 입력칸을 벗어나며 다른 행 라디오를 누를 때 그 클릭이 사라지지 않게
+    input.addEventListener('input', () => {
       item.written = input.value === '' ? null : input.value
+      const now = C.itemProblem(p.section, item)
+      tr.classList.toggle('problem', now != null)
+      msg.textContent = now ?? ''
+      renderStats()
+    })
+    input.addEventListener('change', () => {
       save()
-      render()
+      renderList()
     })
     wtd.append(input)
     tr.append(wtd)
