@@ -123,6 +123,10 @@ public final class EvalRunner {
             try {
                 result = reader.read(prepared.bytes(), prepared.mediaType(), itemCount);
             } catch (ReadFailure failure) {
+                if (failure.kind() == ReadFailure.Kind.CONFIG) {
+                    // 키·권한·모델 이름 오류는 사진마다 같아 남은 호출이 낭비. 첫 사진에서 멈춤
+                    throw new ConfigStop(photo.file(), failure);
+                }
                 // read 안에서 실패하면 응답 토큰을 알 수 없음(비용 과소로 표시)
                 pass.tokenless++;
                 pass.fail(photo, failure, null);
@@ -175,6 +179,13 @@ public final class EvalRunner {
             return Files.readAllBytes(file);
         } catch (IOException e) {
             throw new UncheckedIOException("사진을 읽지 못함: " + file, e);
+        }
+    }
+
+    /** 설정 오류(401·403·404)로 실행을 멈춤. 결과는 저장하지 않음(실행 명령 종료 코드 3) */
+    public static final class ConfigStop extends RuntimeException {
+        ConfigStop(String file, ReadFailure cause) {
+            super(file + "에서 설정 오류(키·권한·모델 이름): " + cause.getMessage(), cause);
         }
     }
 

@@ -3,6 +3,7 @@ package com.jglearning.gradingeval;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jglearning.jg4seasons.wordtest.reading.AnswerSheetReader;
+import com.jglearning.jg4seasons.wordtest.reading.ReadFailure;
 import com.jglearning.jg4seasons.wordtest.reading.ReadItem;
 import com.jglearning.jg4seasons.wordtest.reading.ReadResult;
 import java.io.ByteArrayOutputStream;
@@ -35,6 +36,7 @@ class GradingEvalMainFlowTest {
     private final ByteArrayOutputStream err = new ByteArrayOutputStream();
     private int readerCreated;
     private String readAs = "lake";
+    private ReadFailure.Kind failWith;
 
     @BeforeEach
     void 평가셋() throws IOException {
@@ -117,6 +119,28 @@ class GradingEvalMainFlowTest {
         assertThat(runs.get(1).resolve("report.md")).exists();
     }
 
+    @Test
+    void 설정_오류면_첫_사진에서_멈추고_3() throws IOException {
+        failWith = ReadFailure.Kind.CONFIG;
+
+        int code = run(clockAt("2026-12-12T10:00:00Z"), "--resize", "none");
+
+        assertThat(code).isEqualTo(3);
+        assertThat(err()).contains("설정 오류").contains("b1.jpg");
+        assertThat(runDirs()).isEmpty();
+    }
+
+    @Test
+    void 성공한_사진이_없으면_결과는_저장하고_1() throws IOException {
+        failWith = ReadFailure.Kind.REFUSED;
+
+        int code = run(clockAt("2026-12-12T10:00:00Z"), "--resize", "none");
+
+        assertThat(code).isEqualTo(1);
+        assertThat(err()).contains("읽기에 성공한 사진 없음");
+        assertThat(onlyRunDir().resolve("run.json")).exists();
+    }
+
     // --- 도우미 ---
 
     private int run(Clock clock, String... extra) {
@@ -139,8 +163,12 @@ class GradingEvalMainFlowTest {
     }
 
     private AnswerSheetReader fakeReader() {
-        return (image, mediaType, itemCount) ->
-                new ReadResult(List.of(new ReadItem(1, readAs, false)), "m-1", "v1", 10, 2);
+        return (image, mediaType, itemCount) -> {
+            if (failWith != null) {
+                throw new ReadFailure(failWith, "가짜 실패");
+            }
+            return new ReadResult(List.of(new ReadItem(1, readAs, false)), "m-1", "v1", 10, 2);
+        };
     }
 
     private static Clock clockAt(String instant) {

@@ -1,6 +1,7 @@
 package com.jglearning.gradingeval;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jglearning.gradingeval.manifest.EvalManifest;
 import com.jglearning.gradingeval.manifest.Label;
@@ -72,6 +73,23 @@ class EvalRunnerTest {
         assertThat(run.report().total().metric(Metric.AUTO_START).denominator()).isEqualTo(1);
         assertThat(run.record().failedPhotos()).containsEntry("b2.jpg", "REFUSED");
         assertThat(run.photos().get(1).failure()).isEqualTo("REFUSED");
+    }
+
+    @Test
+    void 설정_오류는_다음_사진을_읽지_않고_멈춘다() throws IOException {
+        EvalManifest manifest = manifest(
+                photo("b1.jpg", "B", item(1, "lake", Label.CORRECT)),
+                photo("b2.jpg", "B", item(1, "noon", Label.CORRECT)));
+        reader.on("b1.jpg", () -> {
+            throw new ReadFailure(ReadFailure.Kind.CONFIG, "모델 없음");
+        });
+        reader.on("b2.jpg", () -> {
+            throw new AssertionError("설정 오류 뒤에 다음 사진을 읽음");
+        });
+
+        assertThatThrownBy(() -> runner().run(manifest, dir, options(1)))
+                .isInstanceOf(EvalRunner.ConfigStop.class)
+                .hasMessageContaining("b1.jpg");
     }
 
     @Test

@@ -53,7 +53,7 @@ public final class GradingEvalMain {
         return run(args, env, clock, err, GradingEvalMain::anthropicReader);
     }
 
-    /** 종료 코드: 0 성공, 1 결과는 저장했지만 비교 실패, 2 모델 호출 전 검사 실패(비용 없음) */
+    /** 종료 코드: 0 성공, 1 결과는 저장했지만 비교 실패·성공한 사진 0장, 2 모델 호출 전 검사 실패(비용 없음), 3 설정 오류로 멈춤 */
     static int run(String[] args, Map<String, String> env, Clock clock, PrintStream err, ReaderFactory readers) {
         Map<String, String> opts;
         RunOptions options;
@@ -122,6 +122,9 @@ public final class GradingEvalMain {
         RunResult result;
         try {
             result = new EvalRunner(reader, clock).run(manifest, prepared, options);
+        } catch (EvalRunner.ConfigStop e) {
+            err.println("설정 오류로 멈춤: " + e.getMessage());
+            return 3;
         } finally {
             if (reader instanceof AutoCloseable closeable) {
                 closeQuietly(closeable, err);
@@ -131,6 +134,10 @@ public final class GradingEvalMain {
         System.out.println("결과: " + runDir.toAbsolutePath());
         Comparison comparison = null;
         int code = 0;
+        if (result.photos().stream().allMatch(photo -> photo.failure() != null)) {
+            err.println("읽기에 성공한 사진 없음(결과는 저장함). 사진별 실패 종류는 결과 표에");
+            code = 1;
+        }
         if (previous != null) {
             try {
                 comparison = RunComparison.compare(previous, result.runCells());
