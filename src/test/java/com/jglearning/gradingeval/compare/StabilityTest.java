@@ -1,5 +1,6 @@
 package com.jglearning.gradingeval.compare;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jglearning.gradingeval.manifest.Label;
@@ -25,6 +26,13 @@ class StabilityTest {
         assertThatThrownBy(() -> new Stability(3, 1, Set.of(), List.of(twoPasses), 0, 0, 0, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("실행 수");
+    }
+
+    @Test
+    void 뺀_사진은_이름순으로_보관한다() {
+        Stability s = new Stability(2, 0, Set.of("b3.jpg", "b1.jpg", "b2.jpg"), List.of(), 0, 0, 0, 0);
+
+        assertThat(s.excludedPhotos()).containsExactly("b1.jpg", "b2.jpg", "b3.jpg");
     }
 
     @Test

@@ -25,7 +25,8 @@ public record Stability(
         int firstCorrectUnstable) {
 
     public Stability {
-        excludedPhotos = Set.copyOf(excludedPhotos);
+        // Set.copyOf는 순회 순서가 JVM 실행마다 달라 run.json끼리 비교할 때 차이가 생김
+        excludedPhotos = java.util.Collections.unmodifiableSortedSet(new java.util.TreeSet<>(excludedPhotos));
         unstable = List.copyOf(unstable);
         if (passes < 2) {
             throw new IllegalArgumentException("흔들림은 실행이 둘 이상일 때만: " + passes);
