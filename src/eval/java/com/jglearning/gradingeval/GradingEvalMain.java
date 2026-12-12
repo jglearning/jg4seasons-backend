@@ -25,6 +25,7 @@ import java.util.Set;
 /**
  * 실행: {@code ./gradlew gradingEval --args='--set <dir> --out <dir> --purpose smoke|baseline --price-in <n>
  * --price-out <n> [--resize 1600|none] [--model <id>] [--repeat 1~5] [--compare <runDir>]'}. 경로에 공백이 있으면 큰따옴표로 감쌈.
+ * manifest만 검사(키·모델 호출 없음): {@code --args='--check <dir>'}.
  *
  * <p>키는 환경 변수 {@code JG4SEASONS_LLM_API_KEY}(운영과 같은 이름). 인자·키·manifest·비교 대상·사진·결과 폴더 검사가 모두 통과한 뒤에만 모델을 부름.
  * 호출 뒤에는 칸 결과를 먼저 저장하고 비교·결과 표를 씀. 요청은 운영과 같음(제한 시간 30초, SDK 재시도 0, effort low, 프롬프트 운영 파일).
@@ -36,7 +37,16 @@ public final class GradingEvalMain {
     static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
 
     private static final Set<String> FLAGS = Set.of(
-            "--set", "--out", "--purpose", "--price-in", "--price-out", "--resize", "--model", "--repeat", "--compare");
+            "--set",
+            "--out",
+            "--purpose",
+            "--price-in",
+            "--price-out",
+            "--resize",
+            "--model",
+            "--repeat",
+            "--compare",
+            "--check");
 
     private GradingEvalMain() {}
 
@@ -60,6 +70,12 @@ public final class GradingEvalMain {
         RunOptions options;
         try {
             opts = parse(args);
+            if (opts.containsKey("--check")) {
+                if (opts.size() > 1) {
+                    throw new IllegalArgumentException("--check는 다른 인자와 함께 쓰지 않음");
+                }
+                return check(Path.of(opts.get("--check")), err);
+            }
             require(opts, "--set");
             require(opts, "--out");
             require(opts, "--purpose");
@@ -168,6 +184,21 @@ public final class GradingEvalMain {
             // 결과에는 영향 없음. 연결 정리 실패만 알림
             err.println("reader 정리 실패: " + e.getMessage());
         }
+    }
+
+    /** manifest만 검사(라벨 도구가 저장한 파일 확인용). 키·모델 호출 없음. 통과 0, 실패 2 */
+    private static int check(Path setDir, PrintStream err) {
+        EvalManifest manifest;
+        try {
+            manifest = ManifestLoader.load(setDir);
+        } catch (ManifestException e) {
+            err.println("manifest 오류: " + e.getMessage());
+            return 2;
+        }
+        int cells = manifest.photos().stream().mapToInt(p -> p.items().size()).sum();
+        err.println("manifest 검사 통과: " + manifest.setName() + " v" + manifest.setVersion() + ", 사진 "
+                + manifest.photos().size() + "장, 칸 " + cells + "개");
+        return 0;
     }
 
     private static Map<String, String> parse(String[] args) {

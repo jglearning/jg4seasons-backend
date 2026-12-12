@@ -190,7 +190,53 @@ class GradingEvalMainFlowTest {
         assertThat(err()).contains("1회차 읽기에 성공한 사진 없음").doesNotContain("2회차 읽기에 성공한 사진 없음");
     }
 
+    @Test
+    void check는_키_없이_manifest만_검사하고_0() throws IOException {
+        Files.write(set.resolve("b2.jpg"), new byte[] {4, 5, 6});
+        writeManifestTwoPhotos();
+
+        int code = check("--check", set.toString());
+
+        assertThat(code).isZero();
+        assertThat(readerCreated).isZero();
+        assertThat(err()).contains("manifest 검사 통과: precheck v1, 사진 2장, 칸 2개");
+    }
+
+    @Test
+    void check는_확정_전_manifest를_거부하고_2() throws IOException {
+        Files.writeString(
+                set.resolve("manifest.json"),
+                Files.readString(set.resolve("manifest.json")).replace("\"confirmed\":true", "\"confirmed\":false"));
+
+        int code = check("--check", set.toString());
+
+        assertThat(code).isEqualTo(2);
+        assertThat(readerCreated).isZero();
+        assertThat(err()).contains("manifest 오류: 라벨 확정 전");
+    }
+
+    @Test
+    void check는_다른_인자와_함께_쓰면_2() {
+        int code = check("--check", set.toString(), "--out", out.toString());
+
+        assertThat(code).isEqualTo(2);
+        assertThat(err()).contains("인자 오류: --check는 다른 인자와 함께 쓰지 않음");
+    }
+
     // --- 도우미 ---
+
+    /** 키 없는 환경으로 실행. reader를 만들면 readerCreated가 늘어남 */
+    private int check(String... args) {
+        return GradingEvalMain.run(
+                args,
+                Map.of(),
+                clockAt("2026-12-12T10:00:00Z"),
+                new PrintStream(err, true, StandardCharsets.UTF_8),
+                (key, model) -> {
+                    readerCreated++;
+                    return fakeReader();
+                });
+    }
 
     private int run(Clock clock, String... extra) {
         List<String> args = new ArrayList<>(List.of(
