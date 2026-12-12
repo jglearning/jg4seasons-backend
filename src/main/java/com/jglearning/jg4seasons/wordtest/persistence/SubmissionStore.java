@@ -230,6 +230,25 @@ public class SubmissionStore {
                 SubmissionStore::row);
     }
 
+    /**
+     * (학생, 회차)마다 그 영역의 마지막 시도(attempt_no 최대) 한 행, 순서 없음. 둘 중 하나라도 비면 쿼리 없이 빈 목록. 바깥에도 학생·회차 조건을 반복한다 — GROUP BY
+     * 서브쿼리는 semijoin으로 바뀌지 않아, 바깥 조건이 없으면 표 전체를 훑고 행마다 서브쿼리 결과와 대조한다(#140 계획 검토 1)
+     */
+    public List<SubmissionRow> latestAmong(Collection<Long> studentIds, Collection<Long> lessonIds, Section section) {
+        if (studentIds.isEmpty() || lessonIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                "select " + COLUMNS + " from word_test_submission"
+                        + " where student_id in (:students) and lesson_id in (:lessons) and section = :section"
+                        + " and (student_id, lesson_id, attempt_no) in ("
+                        + "select student_id, lesson_id, max(attempt_no) from word_test_submission"
+                        + " where student_id in (:students) and lesson_id in (:lessons) and section = :section"
+                        + " group by student_id, lesson_id)",
+                Map.of("students", studentIds, "lessons", lessonIds, "section", section.dbValue()),
+                SubmissionStore::row);
+    }
+
     /** 그 학생들 중 누구의 제출이면(학원 칸이 없어 학생 묶음이 학원 경계를 겸한다). 밖·없음은 empty */
     public Optional<SubmissionRow> findAmong(long id, Collection<Long> studentIds) {
         if (studentIds.isEmpty()) {

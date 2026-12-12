@@ -60,6 +60,14 @@ public class WordTestItemStore {
                 Long.class));
     }
 
+    /** 그 영역 문항이 하나라도 있는 회차(입력은 비어 있지 않아야 한다 — in () 문법 오류) */
+    public Set<Long> lessonsWithItems(Collection<Long> lessonIds, String section) {
+        return Set.copyOf(jdbc.queryForList(
+                "select distinct lesson_id from word_test_item where lesson_id in (:lessons) and section = :section",
+                Map.of("lessons", lessonIds, "section", section),
+                Long.class));
+    }
+
     public int count(long lessonId, String section) {
         Integer count = jdbc.queryForObject(
                 "select count(*) from word_test_item where lesson_id = :lesson and section = :section",

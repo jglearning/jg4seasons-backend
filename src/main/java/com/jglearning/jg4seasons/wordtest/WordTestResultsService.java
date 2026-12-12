@@ -14,10 +14,13 @@ import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore.SubmissionRow;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -78,6 +81,21 @@ class WordTestResultsService implements WordTestResults {
             latest.putIfAbsent(row.studentId(), summary(row));
         }
         return latest;
+    }
+
+    @Override
+    public Map<Long, Map<Long, Summary>> latestOf(
+            AcademyStudents students, Collection<Long> lessonIds, String section) {
+        Map<Long, Map<Long, Summary>> latest = new HashMap<>();
+        for (SubmissionRow row : submissions.latestAmong(students.ids(), lessonIds, Section.fromDb(section))) {
+            latest.computeIfAbsent(row.studentId(), id -> new HashMap<>()).put(row.lessonId(), summary(row));
+        }
+        return latest;
+    }
+
+    @Override
+    public Set<Long> lessonsWithItems(Collection<Long> lessonIds, String section) {
+        return items.lessonsWithItems(lessonIds, Section.fromDb(section).dbValue());
     }
 
     @Override
