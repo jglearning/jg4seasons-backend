@@ -43,13 +43,40 @@ public final class EvalRunner {
     }
 
     public RunResult run(EvalManifest manifest, Path setDir, RunOptions options) {
+        return run(manifest, prepare(manifest, setDir, options.resize()), options);
+    }
+
+    /**
+     * 모든 사진을 모델 호출 전에 읽고 줄임. 손상 파일이 N번째에 있으면 앞 사진 비용만 내고 멈추는 것을 막음
+     *
+     * @throws IllegalArgumentException 읽을 수 없는 사진(몇 번째 사진인지 포함)
+     */
+    public static List<PhotoResizer.Prepared> prepare(EvalManifest manifest, Path setDir, Resize resize) {
+        List<PhotoResizer.Prepared> prepared = new ArrayList<>();
+        List<EvalManifest.Photo> photos = manifest.photos();
+        for (int i = 0; i < photos.size(); i++) {
+            String file = photos.get(i).file();
+            try {
+                prepared.add(PhotoResizer.prepare(readFile(setDir.resolve(file)), file, resize));
+            } catch (IllegalArgumentException | UncheckedIOException e) {
+                throw new IllegalArgumentException((i + 1) + "번 사진(" + file + "): " + e.getMessage(), e);
+            }
+        }
+        return prepared;
+    }
+
+    /** @param prepared {@link #prepare}의 결과(사진 순서 그대로) */
+    public RunResult run(EvalManifest manifest, List<PhotoResizer.Prepared> prepared, RunOptions options) {
+        if (prepared.size() != manifest.photos().size()) {
+            throw new IllegalArgumentException("준비한 사진 수가 manifest와 다름");
+        }
         String startedAt = clock.instant().toString();
-        Pass first = pass(manifest, setDir, options);
+        Pass first = pass(manifest, prepared);
         Comparison repeat = null;
         long in = first.inputTokens, out = first.outputTokens;
         int requested = first.requested, tokenless = first.tokenless;
         if (options.repeat() == 2) {
-            Pass second = pass(manifest, setDir, options);
+            Pass second = pass(manifest, prepared);
             in += second.inputTokens;
             out += second.outputTokens;
             requested += second.requested;
@@ -85,12 +112,12 @@ public final class EvalRunner {
         return new RunResult(record, first.cells, Metrics.compute(first.cells), repeat, first.photos);
     }
 
-    private Pass pass(EvalManifest manifest, Path setDir, RunOptions options) {
+    private Pass pass(EvalManifest manifest, List<PhotoResizer.Prepared> preparedPhotos) {
         Pass pass = new Pass();
-        for (EvalManifest.Photo photo : manifest.photos()) {
+        for (int p = 0; p < manifest.photos().size(); p++) {
+            EvalManifest.Photo photo = manifest.photos().get(p);
+            PhotoResizer.Prepared prepared = preparedPhotos.get(p);
             pass.requested++;
-            PhotoResizer.Prepared prepared =
-                    PhotoResizer.prepare(readFile(setDir.resolve(photo.file())), photo.file(), options.resize());
             int itemCount = photo.items().size();
             ReadResult result;
             try {

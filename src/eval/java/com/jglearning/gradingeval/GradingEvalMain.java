@@ -3,17 +3,21 @@ package com.jglearning.gradingeval;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.jglearning.gradingeval.compare.Comparison;
+import com.jglearning.gradingeval.compare.RunCells;
 import com.jglearning.gradingeval.compare.RunComparison;
 import com.jglearning.gradingeval.manifest.EvalManifest;
 import com.jglearning.gradingeval.manifest.ManifestException;
 import com.jglearning.gradingeval.manifest.ManifestLoader;
+import com.jglearning.jg4seasons.wordtest.reading.AnswerSheetReader;
 import com.jglearning.jg4seasons.wordtest.reading.AnthropicAnswerSheetReader;
 import com.jglearning.jg4seasons.wordtest.reading.ReadRequests;
 import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -21,8 +25,8 @@ import java.util.Set;
  * 실행: {@code ./gradlew gradingEval -PevalArgs="--set <dir> --out <dir> --purpose smoke|baseline --price-in <n>
  * --price-out <n> [--resize 1600|none] [--model <id>] [--repeat 1|2] [--compare <runDir>]"}.
  *
- * <p>키는 환경 변수 {@code JG4SEASONS_LLM_API_KEY}(운영과 같은 이름). 인자·키·manifest 검사가 모두 통과한 뒤에만 모델을 부름. 요청은 운영과 같음(제한 시간 30초,
- * SDK 재시도 0, effort low, 프롬프트 운영 파일).
+ * <p>키는 환경 변수 {@code JG4SEASONS_LLM_API_KEY}(운영과 같은 이름). 인자·키·manifest·비교 대상·사진·결과 폴더 검사가 모두 통과한 뒤에만 모델을 부름.
+ * 호출 뒤에는 칸 결과를 먼저 저장하고 비교·결과 표를 씀. 요청은 운영과 같음(제한 시간 30초, SDK 재시도 0, effort low, 프롬프트 운영 파일).
  */
 public final class GradingEvalMain {
 
@@ -35,12 +39,22 @@ public final class GradingEvalMain {
 
     private GradingEvalMain() {}
 
+    /** 모델 호출 부분. 테스트는 가짜 reader로 바꿈 */
+    @FunctionalInterface
+    interface ReaderFactory {
+        AnswerSheetReader create(String apiKey, String model);
+    }
+
     public static void main(String[] args) {
         System.exit(run(args, System.getenv(), Clock.systemUTC(), System.err));
     }
 
-    /** 종료 코드: 0 성공, 2 인자·키·manifest 오류(모델 호출 전) */
     static int run(String[] args, Map<String, String> env, Clock clock, PrintStream err) {
+        return run(args, env, clock, err, GradingEvalMain::anthropicReader);
+    }
+
+    /** 종료 코드: 0 성공, 1 결과는 저장했지만 비교 실패, 2 모델 호출 전 검사 실패(비용 없음) */
+    static int run(String[] args, Map<String, String> env, Clock clock, PrintStream err, ReaderFactory readers) {
         Map<String, String> opts;
         RunOptions options;
         try {
@@ -74,21 +88,76 @@ public final class GradingEvalMain {
             err.println("manifest 오류: " + e.getMessage());
             return 2;
         }
-        Path previousDir = opts.containsKey("--compare") ? Path.of(opts.get("--compare")) : null;
+        // 아래 검사는 모두 모델 호출 전. 호출 뒤에 실패하면 이미 낸 비용의 결과를 잃음
+        RunCells previous = null;
+        if (opts.containsKey("--compare")) {
+            try {
+                previous = RunStore.loadCells(Path.of(opts.get("--compare")));
+            } catch (UncheckedIOException | IllegalArgumentException e) {
+                err.println("비교 대상 오류: " + e.getMessage());
+                return 2;
+            }
+            if (!previous.setName().equals(manifest.setName()) || previous.setVersion() != manifest.setVersion()) {
+                err.println("비교 대상 오류: 평가셋이 다름(이전 " + previous.setName() + " v" + previous.setVersion() + ", 지금 "
+                        + manifest.setName() + " v" + manifest.setVersion() + ")");
+                return 2;
+            }
+        }
+        List<PhotoResizer.Prepared> prepared;
+        try {
+            prepared = EvalRunner.prepare(manifest, setDir, options.resize());
+        } catch (IllegalArgumentException e) {
+            err.println("사진 오류: " + e.getMessage());
+            return 2;
+        }
+        Path outRoot = Path.of(opts.get("--out"));
+        try {
+            RunStore.prepareRoot(outRoot);
+        } catch (UncheckedIOException e) {
+            err.println("결과 폴더 오류: " + e.getMessage());
+            return 2;
+        }
+
+        AnswerSheetReader reader = readers.create(key, options.requestedModel());
+        RunResult result;
+        try {
+            result = new EvalRunner(reader, clock).run(manifest, prepared, options);
+        } finally {
+            if (reader instanceof AutoCloseable closeable) {
+                closeQuietly(closeable, err);
+            }
+        }
+        Path runDir = RunStore.writeRun(outRoot, result);
+        System.out.println("결과: " + runDir.toAbsolutePath());
+        Comparison comparison = null;
+        int code = 0;
+        if (previous != null) {
+            try {
+                comparison = RunComparison.compare(previous, result.runCells());
+            } catch (IllegalArgumentException e) {
+                err.println("비교 실패(칸 결과는 저장함): " + e.getMessage());
+                code = 1;
+            }
+        }
+        RunStore.writeReport(runDir, ReportWriter.render(result, comparison));
+        return code;
+    }
+
+    private static AnswerSheetReader anthropicReader(String apiKey, String model) {
         AnthropicClient client = AnthropicOkHttpClient.builder()
-                .apiKey(key)
+                .apiKey(apiKey)
                 .timeout(READ_TIMEOUT)
                 .maxRetries(0)
                 .build();
-        try (AnthropicAnswerSheetReader reader =
-                new AnthropicAnswerSheetReader(client, options.requestedModel(), ReadRequests.loadPrompt())) {
-            RunResult result = new EvalRunner(reader, clock).run(manifest, setDir, options);
-            Comparison previous = previousDir == null
-                    ? null
-                    : RunComparison.compare(RunStore.loadCells(previousDir), result.runCells());
-            Path out = RunStore.write(Path.of(opts.get("--out")), result, ReportWriter.render(result, previous));
-            System.out.println("결과: " + out.toAbsolutePath());
-            return 0;
+        return new AnthropicAnswerSheetReader(client, model, ReadRequests.loadPrompt());
+    }
+
+    private static void closeQuietly(AutoCloseable closeable, PrintStream err) {
+        try {
+            closeable.close();
+        } catch (Exception e) {
+            // 결과에는 영향 없음. 연결 정리 실패만 알림
+            err.println("reader 정리 실패: " + e.getMessage());
         }
     }
 
