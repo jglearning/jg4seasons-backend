@@ -1,0 +1,282 @@
+package com.jglearning.gradingeval;
+
+import com.jglearning.gradingeval.compare.Comparison;
+import com.jglearning.gradingeval.compare.CorrectedCell;
+import com.jglearning.gradingeval.metrics.Metric;
+import com.jglearning.gradingeval.metrics.Misjudgment;
+import com.jglearning.gradingeval.metrics.Report;
+import com.jglearning.gradingeval.metrics.SectionCount;
+import java.util.Locale;
+import java.util.Map;
+
+/** 결과 표(report.md). 숫자는 그대로 보여 주고 해석 문구는 고정 문구만 */
+public final class ReportWriter {
+
+    static final String LIMIT_NOTE = "같은 사진의 칸은 서로 독립이 아니라(같은 학생 글씨·같은 사진 품질) 구간이 실제보다 좁다";
+    static final String RESIZE_NOTE =
+            "1600px보다 큰 사진은 ImageIO로 줄임. 운영 브라우저 축소(resizeImage.ts)와 보간이 달라 운영 입력과 같지 않음. 1600px 이하는 원본 바이트 그대로";
+
+    private ReportWriter() {}
+
+    /**
+     * @param previous 이전 실행과의 같은 칸 비교(--compare). 없으면 null
+     */
+    public static String render(RunResult result, Comparison previous) {
+        RunRecord r = result.record();
+        Report report = result.report();
+        StringBuilder md = new StringBuilder();
+        md.append("# 채점 평가 결과: ")
+                .append(r.setName())
+                .append(" v")
+                .append(r.setVersion())
+                .append("\n\n");
+        if (Purpose.SMOKE.value().equals(r.purpose())) {
+            md.append("> 동작 확인용, 기준선 아님\n\n");
+        }
+
+        md.append("## 실행 정보\n\n| 항목 | 값 |\n|---|---|\n");
+        row(md, "시작(UTC)", r.startedAt());
+        row(md, "요청 모델", r.requestedModel());
+        row(md, "실제 모델(사진 수)", models(r.modelsByPhotoCount()));
+        row(md, "프롬프트 버전", r.promptVersion());
+        row(md, "temperature", r.temperature());
+        row(md, "effort", r.effort());
+        row(md, "사진 축소", r.resize());
+        row(md, "영역", String.join(", ", r.sections()));
+        row(md, "반복", String.valueOf(r.passes()));
+        md.append('\n');
+
+        md.append("## 지표(B·C)\n\n");
+        md.append("통과: 오류율 지표는 95% Wilson 상한 ≤ 목표, 자동 처리 비율은 하한 ≥ 목표\n\n");
+        for (Report.Scope scope : report.scopes()) {
+            md.append("### ").append(scope.name()).append("\n\n");
+            md.append("| 지표 | 분자/분모 | 비율 | 95% 구간 | 목표 | 판정 |\n|---|---|---|---|---|---|\n");
+            for (Metric m : scope.metrics()) {
+                md.append("| ").append(m.name()).append(" | ");
+                if (m.status() == Metric.Status.NOT_MEASURABLE) {
+                    md.append("0/0 | - | - | ")
+                            .append(target(m))
+                            .append(" | ")
+                            .append(m.note())
+                            .append(" |\n");
+                    continue;
+                }
+                md.append(m.numerator())
+                        .append('/')
+                        .append(m.denominator())
+                        .append(" | ")
+                        .append(pct(m.rate()))
+                        .append(" | ")
+                        .append(pct(m.lower()))
+                        .append(" ~ ")
+                        .append(pct(m.upper()))
+                        .append(" | ")
+                        .append(target(m))
+                        .append(" | ")
+                        .append(status(m.status()))
+                        .append(" |\n");
+            }
+            md.append('\n');
+        }
+        md.append("- 정확도는 오류율(1 − 정확도)로 표시. 목표 정확도 98% = 오류율 2%\n");
+        md.append("- illegible 라벨: ").append(report.illegible()).append("칸(모든 분모에서 제외)\n");
+        Report.PrintedHintLine p = report.printedHint();
+        md.append("- printed-hint: ")
+                .append(p.cells())
+                .append("칸, 읽기 오류 ")
+                .append(p.readErrors())
+                .append(", 판정 오류 ")
+                .append(p.judgeErrors())
+                .append('\n');
+        md.append("- ").append(LIMIT_NOTE).append("\n\n");
+
+        md.append("## A·D: 판정 문제 미해결(ADR 0052), 집계 제외\n\n");
+        md.append("| 영역 | 칸 | 자동 판정 | 라벨과 다름 | 맞는 답을 틀림 처리 |\n|---|---|---|---|---|\n");
+        for (SectionCount s : report.excluded()) {
+            md.append("| ")
+                    .append(s.section())
+                    .append(" | ")
+                    .append(s.cells())
+                    .append(" | ")
+                    .append(s.automatic())
+                    .append(" | ")
+                    .append(s.mismatches())
+                    .append(" | ")
+                    .append(s.correctMarkedWrong())
+                    .append(" |\n");
+        }
+        md.append('\n');
+
+        md.append("## 오판정 목록(B·C)\n\n");
+        if (report.misjudgments().isEmpty()) {
+            md.append("없음\n\n");
+        } else {
+            md.append("| 사진 | 영역 | 번호 | 읽은 글자 | 쓴 글자 | 라벨 | 결과 | 종류 |\n|---|---|---|---|---|---|---|---|\n");
+            for (Misjudgment m : report.misjudgments()) {
+                md.append("| ")
+                        .append(m.photo())
+                        .append(" | ")
+                        .append(m.section())
+                        .append(" | ")
+                        .append(m.no())
+                        .append(" | ")
+                        .append(cell(m.read()))
+                        .append(" | ")
+                        .append(cell(m.written()))
+                        .append(" | ")
+                        .append(m.label().name().toLowerCase(Locale.ROOT))
+                        .append(" | ")
+                        .append(m.result().dbValue())
+                        .append(" | ")
+                        .append(m.kind().name())
+                        .append(" |\n");
+            }
+            md.append('\n');
+        }
+
+        md.append("## 사진별\n\n| 사진 | 영역 | 태그 | 칸 | 라벨과 다름 | 읽기 실패 |\n|---|---|---|---|---|---|\n");
+        for (PhotoRow photo : result.photos()) {
+            md.append("| ")
+                    .append(photo.file())
+                    .append(" | ")
+                    .append(photo.section())
+                    .append(" | ")
+                    .append(String.join(" ", photo.tags()))
+                    .append(" | ")
+                    .append(photo.cells())
+                    .append(" | ")
+                    .append(photo.mismatches())
+                    .append(" | ")
+                    .append(photo.failure() == null ? "" : photo.failure())
+                    .append(" |\n");
+        }
+        md.append('\n');
+
+        md.append("## 토큰·비용\n\n");
+        md.append("- 입력 ")
+                .append(r.inputTokens())
+                .append(" · 출력 ")
+                .append(r.outputTokens())
+                .append(" 토큰(모든 반복 합계)\n");
+        md.append(String.format(
+                Locale.ROOT,
+                "- 비용 $%.4f (단가 입력 $%s · 출력 $%s / MTok), 장당 $%.4f(요청 %d장)%n",
+                r.costUsd(),
+                plain(r.priceInPerMTok()),
+                plain(r.priceOutPerMTok()),
+                r.costPerPhoto(),
+                r.photosRequested()));
+        if (r.tokenlessPhotos() > 0) {
+            md.append("- 토큰 미집계 사진 ").append(r.tokenlessPhotos()).append("장(비용 과소)\n");
+        }
+        md.append("- ").append(RESIZE_NOTE).append("\n\n");
+
+        if (result.repeat() != null) {
+            md.append("## 반복 실행\n\n- 같은 버전 두 번 실행: 결과가 달라진 칸 ")
+                    .append(result.repeat().changedResult())
+                    .append("\n\n");
+            comparison(md, result.repeat());
+        }
+        if (previous != null) {
+            md.append("## 이전 실행과 같은 칸 비교\n\n");
+            comparison(md, previous);
+        }
+        return md.toString();
+    }
+
+    private static void comparison(StringBuilder md, Comparison c) {
+        md.append("- A = ")
+                .append(c.a().model())
+                .append(" · 프롬프트 ")
+                .append(c.a().promptVersion())
+                .append(", B = ")
+                .append(c.b().model())
+                .append(" · 프롬프트 ")
+                .append(c.b().promptVersion())
+                .append('\n');
+        md.append("- 둘 다 맞음 ")
+                .append(c.both())
+                .append(" · A만 맞음 ")
+                .append(c.onlyA())
+                .append(" · B만 맞음 ")
+                .append(c.onlyB())
+                .append(" · 둘 다 틀림 ")
+                .append(c.neither())
+                .append('\n');
+        md.append("- 결과가 달라진 칸 ").append(c.changedResult()).append('\n');
+        md.append("- 정답 쪽으로 고쳐 읽음: A ")
+                .append(c.correctedA())
+                .append(" · B ")
+                .append(c.correctedB())
+                .append('\n');
+        if (!c.excludedPhotos().isEmpty()) {
+            md.append("- 양쪽에서 뺀 사진: ")
+                    .append(String.join(", ", new java.util.TreeSet<>(c.excludedPhotos())))
+                    .append('\n');
+        }
+        if (!c.correctedOnlyB().isEmpty()) {
+            md.append("\nB에서만 고쳐 읽은 칸\n\n| 사진 | 영역 | 번호 | 쓴 글자 | B가 읽은 글자 |\n|---|---|---|---|---|\n");
+            for (CorrectedCell cell : c.correctedOnlyB()) {
+                md.append("| ")
+                        .append(cell.photo())
+                        .append(" | ")
+                        .append(cell.section())
+                        .append(" | ")
+                        .append(cell.no())
+                        .append(" | ")
+                        .append(cell(cell.written()))
+                        .append(" | ")
+                        .append(cell(cell.readB()))
+                        .append(" |\n");
+            }
+        }
+        md.append('\n');
+    }
+
+    private static void row(StringBuilder md, String key, String value) {
+        md.append("| ").append(key).append(" | ").append(value).append(" |\n");
+    }
+
+    private static String models(Map<String, Integer> counts) {
+        if (counts.isEmpty()) {
+            return "-";
+        }
+        return counts.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(e -> e.getKey() + " " + e.getValue() + "장")
+                .reduce((a, b) -> a + ", " + b)
+                .orElseThrow();
+    }
+
+    private static String target(Metric m) {
+        if (m.target() == null) {
+            return "-";
+        }
+        return (m.direction() == Metric.Direction.ERROR_MAX ? "≤ " : "≥ ") + pct(m.target());
+    }
+
+    private static String status(Metric.Status s) {
+        return switch (s) {
+            case PASS -> "통과";
+            case FAIL -> "미달";
+            case INFO -> "표시만";
+            case NOT_MEASURABLE -> "잴 수 없음";
+        };
+    }
+
+    private static String pct(double v) {
+        return String.format(Locale.ROOT, "%.2f%%", v * 100);
+    }
+
+    private static String plain(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    }
+
+    /** 표 칸이 깨지지 않게 | 와 줄바꿈 치환. null은 빈 칸 */
+    private static String cell(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("|", "\\|").replace("\n", " ");
+    }
+}
