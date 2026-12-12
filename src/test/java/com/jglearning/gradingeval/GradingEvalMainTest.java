@@ -43,7 +43,8 @@ class GradingEvalMainTest {
     @ValueSource(strings = {"0", "NaN", "Infinity", "-1"})
     void 단가가_0이거나_수가_아니면_종료(String price) {
         int code = GradingEvalMain.run(
-                new String[] {"--set", "s", "--out", "o", "--purpose", "smoke", "--price-in", price, "--price-out", "15"},
+                new String[] {"--set", "s", "--out", "o", "--purpose", "smoke", "--price-in", price, "--price-out", "15"
+                },
                 Map.of("JG4SEASONS_LLM_API_KEY", "x"),
                 Clock.systemUTC(),
                 new PrintStream(err, true, StandardCharsets.UTF_8));

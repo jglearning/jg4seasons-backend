@@ -45,8 +45,8 @@ public final class RunComparison {
                     || !Objects.equals(ca.answer(), cb.answer())
                     || !Objects.equals(ca.written(), cb.written())) {
                 // 버전을 올리지 않고 라벨을 고친 두 실행: 모델 출력이 같아도 A만 맞음·B만 맞음이 생김
-                throw new IllegalArgumentException("같은 평가셋 버전인데 라벨이 다름: " + ca.photo() + " " + ca.no()
-                        + "번. 라벨을 고쳤으면 setVersion을 올림");
+                throw new IllegalArgumentException(
+                        "같은 평가셋 버전인데 라벨이 다름: " + ca.photo() + " " + ca.no() + "번. 라벨을 고쳤으면 setVersion을 올림");
             }
             CellClass clsA = CellClass.of(ca);
             CellClass clsB = CellClass.of(cb);
