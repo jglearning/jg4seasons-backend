@@ -148,7 +148,8 @@ class RunStoreTest {
 
         assertThatThrownBy(() -> RunStore.loadCells(runDir))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("비교용 칸");
+                .hasMessageContaining("비교용 칸이 빠짐: setVersion")
+                .hasMessageContaining(runDir.toString());
     }
 
     @Test

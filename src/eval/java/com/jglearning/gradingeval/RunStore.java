@@ -142,7 +142,7 @@ public final class RunStore {
     public static RunCells loadCells(Path runDir) {
         try {
             JsonNode run = JSON.readTree(Files.readString(runDir.resolve(RUN_JSON), StandardCharsets.UTF_8));
-            ComparedRecord record = JSON.treeToValue(comparedFields(run.get("record")), ComparedRecord.class);
+            ComparedRecord record = JSON.treeToValue(comparedFields(run.get("record"), runDir), ComparedRecord.class);
             List<CellOutcome> cells = new ArrayList<>();
             for (String line : Files.readAllLines(runDir.resolve(CELLS), StandardCharsets.UTF_8)) {
                 if (!line.isBlank()) {
@@ -163,16 +163,26 @@ public final class RunStore {
         }
     }
 
-    /** 실행 기록에서 비교에 쓰는 칸만. 없는 칸은 채우지 않아 {@link ComparedRecord}가 거부 */
-    private static JsonNode comparedFields(JsonNode record) {
+    /**
+     * 실행 기록에서 비교에 쓰는 칸만. 빠지거나 null인 칸은 이름을 모아 거부(Jackson 생성자 예외는 어느 칸인지 알려 주지 않음)
+     */
+    private static JsonNode comparedFields(JsonNode record, Path runDir) {
         if (record == null || !record.isObject()) {
-            throw new IllegalArgumentException("run.json에 record가 없음");
+            throw new IllegalArgumentException("run.json에 record가 없음: " + runDir);
         }
         ObjectNode picked = JSON.createObjectNode();
+        List<String> missing = new ArrayList<>();
         for (String field : COMPARED_FIELDS) {
-            if (record.has(field)) {
-                picked.set(field, record.get(field));
+            JsonNode value = record.get(field);
+            if (value == null || value.isNull()) {
+                missing.add(field);
+            } else {
+                picked.set(field, value);
             }
+        }
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "run.json record에 비교용 칸이 빠짐: " + String.join(", ", missing) + " (" + runDir + ")");
         }
         return picked;
     }
