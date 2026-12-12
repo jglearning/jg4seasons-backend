@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>평가셋 라벨 도구</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: #222; height: 100vh; display: flex; flex-direction: column; }
+  header, footer { padding: 8px 12px; background: #f3f3f3; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header .stat { color: #555; }
+  main { flex: 1; display: grid; grid-template-columns: 220px 1fr 520px; min-height: 0; }
+  #list { overflow: auto; border-right: 1px solid #ddd; }
+  #list div { padding: 6px 8px; cursor: pointer; border-bottom: 1px solid #eee; }
+  #list div.on { background: #e4efff; }
+  #list .warn { color: #b00; }
+  #list .ok { color: #070; }
+  #view { display: flex; align-items: center; justify-content: center; background: #444; min-height: 0; }
+  #view img { max-width: 100%; max-height: 100%; }
+  #view .missing { color: #fff; }
+  #side { overflow: auto; border-left: 1px solid #ddd; padding: 8px; }
+  #side .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid #eee; padding: 3px 4px; text-align: left; vertical-align: top; }
+  tr.differs { background: #fff4d6; }
+  tr.problem td { border-top: 1px solid #c00; border-bottom: 1px solid #c00; }
+  .msg { color: #b00; font-size: 12px; }
+  .labels label { margin-right: 6px; white-space: nowrap; }
+  input[type=text] { width: 110px; }
+  #reason { width: 320px; }
+  #problems { color: #b00; max-height: 120px; overflow: auto; margin: 0; padding-left: 18px; width: 100%; }
+  #notice { color: #036; }
+</style>
+</head>
+<body>
+<header>
+  <label>세트 폴더 <input id="folder" type="file" webkitdirectory></label>
+  <span id="setInfo" class="stat"></span>
+  <span id="stats" class="stat"></span>
+  <span id="resume" hidden>이전 작업 저장본이 있음 <button id="resumeYes">이어서 하기</button> <button id="resumeNo">처음부터</button></span>
+</header>
+<main>
+  <div id="list"></div>
+  <div id="view"></div>
+  <div id="side"></div>
+</main>
+<footer>
+  <button id="clear">브라우저 저장본 지우기</button>
+  <label>버전 사유 <input id="reason" type="text" placeholder="확정·다시 확정 때 필수(바뀐 칸 없는 다시 확정은 제외)"></label>
+  <button id="confirm">확정하고 내려받기</button>
+  <button id="draft">확정 없이 내려받기</button>
+  <span id="notice"></span>
+  <ul id="problems"></ul>
+</footer>
+<script src="label-core.js"></script>
+<script>
+'use strict'
+const C = globalThis.LabelCore
+const $ = (id) => document.getElementById(id)
+const clone = (v) => JSON.parse(JSON.stringify(v))
+
+let original = null // 파일에서 연 그대로(버전·바뀐 칸 기준)
+let manifest = null // 작업본
+let reviewed = new Set()
+let images = new Map() // 파일 이름 → object URL
+let current = 0
+let pendingRestore = null
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag)
+  if (text != null) e.textContent = text
+  if (cls) e.className = cls
+  return e
+}
+
+function key() {
+  return C.storageKey(original)
+}
+
+function save() {
+  // "이어서 하기"를 고르기 전에는 저장하지 않음(고르기 전에 손댄 것으로 이전 저장본을 덮지 않게)
+  if (pendingRestore != null) {
+    $('notice').textContent = '이전 저장본을 쓸지 먼저 고르세요. 고르기 전 변경은 브라우저에 저장되지 않음'
+    return
+  }
+  try {
+    localStorage.setItem(key(), JSON.stringify({ manifest, reviewed: [...reviewed] }))
+  } catch (e) {
+    $('notice').textContent = '브라우저 저장 실패: ' + e.name + ' (내려받기로 저장하세요)'
+  }
+}
+
+function sameFiles(a, b) {
+  return a.photos.length === b.photos.length && a.photos.every((p, i) => p.file === b.photos[i].file)
+}
+
+$('folder').addEventListener('change', (event) => {
+  openEntries([...event.target.files].map((file) => ({ path: file.webkitRelativePath, file })))
+})
+
+/** 폴더의 파일들({path: '폴더/이름', file}). 폴더 바로 아래의 manifest.json과 사진만 씀 */
+async function openEntries(entries) {
+  for (const url of images.values()) URL.revokeObjectURL(url)
+  images = new Map()
+  const top = entries.filter((e) => e.path.split('/').length === 2)
+  const manifestEntry = top.find((e) => e.file.name === 'manifest.json')
+  if (!manifestEntry) {
+    $('notice').textContent = '폴더 바로 아래에 manifest.json이 없음'
+    return
+  }
+  const manifestFile = manifestEntry.file
+  for (const e of top) {
+    if (/\.(jpe?g|png)$/i.test(e.file.name)) images.set(e.file.name, URL.createObjectURL(e.file))
+  }
+  try {
+    original = JSON.parse(await manifestFile.text())
+  } catch (e) {
+    $('notice').textContent = 'manifest.json을 읽지 못함: ' + e.message
+    return
+  }
+  manifest = clone(original)
+  reviewed = new Set()
+  current = 0
+  $('notice').textContent = ''
+  $('problems').replaceChildren()
+  const stored = localStorage.getItem(key())
+  pendingRestore = null
+  if (stored) {
+    try {
+      const s = JSON.parse(stored)
+      if (sameFiles(s.manifest, original)) pendingRestore = s
+      else $('notice').textContent = '저장본의 사진 목록이 달라 쓰지 않음'
+    } catch (e) {
+      $('notice').textContent = '저장본을 읽지 못해 쓰지 않음'
+    }
+  }
+  $('resume').hidden = pendingRestore == null
+  render()
+}
+
+$('resumeYes').addEventListener('click', () => {
+  manifest = pendingRestore.manifest
+  reviewed = new Set(pendingRestore.reviewed)
+  pendingRestore = null
+  $('resume').hidden = true
+  render()
+})
+
+$('resumeNo').addEventListener('click', () => {
+  pendingRestore = null
+  $('resume').hidden = true
+  save()
+})
+
+$('clear').addEventListener('click', () => {
+  if (!original) return
+  const prefix = 'label-tool:' + original.setName + ':'
+  const keys = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (k.startsWith(prefix)) keys.push(k)
+  }
+  keys.forEach((k) => localStorage.removeItem(k))
+  pendingRestore = null
+  $('resume').hidden = true
+  $('notice').textContent = '브라우저 저장본 ' + keys.length + '개 지움(이 세트의 모든 버전). 화면의 작업은 그대로'
+})
+
+function download(m) {
+  const blob = new Blob([JSON.stringify(m, null, 2) + '\n'], { type: 'application/json' })
+  const a = el('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = 'manifest.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
+$('draft').addEventListener('click', () => {
+  if (!manifest) return
+  download(manifest)
+  $('notice').textContent = '확정 없이 내려받음(confirmed 그대로). 실행기는 확정 전 manifest를 거부함'
+})
+
+$('confirm').addEventListener('click', () => {
+  if (!manifest) return
+  const result = C.confirm(manifest, original, $('reason').value, [...reviewed])
+  const list = $('problems')
+  list.replaceChildren()
+  if (result.problems) {
+    result.problems.slice(0, 200).forEach((p) => list.append(el('li', p)))
+    if (result.problems.length > 200) list.append(el('li', '그 밖 ' + (result.problems.length - 200) + '건'))
+    $('notice').textContent = '확정 안 됨: 문제 ' + result.problems.length + '건'
+    return
+  }
+  download(result.manifest)
+  const before = original.setVersion
+  original = clone(result.manifest)
+  manifest = result.manifest
+  reviewed = new Set()
+  $('reason').value = ''
+  save()
+  $('notice').textContent = '확정해 내려받음: v' + before + ' → v' + manifest.setVersion + '. 세트 폴더의 manifest.json을 덮어쓰고 --check로 확인한 뒤 브라우저 저장본을 지우세요'
+  render()
+})
+
+function render() {
+  if (!manifest) return
+  $('setInfo').textContent = manifest.setName + ' v' + manifest.setVersion + (original.confirmed ? ' (확정된 세트 고치기)' : ' (확정 전)')
+  const items = manifest.photos.flatMap((p) => p.items)
+  const undecided = items.filter((i) => i.label == null).length
+  const differs = items.filter(C.differsFromStudent).length
+  const a = C.agreement(manifest)
+  const problems = C.manifestProblems(manifest).length
+  const need = C.photosNeedingReview(manifest, original, [...reviewed]).length
+  $('stats').textContent = '사진 ' + manifest.photos.length + '장 · 칸 ' + items.length + ' · 미정 ' + undecided + ' · 학생 표시와 다름 ' + differs +
+    ' · 일치 ' + a.agreed + '/' + a.compared + ' · 검사 문제 ' + problems + ' · 다 봤음 필요 ' + need +
+    (original.confirmed ? ' · 바뀐 칸 ' + C.countChanged(original, manifest) : '')
+  renderList()
+  renderPhoto()
+}
+
+function renderList() {
+  const list = $('list')
+  list.replaceChildren()
+  manifest.photos.forEach((p, i) => {
+    const row = el('div', null, i === current ? 'on' : '')
+    const tags = p.tags.length ? ' ' + p.tags.join(' ') : ''
+    row.append(el('span', (reviewed.has(p.file) ? '✓ ' : '· ') + (i + 1) + '. ' + p.section + tags, reviewed.has(p.file) ? 'ok' : ''))
+    const undecided = p.items.filter((it) => it.label == null).length
+    const bad = p.items.filter((it) => C.itemProblem(p.section, it) != null).length
+    const notes = []
+    if (!images.has(p.file)) notes.push('사진 없음')
+    if (undecided) notes.push('미정 ' + undecided)
+    if (bad) notes.push('문제 ' + bad)
+    if (notes.length) row.append(el('div', notes.join(' · '), 'warn'))
+    row.addEventListener('click', () => {
+      current = i
+      render()
+    })
+    list.append(row)
+  })
+}
+
+function renderPhoto() {
+  const p = manifest.photos[current]
+  const view = $('view')
+  view.replaceChildren()
+  if (images.has(p.file)) {
+    const img = el('img')
+    img.src = images.get(p.file)
+    img.alt = p.file
+    view.append(img)
+  } else {
+    view.append(el('div', '사진 없음: ' + p.file, 'missing'))
+  }
+
+  const side = $('side')
+  side.replaceChildren()
+  const bar = el('div', null, 'bar')
+  bar.append(el('strong', p.file + ' · ' + p.section))
+  const check = el('label')
+  const box = el('input')
+  box.type = 'checkbox'
+  box.checked = reviewed.has(p.file)
+  box.addEventListener('change', () => {
+    if (box.checked) reviewed.add(p.file)
+    else reviewed.delete(p.file)
+    save()
+    render()
+  })
+  check.append(box, document.createTextNode(' 다 봤음'))
+  bar.append(check)
+  const fill = el('button', '인쇄 글자 채우기')
+  fill.title = '인쇄된 글자가 있는 문항 중 correct이고 쓴 글자가 빈 칸만. 한 글자는 정답에서 그 글자를 뺀 값, 숙어는 정답 전체'
+  fill.addEventListener('click', () => {
+    const r = C.fillPrinted(p.section, p.items)
+    p.items = r.items
+    save()
+    render()
+    $('notice').textContent = (current + 1) + '번 사진: 채움 ' + r.filled + ' · 건너뜀 ' + r.skipped + '(정답이 인쇄 글자로 시작하지 않음)'
+  })
+  bar.append(fill)
+  side.append(bar)
+
+  const table = el('table')
+  const head = el('tr')
+  ;['번호', '정답', 'hint', '학생', '라벨', '쓴 글자'].forEach((h) => head.append(el('th', h)))
+  table.append(head)
+  p.items.forEach((item, j) => {
+    const mark = C.studentMark(item)
+    const problem = C.itemProblem(p.section, item)
+    const tr = el('tr')
+    if (C.differsFromStudent(item)) tr.classList.add('differs')
+    if (problem) tr.classList.add('problem')
+    tr.append(el('td', String(item.no)), el('td', item.answer), el('td', item.hint ?? ''), el('td', mark ?? ''))
+    const labels = el('td', null, 'labels')
+    C.LABELS.forEach((label) => {
+      const l = el('label')
+      const r = el('input')
+      r.type = 'radio'
+      r.name = 'label-' + current + '-' + j
+      r.checked = item.label === label
+      r.addEventListener('change', () => {
+        item.label = label
+        if (label === 'blank' || label === 'illegible') item.written = null
+        save()
+        render()
+      })
+      l.append(r, document.createTextNode(' ' + label))
+      labels.append(l)
+    })
+    if (problem) labels.append(el('div', problem, 'msg'))
+    tr.append(labels)
+    const wtd = el('td')
+    const input = el('input')
+    input.type = 'text'
+    input.value = item.written ?? ''
+    input.disabled = item.label === 'blank' || item.label === 'illegible'
+    input.addEventListener('change', () => {
+      item.written = input.value === '' ? null : input.value
+      save()
+      render()
+    })
+    wtd.append(input)
+    tr.append(wtd)
+    table.append(tr)
+  })
+  side.append(table)
+}
+</script>
+</body>
+</html>
