@@ -1,7 +1,6 @@
 package com.jglearning.jg4seasons.teacher.web;
 
 import com.jglearning.jg4seasons.infra.security.Principals;
-import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.teacher.TeacherClassService;
 import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse;
 import com.jglearning.jg4seasons.teacher.web.dto.TeacherClassListResponse;
@@ -53,15 +52,7 @@ public class TeacherClassController {
             @Parameter(description = "시작 seq(포함) 1~99") @RequestParam(required = false) @Min(1) @Max(99)
                     Integer fromSeq,
             @Parameter(description = "끝 seq(포함) 1~99") @RequestParam(required = false) @Min(1) @Max(99) Integer toSeq) {
-        if (fromSeq != null && toSeq == null) {
-            throw ApiException.validation("toSeq", "fromSeq와 함께 보내 주세요");
-        }
-        if (fromSeq == null && toSeq != null) {
-            throw ApiException.validation("fromSeq", "toSeq와 함께 보내 주세요");
-        }
-        if (fromSeq != null && fromSeq > toSeq) {
-            throw ApiException.validation("fromSeq", "fromSeq는 toSeq보다 클 수 없어요");
-        }
+        SeqRange.validate(fromSeq, toSeq);
         return service.matrix(Principals.academyId(jwt), Principals.userId(jwt), classId, fromSeq, toSeq);
     }
 }
