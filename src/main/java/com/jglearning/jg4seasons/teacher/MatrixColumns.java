@@ -24,26 +24,21 @@ final class MatrixColumns {
      */
     record Column(ClassLesson lesson, LessonSummary summary, String status, boolean current, boolean opened) {}
 
+    /** seq 범위(포함) */
+    record Span(int from, int to) {}
+
     private MatrixColumns() {}
 
     static List<Column> of(
             TeacherScope.ScopedClass scoped, Map<Long, LessonSummary> lessons, Integer fromSeq, Integer toSeq) {
         TeacherClass clazz = scoped.clazz();
         LessonBoard.Board classBoard = LessonBoard.evaluate(clazz.lessons(), Map.of(), scoped.today());
-        int from;
-        int to;
-        if (fromSeq != null) {
-            from = fromSeq;
-            to = toSeq;
-        } else {
-            int todaySeq = classBoard.today().map(ClassLesson::seq).orElse(1);
-            from = (todaySeq - 1) / SEQ_BLOCK * SEQ_BLOCK + 1;
-            to = from + SEQ_BLOCK - 1;
-        }
+        Span span =
+                span(fromSeq, toSeq, classBoard.today().map(ClassLesson::seq).orElse(1));
         long todayLessonId = classBoard.today().map(ClassLesson::lessonId).orElse(-1L);
         return clazz.lessons().stream()
                 .filter(ClassLesson::held)
-                .filter(lesson -> lesson.seq() >= from && lesson.seq() <= to)
+                .filter(lesson -> lesson.seq() >= span.from() && lesson.seq() <= span.to())
                 .map(lesson -> new Column(
                         lesson,
                         TeacherScope.summaryOf(lessons, clazz, lesson),
@@ -53,5 +48,23 @@ final class MatrixColumns {
                         lesson.lessonId() == todayLessonId,
                         lesson.open()))
                 .toList();
+    }
+
+    /**
+     * 범위가 있으면 그대로, 둘 다 null이면 todaySeq(개강 전이면 1)가 든 8개 묶음. 짝이 없거나 from > to면 IllegalArgumentException — 컨트롤러가
+     * SeqRange로 400을 먼저 내므로 여기 닿으면 검사를 거치지 않은 호출(500으로 드러냄)
+     */
+    static Span span(Integer fromSeq, Integer toSeq, int todaySeq) {
+        if ((fromSeq == null) != (toSeq == null)) {
+            throw new IllegalArgumentException("fromSeq·toSeq는 함께 주거나 함께 빼야 한다: " + fromSeq + ", " + toSeq);
+        }
+        if (fromSeq != null) {
+            if (fromSeq > toSeq) {
+                throw new IllegalArgumentException("fromSeq가 toSeq보다 크다: " + fromSeq + " > " + toSeq);
+            }
+            return new Span(fromSeq, toSeq);
+        }
+        int from = (todaySeq - 1) / SEQ_BLOCK * SEQ_BLOCK + 1;
+        return new Span(from, from + SEQ_BLOCK - 1);
     }
 }
