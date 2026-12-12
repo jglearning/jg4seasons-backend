@@ -45,7 +45,7 @@ class AcademyWordTestSettingsTest {
     void 다른_열쇠는_그대로_두고_세_칸만_바꾼다() {
         put("{\"timezone\":\"Asia/Tokyo\",\"features\":{\"talk\":true,\"talkEntitled\":true}}");
 
-        settings.replace(academyId, true, WordTestGrading.AI, Set.of(9L, 3L));
+        settings.replace(academyId, true, WordTestGrading.AI, new WordTestClassScope.Only(Set.of(9L, 3L)));
 
         JsonNode saved = saved();
         assertThat(saved.get("timezone").asString()).isEqualTo("Asia/Tokyo");
@@ -59,7 +59,7 @@ class AcademyWordTestSettingsTest {
     void settings가_비어_있어도_만든다() {
         jdbc.update("update academy set settings = null where id = ?", academyId);
 
-        settings.replace(academyId, false, WordTestGrading.SELF, Set.of());
+        settings.replace(academyId, false, WordTestGrading.SELF, new WordTestClassScope.Only(Set.of()));
 
         JsonNode saved = saved();
         assertThat(saved.get("features").get("wordTest").booleanValue()).isFalse();
@@ -72,7 +72,7 @@ class AcademyWordTestSettingsTest {
         put("{\"timezone\":\"Asia/Seoul\"}");
         assertThat(academies.wordTestEnabled(academyId)).isFalse(); // 엔티티를 먼저 읽어 둔다
 
-        settings.replace(academyId, true, WordTestGrading.AI, Set.of(1L));
+        settings.replace(academyId, true, WordTestGrading.AI, new WordTestClassScope.Only(Set.of(1L)));
 
         assertThat(academies.wordTestEnabled(academyId)).isTrue();
         assertThat(academies.wordTestGrading(academyId)).isEqualTo(WordTestGrading.AI);
@@ -83,7 +83,7 @@ class AcademyWordTestSettingsTest {
     void features가_JSON_null이면_객체로_만든다() {
         put("{\"timezone\":\"Asia/Seoul\",\"features\":null}");
 
-        settings.replace(academyId, true, WordTestGrading.SELF, Set.of(1L));
+        settings.replace(academyId, true, WordTestGrading.SELF, new WordTestClassScope.Only(Set.of(1L)));
 
         JsonNode saved = saved();
         assertThat(saved.get("features")).isEqualTo(jsonMapper.readTree("{\"wordTest\":true}"));
@@ -94,7 +94,7 @@ class AcademyWordTestSettingsTest {
     void 기존_wordTest의_grading과_반을_바꾼다() {
         put("{\"features\":{\"wordTest\":true},\"wordTest\":{\"grading\":\"ai\",\"classIds\":[1]}}");
 
-        settings.replace(academyId, true, WordTestGrading.SELF, Set.of(2L));
+        settings.replace(academyId, true, WordTestGrading.SELF, new WordTestClassScope.Only(Set.of(2L)));
 
         assertThat(saved().get("wordTest")).isEqualTo(jsonMapper.readTree("{\"grading\":\"self\",\"classIds\":[2]}"));
     }

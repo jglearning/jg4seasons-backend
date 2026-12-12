@@ -1,8 +1,9 @@
 package com.jglearning.jg4seasons.academy;
 
 import com.jglearning.jg4seasons.academy.api.AcademyWordTestSettings;
+import com.jglearning.jg4seasons.academy.api.WordTestClassScope;
 import com.jglearning.jg4seasons.academy.api.WordTestGrading;
-import java.util.Set;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +25,9 @@ class AcademyWordTestSettingsService implements AcademyWordTestSettings {
     }
 
     @Override
-    public void replace(long academyId, boolean enabled, WordTestGrading grading, Set<Long> classIds) {
+    public void replace(long academyId, boolean enabled, WordTestGrading grading, WordTestClassScope.Only classIds) {
+        Objects.requireNonNull(grading, "grading");
+        Objects.requireNonNull(classIds, "classIds");
         Academy academy =
                 academies.findById(academyId).orElseThrow(() -> new IllegalStateException("학원이 없다: " + academyId));
         ObjectNode settings = settingsOf(academy, academyId);
@@ -32,7 +35,7 @@ class AcademyWordTestSettingsService implements AcademyWordTestSettings {
         ObjectNode wordTest = jsonMapper.createObjectNode();
         wordTest.put("grading", grading.value());
         ArrayNode ids = wordTest.putArray("classIds");
-        classIds.stream().sorted().forEach(ids::add);
+        classIds.classIds().stream().sorted().forEach(ids::add);
         settings.set("wordTest", wordTest);
         academy.replaceSettings(jsonMapper.writeValueAsString(settings));
         // 같은 트랜잭션의 다음 읽기(응답 조립, JDBC 조회)가 바뀐 값을 보게 바로 쓴다

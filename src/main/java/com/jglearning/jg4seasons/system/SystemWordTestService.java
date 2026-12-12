@@ -92,7 +92,11 @@ public class SystemWordTestService {
         if (addsInactive) {
             throw ApiException.validation("classIds", "진행 중인 반만 새로 고를 수 있어요");
         }
-        settings.replace(academyId, request.enabled(), WordTestGrading.fromValue(request.grading()), requested);
+        settings.replace(
+                academyId,
+                request.enabled(),
+                WordTestGrading.fromValue(request.grading()),
+                new WordTestClassScope.Only(requested));
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("before", before);
         detail.put("after", current(academyId));
