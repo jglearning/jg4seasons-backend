@@ -11,6 +11,7 @@ import com.jglearning.gradingeval.manifest.Label;
 import com.jglearning.gradingeval.metrics.CellOutcome;
 import com.jglearning.gradingeval.metrics.Metrics;
 import com.jglearning.jg4seasons.wordtest.grading.AnswerResult;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -76,8 +77,7 @@ class ReportWriterTest {
     }
 
     @Test
-    void 반복_실행과_이전_실행_비교에_모델_프롬프트_버전과_고쳐_읽기() {
-        Stability repeat = new Stability(2, 2, Set.of(), List.of(unstable()), 0, 0, 0, 1);
+    void 이전_실행_비교에_모델_프롬프트_버전과_고쳐_읽기() {
         Comparison previous = new Comparison(
                 new RunLabel("model-a", "v1"),
                 new RunLabel("model-b", "v2"),
@@ -91,13 +91,70 @@ class ReportWriterTest {
                 List.of(new CorrectedCell("b1.jpg", "B", 7, "zoon", "soon")),
                 Set.of("x1.jpg"));
 
-        String md = ReportWriter.render(result(Purpose.SMOKE, repeat), previous);
+        String md = ReportWriter.render(result(Purpose.SMOKE, null), previous);
 
-        assertThat(md).contains("흔들리는 칸 1(2회 실행)");
         assertThat(md).contains("A = model-a · 프롬프트 v1, B = model-b · 프롬프트 v2");
         assertThat(md).contains("정답 쪽으로 고쳐 읽음: A 1 · B 2");
         assertThat(md).contains("| b1.jpg | B | 7 | zoon | soon |");
         assertThat(md).contains("양쪽에서 뺀 사진: x1.jpg");
+    }
+
+    @Test
+    void 반복_실행이면_실행별_지표와_최소_최대를_적는다() {
+        String md = ReportWriter.render(result(Purpose.SMOKE, threePasses()), null);
+
+        assertThat(md).contains("| 지표 | 1회 | 2회 | 3회 | 최소 ~ 최대 |");
+        assertThat(md).contains("| 자동 판정 정확도(오류율) | 50.00% | 0.00% | 100.00% | 0.00% ~ 100.00% |");
+        assertThat(md).contains("| 틀린 답을 맞음 처리 | - | - | - | - |");
+    }
+
+    @Test
+    void 흔들리는_칸을_실행별_읽기_결과와_구분으로_적는다() {
+        String md = ReportWriter.render(result(Purpose.SMOKE, threePasses()), null);
+
+        assertThat(md).contains("- 흔들리는 칸 3/5(3회 실행, 결과 또는 읽은 글자가 하나라도 다름)");
+        assertThat(md).contains("| b1.jpg | B | 1 | cake | cake / cove / cake | correct / wrong / correct | 일부만 틀림 |");
+        assertThat(md).contains("| b1.jpg | B | 2 | cove | cove / cave / cove | wrong / wrong / wrong | 매번 틀림 |");
+        assertThat(md).contains("| b1.jpg | B | 3 | cup | cup / - / cup | correct / unclear / correct | 틀림 없음 |");
+    }
+
+    @Test
+    void 오판정_중_흔들리는_칸과_매번_같은_칸_건수를_적는다() {
+        String md = ReportWriter.render(result(Purpose.SMOKE, threePasses()), null);
+
+        assertThat(md).contains("- 1회차 오판정 3건 중 흔들리는 칸 2건 · 매번 같은 칸 1건");
+    }
+
+    @Test
+    void unsure로_보낼_때_걸러지는_오판정과_빠지는_맞은_칸을_나란히_적는다() {
+        String md = ReportWriter.render(result(Purpose.SMOKE, threePasses()), null);
+
+        assertThat(md).contains("- 흔들리는 칸을 unsure로 보내면: 걸러지는 1회차 오판정 2건 · 자동 처리에서 빠지는 1회차 맞은 칸 1건");
+    }
+
+    @Test
+    void 실행마다_응답_모델과_실패를_적는다() {
+        String md = ReportWriter.render(result(Purpose.SMOKE, threePasses()), null);
+
+        assertThat(md).contains("- 1회차: 응답 모델 m-1 3장 · 프롬프트 v1 · 읽기 실패 1장(REFUSED 1)");
+        assertThat(md).contains("- 2회차: 응답 모델 m-2 1장 · 프롬프트 v1 · 읽기 실패 1장(TIMEOUT 1)");
+        assertThat(md).contains("- 3회차: 응답 모델 m-3 2장 · 프롬프트 v1 · 읽기 실패 0장");
+    }
+
+    @Test
+    void 비교할_칸이_없으면_그렇게_적는다() {
+        Stability none = new Stability(2, 0, Set.of("b1.jpg"), List.of(), 0, 0, 0, 0);
+
+        String md = ReportWriter.render(result(Purpose.SMOKE, none), null);
+
+        assertThat(md).contains("- 흔들림: 비교할 칸 없음(모든 실행에서 읽기에 성공한 B·C 사진 없음)");
+        assertThat(md).contains("- 흔들림 계산에서 뺀 사진: b1.jpg");
+        assertThat(md).doesNotContain("1회차 오판정");
+    }
+
+    @Test
+    void 반복_1이면_반복_실행_절이_없다() {
+        assertThat(ReportWriter.render(result(Purpose.SMOKE, null), null)).doesNotContain("## 반복 실행");
     }
 
     // --- 도우미 ---
@@ -114,7 +171,7 @@ class ReportWriterTest {
                 1,
                 List.of("A", "B", "D"),
                 purpose.value(),
-                repeat == null ? 1 : 2,
+                repeat == null ? 1 : repeat.passes(),
                 1000,
                 200,
                 3.0,
@@ -123,28 +180,57 @@ class ReportWriterTest {
                 4,
                 1,
                 Map.of("x1.jpg", "REFUSED"),
-                repeat == null
-                        ? List.of()
-                        : List.of(new RunRecord.PassRecord(2, Map.of("m-2", 1), "v1", Map.of("b1.jpg", "TIMEOUT"))),
+                repeat == null ? List.of() : passRecords(repeat.passes()),
                 "2026-12-12T10:00:00Z");
         List<PhotoRow> photos = List.of(
                 new PhotoRow("b1.jpg", "B", List.of("page=9"), 2, 1, "m-1", null),
                 new PhotoRow("x1.jpg", "B", List.of("page=9"), 0, 0, null, "REFUSED"));
-        List<PassResult> extras =
-                repeat == null ? List.of() : List.of(new PassResult(2, CELLS, Metrics.compute(CELLS), photos));
+        List<PassResult> extras = new ArrayList<>();
+        for (int n = 2; repeat != null && n <= repeat.passes(); n++) {
+            // 2회차는 B 두 칸 모두 맞음, 3회차는 모두 틀림
+            AnswerResult b = n == 2 ? AnswerResult.CORRECT : AnswerResult.WRONG;
+            List<CellOutcome> cells = List.of(
+                    cell("b1.jpg", "B", 1, Label.CORRECT, null, "cake", null, "cake", b),
+                    cell("b1.jpg", "B", 2, Label.CORRECT, "ravel", "gravel", "g", "ravel", b));
+            extras.add(new PassResult(n, cells, Metrics.compute(cells), photos));
+        }
         return new RunResult(record, CELLS, Metrics.compute(CELLS), photos, extras, repeat);
     }
 
-    private static UnstableCell unstable() {
+    private static List<RunRecord.PassRecord> passRecords(int passes) {
+        List<RunRecord.PassRecord> records = new ArrayList<>();
+        records.add(new RunRecord.PassRecord(2, Map.of("m-2", 1), "v1", Map.of("b1.jpg", "TIMEOUT")));
+        if (passes >= 3) {
+            records.add(new RunRecord.PassRecord(3, Map.of("m-3", 2), "v1", Map.of()));
+        }
+        return records;
+    }
+
+    /** 3회 실행: 흔들리는 칸 3개(일부만 틀림 · 매번 틀림 · 틀림 없음) */
+    private static Stability threePasses() {
+        List<UnstableCell> unstable = List.of(
+                unstable(1, "cake", List.of("cake", "cove", "cake"), List.of("correct", "wrong", "correct"), 1),
+                unstable(2, "cove", List.of("cove", "cave", "cove"), List.of("wrong", "wrong", "wrong"), 3),
+                unstable(
+                        3,
+                        "cup",
+                        java.util.Arrays.asList("cup", null, "cup"),
+                        List.of("correct", "unclear", "correct"),
+                        0));
+        return new Stability(3, 5, Set.of(), unstable, 3, 2, 1, 1);
+    }
+
+    private static UnstableCell unstable(
+            int no, String written, List<String> reads, List<String> results, int misjudged) {
         return new UnstableCell(
                 "b1.jpg",
                 "B",
-                1,
+                no,
                 Label.CORRECT,
-                "cake",
-                List.of("cake", "cove"),
-                List.of(AnswerResult.CORRECT, AnswerResult.WRONG),
-                1);
+                written,
+                reads,
+                results.stream().map(AnswerResult::fromDb).toList(),
+                misjudged);
     }
 
     private static CellOutcome cell(
