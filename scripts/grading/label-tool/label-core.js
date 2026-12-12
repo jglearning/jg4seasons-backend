@@ -110,23 +110,75 @@
     return a.label === b.label && normalizeWritten(a.label, a.written) === normalizeWritten(b.label, b.written)
   }
 
-  /** 같은 자리 문항끼리 라벨 또는 written이 다른 칸 수 */
+  /** 같은 자리 사진 하나에서 라벨 또는 written이 다른 칸 수. 한쪽에만 있는 칸도 셈 */
+  function photoChangedCount(before, after, i) {
+    const oldItems = (before.photos[i] && before.photos[i].items) || []
+    const newItems = (after.photos[i] && after.photos[i].items) || []
+    let n = 0
+    for (let j = 0; j < Math.max(oldItems.length, newItems.length); j++) {
+      if (!oldItems[j] || !newItems[j] || !sameItem(oldItems[j], newItems[j])) n++
+    }
+    return n
+  }
+
+  /** 같은 자리 문항끼리 라벨 또는 written이 다른 칸 수(공백만 다른 written은 같다고 봄) */
   function countChanged(before, after) {
     let n = 0
-    after.photos.forEach((photo, i) => {
-      const old = before.photos[i]
-      photo.items.forEach((item, j) => {
-        if (!old || !old.items[j] || !sameItem(old.items[j], item)) n++
-      })
-    })
+    for (let i = 0; i < Math.max(before.photos.length, after.photos.length); i++) n += photoChangedCount(before, after, i)
     return n
   }
 
   function photoChanged(before, after, i) {
-    const old = before.photos[i]
-    const now = after.photos[i]
-    if (!old || old.items.length !== now.items.length) return true
-    return now.items.some((item, j) => !sameItem(old.items[j], item))
+    return photoChangedCount(before, after, i) > 0
+  }
+
+  /** 도구가 다루기 전에 필요한 모양. 실행기의 나머지 검사(정답·번호·사진 파일·학생 나눔)는 --check */
+  function structureProblems(m) {
+    const problems = []
+    if (m == null || typeof m !== 'object') return ['manifest가 객체가 아님']
+    if (typeof m.setName !== 'string' || m.setName.trim() === '') problems.push('setName 없음')
+    if (!Number.isInteger(m.setVersion) || m.setVersion < 1) problems.push('setVersion은 1 이상 정수')
+    if (!Array.isArray(m.revisions) || m.revisions.length === 0) problems.push('버전 기록(revisions) 없음')
+    else if (m.revisions[m.revisions.length - 1].version !== m.setVersion) problems.push('버전 기록의 마지막 버전이 setVersion과 다름')
+    if (!Array.isArray(m.photos) || m.photos.length === 0) return problems.concat('사진(photos) 없음')
+    m.photos.forEach((p, i) => {
+      const at = i + 1 + '번 사진'
+      if (p == null || typeof p.file !== 'string' || p.file === '') problems.push(at + ': file 없음')
+      if (p == null || !Array.isArray(p.items)) problems.push(at + ': 문항(items) 없음')
+      else if (p.items.some((it) => it == null || typeof it !== 'object')) problems.push(at + ': 비어 있는 문항')
+      if (p != null && p.tags != null && !Array.isArray(p.tags)) problems.push(at + ': tags는 목록')
+    })
+    return problems
+  }
+
+  /**
+   * "이어서 하기": 방금 연 파일(original)을 바탕으로 저장본에서 라벨·written만 (사진 파일, 번호)로 옮긴다.
+   * 정답·hint가 달라진 칸, 연 파일에 없는 칸은 옮기지 않고 skipped로 셈. 다 봤음은 연 파일에 있는 사진만.
+   */
+  function mergeSaved(original, saved) {
+    const next = clone(original)
+    const savedPhotos = new Map(((saved.manifest && saved.manifest.photos) || []).map((p) => [p.file, p]))
+    let carried = 0
+    let skipped = 0
+    for (const photo of next.photos) {
+      const old = savedPhotos.get(photo.file)
+      if (!old) continue
+      const oldItems = new Map((old.items || []).map((it) => [it.no, it]))
+      for (const item of photo.items) {
+        const prev = oldItems.get(item.no)
+        if (!prev || (prev.label === item.label && prev.written === item.written)) continue
+        if (prev.answer !== item.answer || prev.hint !== item.hint) {
+          skipped++
+          continue
+        }
+        item.label = prev.label
+        item.written = prev.written
+        carried++
+      }
+    }
+    const files = new Set(next.photos.map((p) => p.file))
+    const reviewed = (saved.reviewed || []).filter((f) => files.has(f))
+    return { manifest: next, reviewed, carried, skipped }
   }
 
   /** "다 봤음"이 필요한데 없는 사진 파일. 처음 확정이면 모든 사진, 다시 확정이면 바뀐 칸이 있는 사진만 */
@@ -170,11 +222,17 @@
 
   /**
    * 확정. 입력은 바꾸지 않고 새 manifest를 돌려준다. 문제가 있으면 {problems}.
-   * 처음 확정(original 미확정): 버전 그대로, 마지막 버전 기록의 reason을 사람이 쓴 글로.
-   * 다시 확정: 바뀐 칸이 있으면 버전 +1과 기록 추가(reason 필수), 없으면 그대로.
+   * 처음 확정(연 파일이 미확정): 버전 그대로, 마지막 버전 기록의 reason = "<사유> · 학생 표시 일치 a/b".
+   * 다시 확정: 바뀐 칸이 있으면 버전 +1과 연 파일의 기록에 하나 추가(사유 필수), 없으면 그대로(기록도 그대로).
    */
   function confirm(manifest, original, reason, reviewed) {
+    // 이름·버전·기록은 연 파일 것을 씀(도구가 바꾸지 않음), 사진·문항은 작업본 것
+    const shape = structureProblems({ ...original, photos: manifest.photos })
+    if (shape.length > 0) return { problems: shape }
     const next = clone(manifest)
+    next.setName = original.setName
+    next.setVersion = original.setVersion
+    next.revisions = clone(original.revisions)
     for (const photo of next.photos) {
       for (const item of photo.items) item.written = normalizeWritten(item.label, item.written)
     }
@@ -192,7 +250,6 @@
       next.revisions[next.revisions.length - 1].reason = note
     } else if (changed > 0) {
       next.setVersion = original.setVersion + 1
-      next.revisions = clone(original.revisions)
       next.revisions.push({ version: next.setVersion, changedItems: changed, reason: note })
     }
     next.confirmed = true
@@ -216,6 +273,8 @@
     agreement,
     countChanged,
     photosNeedingReview,
+    structureProblems,
+    mergeSaved,
     fillPrinted,
     confirm,
     storageKey,

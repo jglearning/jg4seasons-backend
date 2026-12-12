@@ -243,3 +243,114 @@ test('정답이_인쇄_글자로_시작하지_않으면_건너뛴다', () => {
   assert.equal(r.items[0].written, null)
   assert.equal(r.skipped, 1)
 })
+
+test('정답이_한_글자면_채우지_않고_건너뛴다', () => {
+  const r = core.fillPrinted('B', [item(1, { hint: 'a', answer: 'a' })])
+  assert.equal(r.items[0].written, null)
+  assert.equal(r.filled, 0)
+  assert.equal(r.skipped, 1)
+})
+
+test('illegible은_학생_표시와_다르다고_보지_않는다', () => {
+  assert.equal(core.differsFromStudent(item(1, { label: 'illegible', tags: ['student=correct'] })), false)
+})
+
+test('처음_확정은_마지막_버전_기록에만_사유를_쓴다', () => {
+  const m = fake({ setVersion: 2 })
+  m.revisions = [
+    { version: 1, changedItems: 0, reason: '첫 가져옴' },
+    { version: 2, changedItems: 3, reason: '다시 가져옴' },
+  ]
+  const out = core.confirm(m, clone(m), '확인함', ['p1.jpg']).manifest
+  assert.equal(out.setVersion, 2)
+  assert.equal(out.revisions.length, 2)
+  assert.equal(out.revisions[0].reason, '첫 가져옴')
+  assert.match(out.revisions[1].reason, /^확인함/)
+})
+
+test('처음_확정인지는_연_파일의_확정_여부로_정한다', () => {
+  const original = fake()
+  const edited = clone(original)
+  edited.confirmed = true
+  const out = core.confirm(edited, original, '확인함', ['p1.jpg']).manifest
+  assert.equal(out.setVersion, 1)
+  assert.equal(out.revisions.length, 1)
+})
+
+test('다시_확정의_버전_기록은_연_파일의_기록에_하나를_더한다', () => {
+  const { original, edited } = confirmedWithChange()
+  edited.revisions = [{ version: 9, changedItems: 9, reason: '섞인 기록' }]
+  const out = core.confirm(edited, original, '고침', ['p1.jpg']).manifest
+  assert.deepEqual(out.revisions.map((r) => r.version), [1, 2])
+  assert.equal(out.revisions[0].reason, '가져옴')
+})
+
+test('공백만_다른_written은_바뀐_칸이_아니다', () => {
+  const original = fake({ confirmed: true, photos: [photo('p1.jpg', 'A', [item(1, { label: 'wrong', written: 'aple' })])] })
+  const edited = clone(original)
+  edited.photos[0].items[0].written = ' aple '
+  assert.equal(core.countChanged(original, edited), 0)
+  assert.equal(core.confirm(edited, original, '', []).manifest.setVersion, 1)
+})
+
+test('문항_수가_달라지면_바뀐_칸으로_센다', () => {
+  const three = fake({ photos: [photo('p1.jpg', 'A', [item(1), item(2), item(3)])] })
+  const two = fake({ photos: [photo('p1.jpg', 'A', [item(1), item(2)])] })
+  assert.equal(core.countChanged(three, two), 1)
+  assert.equal(core.countChanged(two, three), 1)
+  const confirmedThree = { ...three, confirmed: true }
+  assert.deepEqual(core.photosNeedingReview(two, confirmedThree, []), ['p1.jpg'])
+})
+
+test('구조가_틀린_manifest는_확정되지_않는다', () => {
+  assert.deepEqual(core.structureProblems(fake()), [])
+  const noName = fake()
+  noName.setName = ''
+  assert.ok(core.structureProblems(noName).some((p) => p.includes('setName')))
+  const noRevisions = fake()
+  noRevisions.revisions = []
+  assert.ok(core.structureProblems(noRevisions).some((p) => p.includes('revisions')))
+  const badLast = fake({ setVersion: 2 })
+  badLast.revisions[0].version = 1
+  assert.ok(core.structureProblems(badLast).some((p) => p.includes('마지막 버전')))
+  const noItems = fake()
+  delete noItems.photos[0].items
+  assert.ok(core.structureProblems(noItems).some((p) => p.includes('items')))
+  const nullTags = fake()
+  nullTags.photos[0].tags = null
+  assert.deepEqual(core.structureProblems(nullTags), [])
+  assert.ok(core.confirm(noRevisions, clone(noRevisions), '확인함', ['p1.jpg']).problems)
+})
+
+test('이어서_하기는_저장본의_라벨과_쓴_글자만_옮긴다', () => {
+  const original = fake({ photos: [photo('p1.jpg', 'B', [item(1, { hint: 'a', label: null }), item(2, { label: null })])] })
+  const saved = clone(original)
+  saved.photos[0].items[0].label = 'wrong'
+  saved.photos[0].items[0].written = 'aple'
+  saved.photos[0].items[0].hint = 'z'
+  saved.photos[0].items[1].label = 'blank'
+  saved.photos[0].items[1].answer = 'old'
+  saved.photos[0].tags = ['old']
+  const r = core.mergeSaved(original, { manifest: saved, reviewed: ['p1.jpg', 'gone.jpg'] })
+  assert.equal(r.manifest.photos[0].items[0].label, null)
+  assert.equal(r.manifest.photos[0].items[0].hint, 'a')
+  assert.equal(r.manifest.photos[0].items[1].label, null)
+  assert.equal(r.manifest.photos[0].items[1].answer, 'apple')
+  assert.deepEqual(r.manifest.photos[0].tags, [])
+  assert.equal(r.carried, 0)
+  assert.equal(r.skipped, 2)
+  assert.deepEqual(r.reviewed, ['p1.jpg'])
+})
+
+test('이어서_하기는_정답과_hint가_같은_칸의_라벨을_옮긴다', () => {
+  const original = fake({ photos: [photo('p1.jpg', 'A', [item(1, { label: null }), item(2, { label: null })])] })
+  const saved = clone(original)
+  saved.photos[0].items[1].label = 'wrong'
+  saved.photos[0].items[1].written = 'aple'
+  const r = core.mergeSaved(original, { manifest: saved, reviewed: [] })
+  assert.equal(r.manifest.photos[0].items[1].label, 'wrong')
+  assert.equal(r.manifest.photos[0].items[1].written, 'aple')
+  assert.equal(r.carried, 1)
+  assert.equal(r.skipped, 0)
+  assert.equal(original.photos[0].items[1].label, null)
+})
