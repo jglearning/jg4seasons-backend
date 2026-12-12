@@ -4,6 +4,7 @@ import com.jglearning.jg4seasons.infra.security.Principals;
 import com.jglearning.jg4seasons.system.SystemAcademyService;
 import com.jglearning.jg4seasons.system.SystemLicenseService;
 import com.jglearning.jg4seasons.system.SystemTalkService;
+import com.jglearning.jg4seasons.system.SystemWordTestService;
 import com.jglearning.jg4seasons.system.web.dto.AcademyCreateRequest;
 import com.jglearning.jg4seasons.system.web.dto.AcademyCreatedResponse;
 import com.jglearning.jg4seasons.system.web.dto.AcademyDetailResponse;
@@ -12,6 +13,8 @@ import com.jglearning.jg4seasons.system.web.dto.LicenseItem;
 import com.jglearning.jg4seasons.system.web.dto.LicenseSetRequest;
 import com.jglearning.jg4seasons.system.web.dto.TalkStudentListResponse;
 import com.jglearning.jg4seasons.system.web.dto.TalkStudentsSetRequest;
+import com.jglearning.jg4seasons.system.web.dto.WordTestSettingsRequest;
+import com.jglearning.jg4seasons.system.web.dto.WordTestSettingsResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
@@ -28,7 +31,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 7.1~7.6 운영자 학원·교재 사용권(O-01~O-03, SYS-07)·학생별 프리토킹 허용(O-04, ADR 0040). 운영자만(ADR 0032 — 역할 계층 밖이라 관리자·교사는 403). 운영자는 학원이 없어 JWT에서 사용자만 읽는다.
+ * 7.1~7.6 운영자 학원·교재 사용권(O-01~O-03, SYS-07)·학생별 프리토킹 허용(O-04, ADR 0040)·단어시험 설정(#142, ADR 0052). 운영자만(ADR 0032 — 역할 계층 밖이라 관리자·교사는 403). 운영자는 학원이 없어 JWT에서 사용자만 읽는다.
  * 비활성 운영자의 남은 access는 401.
  */
 @RestController
@@ -39,11 +42,17 @@ public class SystemAcademyController {
     private final SystemAcademyService service;
     private final SystemLicenseService licenses;
     private final SystemTalkService talk;
+    private final SystemWordTestService wordTest;
 
-    SystemAcademyController(SystemAcademyService service, SystemLicenseService licenses, SystemTalkService talk) {
+    SystemAcademyController(
+            SystemAcademyService service,
+            SystemLicenseService licenses,
+            SystemTalkService talk,
+            SystemWordTestService wordTest) {
         this.service = service;
         this.licenses = licenses;
         this.talk = talk;
+        this.wordTest = wordTest;
     }
 
     @Operation(summary = "학원 목록", description = "id 순")
@@ -105,5 +114,29 @@ public class SystemAcademyController {
             @PathVariable long id,
             @Valid @RequestBody TalkStudentsSetRequest request) {
         return talk.set(Principals.userId(jwt), id, request);
+    }
+
+    @Operation(
+            summary = "학원 단어시험 설정",
+            description =
+                    "켜기(features.wordTest)·채점 방식(wordTest.grading, 없으면 self)·쓸 반(wordTest.classIds, null = 학원 전체)과 고를 수 있는 반 목록."
+                            + " 없는 학원 404")
+    @GetMapping("/{id}/word-test")
+    public WordTestSettingsResponse getWordTestSettings(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        return wordTest.get(Principals.userId(jwt), id);
+    }
+
+    @Operation(
+            summary = "학원 단어시험 설정 바꾸기",
+            description = "세 칸 통째로. classIds null(학원 전체) 400, enabled true인데 빈 목록 400, 그 학원 반이 아닌 id 404,"
+                    + " 지금 목록에 없던 반을 새로 넣을 때 진행 중이 아니면 400 — 모두 아무것도 바뀌지 않는다. 이미 목록에 있던 끝난 반은 그대로 둘 수 있다."
+                    + " 채점 방식을 바꾸면 새 제출부터 적용되고 이미 낸 제출은 그때 방식 그대로. 학생·교사 경로에는 다음 요청부터 반영. 응답은 GET과 같다."
+                    + " 감사 기록 WORD_TEST_SETTINGS_SET(전·후 값). 없는 학원 404. X-CSRF 필요")
+    @PutMapping("/{id}/word-test")
+    public WordTestSettingsResponse setWordTestSettings(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable long id,
+            @Valid @RequestBody WordTestSettingsRequest request) {
+        return wordTest.set(Principals.userId(jwt), id, request);
     }
 }
