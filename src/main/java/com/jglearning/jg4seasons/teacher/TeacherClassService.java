@@ -3,7 +3,6 @@ package com.jglearning.jg4seasons.teacher;
 import com.jglearning.jg4seasons.auth.api.LoginAlerts;
 import com.jglearning.jg4seasons.auth.api.StudentAccount;
 import com.jglearning.jg4seasons.clazz.api.ClassLesson;
-import com.jglearning.jg4seasons.clazz.api.SessionStatus;
 import com.jglearning.jg4seasons.clazz.api.TeacherClass;
 import com.jglearning.jg4seasons.content.api.BookDirectory;
 import com.jglearning.jg4seasons.content.api.BookSummary;
@@ -45,9 +44,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class TeacherClassService {
 
-    /** 범위를 빼면 오늘 회차가 든 8개 묶음(결정 C) */
-    static final int SEQ_BLOCK = 8;
-
     private final TeacherScope scope;
     private final LessonProgressQuery progress;
     private final BookDirectory books;
@@ -69,48 +65,31 @@ public class TeacherClassService {
     }
 
     /**
-     * 4.2. 범위(seq, 포함)는 둘 다 오거나 둘 다 null(컨트롤러가 검증). 열 = 접은 회차 중 휴강 행만 있는 것은 빼고 범위 안, seq 순. 칸 = 열린 회차마다 현재 학생
-     * 전부(진도 없으면 not_started·0/지문 수 — 결정 B, 저장된 지문 수가 지금과 다르면 지금 지문 수 — TeacherScope.progressOf)
+     * 4.2. 열은 MatrixColumns(범위·묶음·휴강 제외 — 단어시험 매트릭스와 같은 열). 칸 = 열린 회차마다 현재 학생 전부(진도 없으면 not_started·0/지문 수 — 결정
+     * B, 저장된 지문 수가 지금과 다르면 지금 지문 수 — TeacherScope.progressOf)
      */
     public MatrixResponse matrix(long academyId, long actorId, long classId, Integer fromSeq, Integer toSeq) {
         TeacherScope.ScopedClass scoped = scope.classOf(academyId, actorId, classId);
         LocalDate today = scoped.today();
         TeacherClass clazz = scoped.clazz();
-        Board classBoard = LessonBoard.evaluate(clazz.lessons(), Map.of(), today);
-        int from;
-        int to;
-        if (fromSeq != null) {
-            from = fromSeq;
-            to = toSeq;
-        } else {
-            int todaySeq = classBoard.today().map(ClassLesson::seq).orElse(1);
-            from = (todaySeq - 1) / SEQ_BLOCK * SEQ_BLOCK + 1;
-            to = from + SEQ_BLOCK - 1;
-        }
-        List<ClassLesson> columns = clazz.lessons().stream()
-                .filter(ClassLesson::held)
-                .filter(lesson -> lesson.seq() >= from && lesson.seq() <= to)
-                .toList();
         Map<Long, LessonSummary> lessons = scope.lessonsOf(scoped);
+        List<MatrixColumns.Column> columns = MatrixColumns.of(scoped, lessons, fromSeq, toSeq);
         List<StudentAccount> rows = scope.roster(scoped).accounts();
         Map<Long, Map<Long, LessonProgressSummary>> progressById = progress.progressOf(
                 rows.stream().map(StudentAccount::id).toList(),
                 clazz.lessons().stream().map(ClassLesson::lessonId).toList());
-        long todayLessonId = classBoard.today().map(ClassLesson::lessonId).orElse(-1L);
 
         List<MatrixSession> sessions = columns.stream()
-                .map(lesson -> {
-                    LessonSummary summary = TeacherScope.summaryOf(lessons, clazz, lesson);
-                    return new MatrixSession(
-                            lesson.seq(),
-                            new MatrixLesson(summary.code(), summary.number(), summary.title()),
-                            lesson.scheduledDate(),
-                            clazz.doneLessonIds().contains(lesson.lessonId())
-                                    ? SessionStatus.DONE.value()
-                                    : SessionStatus.SCHEDULED.value(),
-                            lesson.lessonId() == todayLessonId,
-                            lesson.open());
-                })
+                .map(column -> new MatrixSession(
+                        column.lesson().seq(),
+                        new MatrixLesson(
+                                column.summary().code(),
+                                column.summary().number(),
+                                column.summary().title()),
+                        column.lesson().scheduledDate(),
+                        column.status(),
+                        column.current(),
+                        column.opened()))
                 .toList();
         Map<String, Map<String, MatrixCell>> cells = new LinkedHashMap<>();
         for (StudentAccount student : rows) {
@@ -122,12 +101,13 @@ public class TeacherClassService {
                     .map(entry -> entry.lesson().lessonId())
                     .collect(Collectors.toSet());
             Map<String, MatrixCell> row = new LinkedHashMap<>();
-            for (ClassLesson lesson : columns) {
-                if (!lesson.open()) {
+            for (MatrixColumns.Column column : columns) {
+                if (!column.opened()) {
                     continue;
                 }
-                LessonSummary summary = TeacherScope.summaryOf(lessons, clazz, lesson);
-                LessonProgressSummary p = TeacherScope.progressOf(mine.get(lesson.lessonId()), summary, student.id());
+                LessonSummary summary = column.summary();
+                LessonProgressSummary p =
+                        TeacherScope.progressOf(mine.get(column.lesson().lessonId()), summary, student.id());
                 row.put(
                         summary.code(),
                         new MatrixCell(
@@ -135,7 +115,7 @@ public class TeacherClassService {
                                 p.requiredDone(),
                                 p.requiredTotal(),
                                 p.completedAt(),
-                                overdue.contains(lesson.lessonId())));
+                                overdue.contains(column.lesson().lessonId())));
             }
             cells.put(String.valueOf(student.id()), row);
         }

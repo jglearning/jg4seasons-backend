@@ -58,6 +58,17 @@ class WordTestItemsTest {
     }
 
     @Test
+    void 그_영역_문항이_있는_회차만() {
+        long empty = new TestData(jdbc).lessonId("L1-B1-03");
+        List<Long> all = List.of(lesson, other, empty);
+
+        assertThat(items.lessonsWithItems(all, "B")).containsExactlyInAnyOrder(lesson, other);
+        assertThat(items.lessonsWithItems(all, "A")).containsExactly(lesson);
+        assertThat(items.lessonsWithItems(all, "C")).isEmpty();
+        assertThat(items.lessonsWithItems(List.of(), "B")).isEmpty();
+    }
+
+    @Test
     void 영역의_문항을_번호_순으로_허용_답과_함께_읽는다() {
         List<WordTestItem> found = items.of(lesson, "B");
 

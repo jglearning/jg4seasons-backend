@@ -14,10 +14,13 @@ import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore.SubmissionRow;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -66,6 +69,11 @@ class WordTestResultsService implements WordTestResults {
     }
 
     @Override
+    public void requireClassEnabled(long academyId, long classId) {
+        access.requireClassEnabled(academyId, classId);
+    }
+
+    @Override
     public boolean hasItems(long lessonId, String section) {
         return items.count(lessonId, Section.fromDb(section).dbValue()) > 0;
     }
@@ -78,6 +86,21 @@ class WordTestResultsService implements WordTestResults {
             latest.putIfAbsent(row.studentId(), summary(row));
         }
         return latest;
+    }
+
+    @Override
+    public Map<Long, Map<Long, Summary>> latestOf(
+            AcademyStudents students, Collection<Long> lessonIds, String section) {
+        Map<Long, Map<Long, Summary>> latest = new HashMap<>();
+        for (SubmissionRow row : submissions.latestAmong(students.ids(), lessonIds, Section.fromDb(section))) {
+            latest.computeIfAbsent(row.studentId(), id -> new HashMap<>()).put(row.lessonId(), summary(row));
+        }
+        return latest;
+    }
+
+    @Override
+    public Set<Long> lessonsWithItems(Collection<Long> lessonIds, String section) {
+        return items.lessonsWithItems(lessonIds, Section.fromDb(section).dbValue());
     }
 
     @Override
@@ -94,7 +117,8 @@ class WordTestResultsService implements WordTestResults {
                 graded ? row.score() : null,
                 row.total(),
                 row.attemptNo(),
-                row.submittedAt());
+                row.submittedAt(),
+                row.status() == SubmissionStatus.CONFIRMING);
     }
 
     private Detail detail(SubmissionRow row) {

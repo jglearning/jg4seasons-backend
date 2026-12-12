@@ -18,4 +18,7 @@ public interface WordTestItems {
 
     /** 주어진 회차 중 어느 영역이든 문항이 하나라도 있는 회차. 빈 입력이면 빈 집합 */
     Set<Long> lessonsWithItems(Collection<Long> lessonIds);
+
+    /** 주어진 회차 중 그 영역(A~D) 문항이 하나라도 있는 회차. 빈 입력이면 빈 집합 */
+    Set<Long> lessonsWithItems(Collection<Long> lessonIds, String section);
 }

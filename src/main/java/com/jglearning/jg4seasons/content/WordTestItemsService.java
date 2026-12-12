@@ -40,4 +40,9 @@ class WordTestItemsService implements WordTestItems {
     public Set<Long> lessonsWithItems(Collection<Long> lessonIds) {
         return lessonIds.isEmpty() ? Set.of() : store.lessonsWithItems(lessonIds);
     }
+
+    @Override
+    public Set<Long> lessonsWithItems(Collection<Long> lessonIds, String section) {
+        return lessonIds.isEmpty() ? Set.of() : store.lessonsWithItems(lessonIds, section);
+    }
 }
