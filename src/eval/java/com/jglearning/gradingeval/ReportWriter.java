@@ -8,6 +8,8 @@ import com.jglearning.gradingeval.metrics.Report;
 import com.jglearning.gradingeval.metrics.SectionCount;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /** 결과 표(report.md). 숫자는 그대로 보여 주고 해석 문구는 고정 문구만 */
 public final class ReportWriter {
@@ -45,6 +47,8 @@ public final class ReportWriter {
         row(md, "영역", String.join(", ", r.sections()));
         row(md, "반복", String.valueOf(r.passes()));
         md.append('\n');
+
+        failureSummary(md, r, result.photos().size());
 
         md.append("## 지표(B·C)\n\n");
         md.append("통과: 오류율 지표는 95% Wilson 상한 ≤ 목표, 자동 처리 비율은 하한 ≥ 목표\n\n");
@@ -182,6 +186,26 @@ public final class ReportWriter {
             comparison(md, previous);
         }
         return md.toString();
+    }
+
+    /** 사진별 표 맨 아래만 보면 일부 사진만으로 낸 지표를 놓침. 실패한 사진일수록 읽기 어려운 사진일 수 있어 지표 앞에 둠 */
+    private static void failureSummary(StringBuilder md, RunRecord r, int photoCount) {
+        if (r.failedPhotos().isEmpty()) {
+            md.append("- 읽기 실패 사진 0/").append(photoCount).append("장\n\n");
+            return;
+        }
+        Map<String, Long> byKind = new TreeMap<>(
+                r.failedPhotos().values().stream().collect(Collectors.groupingBy(kind -> kind, Collectors.counting())));
+        md.append("- 읽기 실패 사진 ")
+                .append(r.failedPhotos().size())
+                .append('/')
+                .append(photoCount)
+                .append("장(지표에서 뺌): ")
+                .append(byKind.entrySet().stream()
+                        .map(e -> e.getKey() + " " + e.getValue())
+                        .collect(Collectors.joining(", ")))
+                .append('\n');
+        md.append("> 일부 사진만으로 계산한 지표. 실패한 사진은 읽기 어려운 사진일 수 있어 지표가 실제보다 좋게 나올 수 있음\n\n");
     }
 
     private static void comparison(StringBuilder md, Comparison c) {

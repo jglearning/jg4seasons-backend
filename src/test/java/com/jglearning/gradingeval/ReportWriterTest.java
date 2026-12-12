@@ -47,6 +47,15 @@ class ReportWriterTest {
     }
 
     @Test
+    void 읽기_실패_사진_수를_지표_앞에_요약한다() {
+        String md = ReportWriter.render(result(Purpose.SMOKE, null), null);
+
+        String summary = "읽기 실패 사진 1/2장(지표에서 뺌): REFUSED 1";
+        assertThat(md).contains(summary).contains("일부 사진만으로 계산한 지표");
+        assertThat(md.indexOf(summary)).isLessThan(md.indexOf("## 지표"));
+    }
+
+    @Test
     void 잴_수_없는_지표와_A_D_줄과_printed_hint_줄() {
         String md = ReportWriter.render(result(Purpose.SMOKE, null), null);
 
