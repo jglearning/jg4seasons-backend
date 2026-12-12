@@ -163,7 +163,7 @@ public final class RunStore {
         }
     }
 
-    /** 실행 기록에서 비교에 쓰는 칸만. 없는 칸은 엄격 설정의 오류로 드러나게 그대로 둠 */
+    /** 실행 기록에서 비교에 쓰는 칸만. 없는 칸은 채우지 않아 {@link ComparedRecord}가 거부 */
     private static JsonNode comparedFields(JsonNode record) {
         if (record == null || !record.isObject()) {
             throw new IllegalArgumentException("run.json에 record가 없음");
@@ -180,19 +180,20 @@ public final class RunStore {
     private static final List<String> COMPARED_FIELDS =
             List.of("requestedModel", "modelsByPhotoCount", "promptVersion", "setName", "setVersion", "failedPhotos");
 
-    /** {@link RunRecord} 중 비교에 쓰는 칸 */
+    /** {@link RunRecord} 중 비교에 쓰는 칸. 버전은 빠지면 0으로 읽히지 않게 Integer */
     private record ComparedRecord(
             String requestedModel,
             Map<String, Integer> modelsByPhotoCount,
             String promptVersion,
             String setName,
-            int setVersion,
+            Integer setVersion,
             Map<String, String> failedPhotos) {
         ComparedRecord {
             if (requestedModel == null
                     || modelsByPhotoCount == null
                     || promptVersion == null
                     || setName == null
+                    || setVersion == null
                     || failedPhotos == null) {
                 throw new IllegalArgumentException("run.json record에 비교용 칸이 빠짐");
             }

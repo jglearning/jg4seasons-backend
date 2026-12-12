@@ -138,6 +138,20 @@ class RunStoreTest {
     }
 
     @Test
+    void 비교에_쓰는_칸이_빠진_실행은_거부() throws IOException {
+        Path runDir = RunStore.writeRun(dir, result());
+        Path runJson = runDir.resolve("run.json");
+        Files.writeString(
+                runJson,
+                Files.readString(runJson, StandardCharsets.UTF_8).replace("\"setVersion\"", "\"setversion\""),
+                StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> RunStore.loadCells(runDir))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("비교용 칸");
+    }
+
+    @Test
     void 추가_실행_기록_수가_반복_횟수와_다르면_거부() {
         assertThatThrownBy(() -> record(3, List.of(pass(2))))
                 .isInstanceOf(IllegalArgumentException.class)
