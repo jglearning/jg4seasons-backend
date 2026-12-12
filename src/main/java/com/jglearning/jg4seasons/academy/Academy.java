@@ -26,7 +26,7 @@ public class Academy {
     @Column(nullable = false, columnDefinition = "enum('active','suspended')")
     private String status;
 
-    /** JSON 문자열 또는 null. 지금 읽는 키는 timezone(없으면 Asia/Seoul) */
+    /** JSON 문자열 또는 null. 열쇠는 timezone(없으면 Asia/Seoul)·features·wordTest(AcademyDirectoryService가 읽음) */
     @Column(columnDefinition = "json")
     private String settings;
 
@@ -56,6 +56,11 @@ public class Academy {
 
     String getSettings() {
         return settings;
+    }
+
+    /** settings 통째 교체(JSON 문자열). 다른 열쇠를 지키는 일은 부르는 쪽(AcademyWordTestSettingsService)이 읽고 고쳐서 한다 */
+    void replaceSettings(String settings) {
+        this.settings = settings;
     }
 
     boolean isLicenseEnforced() {
