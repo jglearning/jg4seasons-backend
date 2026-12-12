@@ -255,7 +255,11 @@ public final class ReportWriter {
                     .append('\n');
         }
         if (s.comparedCells() == 0) {
-            md.append("- 흔들림: 비교할 칸 없음(모든 실행에서 읽기에 성공한 B·C 사진 없음)\n\n");
+            // 뺀 사진이 없으면 원인은 읽기 실패가 아니라 평가셋(B·C 칸이 없거나 모두 illegible)
+            md.append(
+                    s.excludedPhotos().isEmpty()
+                            ? "- 흔들림: 비교할 칸 없음(평가셋에 비교 대상 B·C 칸 없음, illegible 제외)\n\n"
+                            : "- 흔들림: 비교할 칸 없음(모든 실행에서 읽기에 성공한 B·C 사진 없음)\n\n");
             return;
         }
         md.append("- 흔들리는 칸 ")
@@ -275,8 +279,13 @@ public final class ReportWriter {
         md.append("- 흔들리는 칸을 unsure로 보내면: 걸러지는 1회차 오판정 ")
                 .append(s.firstMisjudgedUnstable())
                 .append("건 · 자동 처리에서 빠지는 1회차 맞은 칸 ")
-                .append(s.firstCorrectUnstable())
-                .append("건\n");
+                .append(s.firstCorrectUnstable());
+        // 1회차 unclear, blank·illegible 라벨 칸처럼 오판정도 맞은 칸도 아닌 흔들리는 칸
+        int other = s.unstable().size() - s.firstMisjudgedUnstable() - s.firstCorrectUnstable();
+        if (other > 0) {
+            md.append("건 · 그 밖 ").append(other);
+        }
+        md.append("건\n");
         if (s.unstable().isEmpty()) {
             md.append('\n');
             return;

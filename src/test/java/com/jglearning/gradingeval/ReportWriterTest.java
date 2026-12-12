@@ -153,6 +153,29 @@ class ReportWriterTest {
     }
 
     @Test
+    void 두_수에_들지_않는_흔들리는_칸은_그_밖으로_적는다() {
+        List<UnstableCell> unstable = List.of(
+                unstable(1, "cake", List.of("cove", "cake"), List.of("wrong", "correct"), 1),
+                unstable(2, "soon", List.of("soon", "zoon"), List.of("correct", "wrong"), 1),
+                unstable(3, "cup", java.util.Arrays.asList(null, "cup"), List.of("unclear", "correct"), 0));
+        Stability two = new Stability(2, 3, Set.of(), unstable, 1, 1, 0, 1);
+
+        String md = ReportWriter.render(result(Purpose.SMOKE, two), null);
+
+        assertThat(md).contains("- 흔들리는 칸을 unsure로 보내면: 걸러지는 1회차 오판정 1건 · 자동 처리에서 빠지는 1회차 맞은 칸 1건 · 그 밖 1건");
+    }
+
+    @Test
+    void 평가셋에_비교할_칸이_없으면_읽기_실패로_적지_않는다() {
+        Stability none = new Stability(2, 0, Set.of(), List.of(), 0, 0, 0, 0);
+
+        String md = ReportWriter.render(result(Purpose.SMOKE, none), null);
+
+        assertThat(md).contains("- 흔들림: 비교할 칸 없음(평가셋에 비교 대상 B·C 칸 없음, illegible 제외)");
+        assertThat(md).doesNotContain("읽기에 성공한 B·C 사진 없음");
+    }
+
+    @Test
     void 반복_1이면_반복_실행_절이_없다() {
         assertThat(ReportWriter.render(result(Purpose.SMOKE, null), null)).doesNotContain("## 반복 실행");
     }
