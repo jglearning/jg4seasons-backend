@@ -42,9 +42,17 @@ public interface WordTestResults {
      * @param status pending·grading·graded·failed, 스스로 채점 제출은 confirming(표시 대기)·graded(ADR 0052). rejected는 2단계
      * @param gradingMode self·ai. 제출 행의 값(학원 설정이 바뀌어도 그대로)
      * @param score graded가 아니면 null
+     * @param confirming 스스로 채점 표시 대기(status confirming)인가. 부르는 쪽이 상태 문자열을 다시 비교하지 않게 wordtest가 판정
      */
     record Summary(
-            long id, String status, String gradingMode, Integer score, int total, int attemptNo, Instant submittedAt) {}
+            long id,
+            String status,
+            String gradingMode,
+            Integer score,
+            int total,
+            int attemptNo,
+            Instant submittedAt,
+            boolean confirming) {}
 
     /**
      * @param gradingMode self·ai. 제출 행의 값(학원 설정이 바뀌어도 그대로)

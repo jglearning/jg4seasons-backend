@@ -77,7 +77,7 @@ public class TeacherWordTestService {
 
     /**
      * 교사 단어시험 매트릭스(#140). 순서: 범위(401·404, 교사는 진행 중 담당 반만 — 칸 상세 D-6과 같은 반) → 기능 켜짐 → 허용 반(둘 다 404
-     * FEATURE_DISABLED). 열·학생은 4.2와 같은 MatrixColumns·roster. 칸 = 열 회차 중 그 영역 제출이 있는 것(열림·문항 유무와 무관), 요약은 이미 만든 칸에서 센다
+     * FEATURE_DISABLED). 열·학생은 4.2와 같은 MatrixColumns·roster. 칸 = 열 회차 중 그 영역 제출이 있는 것(열림·문항 유무와 무관), 요약은 이미 읽은 마지막 시도에서 센다(쿼리 추가 없음)
      */
     public TeacherWordTestMatrix matrix(
             long academyId, long actorId, long classId, String section, Integer fromSeq, Integer toSeq) {
@@ -121,7 +121,7 @@ public class TeacherWordTestService {
                 .filter(MatrixColumns.Column::current)
                 .filter(column -> withTest.contains(column.lesson().lessonId()))
                 .findFirst()
-                .map(column -> chips(cells, column.summary().code()))
+                .map(column -> chips(roster.accounts(), latest, column.lesson().lessonId()))
                 .orElse(null);
         BookSummary book = books.summaryOf(clazz.bookId());
         return new TeacherWordTestMatrix(
@@ -137,17 +137,18 @@ public class TeacherWordTestService {
                 chips);
     }
 
-    /** 오늘 회차 칸에서: 낸 학생 수(상태 무관)·마지막 제출이 confirming인 학생 수 */
-    private static WordTestMatrixSummary chips(Map<String, Map<String, TeacherWordTestSummary>> cells, String code) {
+    /** 오늘 회차의 명단 학생 마지막 시도에서: 낸 학생 수(상태 무관)·표시 대기(Summary.confirming) 학생 수 */
+    private static WordTestMatrixSummary chips(
+            List<StudentAccount> students, Map<Long, Map<Long, Summary>> latest, long lessonId) {
         int submitted = 0;
         int confirming = 0;
-        for (Map<String, TeacherWordTestSummary> row : cells.values()) {
-            TeacherWordTestSummary s = row.get(code);
+        for (StudentAccount student : students) {
+            Summary s = latest.getOrDefault(student.id(), Map.of()).get(lessonId);
             if (s == null) {
                 continue;
             }
             submitted++;
-            if ("confirming".equals(s.status())) {
+            if (s.confirming()) {
                 confirming++;
             }
         }

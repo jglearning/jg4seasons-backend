@@ -117,7 +117,8 @@ class WordTestResultsService implements WordTestResults {
                 graded ? row.score() : null,
                 row.total(),
                 row.attemptNo(),
-                row.submittedAt());
+                row.submittedAt(),
+                row.status() == SubmissionStatus.CONFIRMING);
     }
 
     private Detail detail(SubmissionRow row) {

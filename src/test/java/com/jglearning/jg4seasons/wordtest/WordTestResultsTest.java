@@ -91,9 +91,27 @@ class WordTestResultsTest {
 
         assertThat(latest).containsOnlyKeys(studentA, studentB);
         assertThat(latest.get(studentA))
-                .isEqualTo(new Summary(a2, "pending", "ai", null, 4, 2, Instant.parse("2026-11-26T03:00:00Z")));
+                .isEqualTo(new Summary(a2, "pending", "ai", null, 4, 2, Instant.parse("2026-11-26T03:00:00Z"), false));
         assertThat(latest.get(studentB).id()).isEqualTo(b1);
         assertThat(latest.get(studentB).score()).isEqualTo(3);
+    }
+
+    @Test
+    void 표시_대기는_마지막_시도가_confirming일_때만() {
+        // 상태 이름 비교는 wordtest 안에서만 — 교사 요약 칩이 문자열을 다시 비교하지 않게(#140 리뷰 6)
+        jdbc.update(
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " image_key, status, total, created_at) values ('self', ?, ?, ?, 'B', 1, 'homework/s.jpg', 'confirming', 4, ?)",
+                UUID.randomUUID().toString(),
+                studentA,
+                lessonId,
+                LocalDateTime.of(2026, 11, 26, 3, 0));
+        submission(studentB, lessonId, "B", 1, "graded", 3, "homework/b.jpg");
+
+        Map<Long, Map<Long, Summary>> latest = results.latestOf(students(studentA, studentB), List.of(lessonId), "B");
+
+        assertThat(latest.get(studentA).get(lessonId).confirming()).isTrue();
+        assertThat(latest.get(studentB).get(lessonId).confirming()).isFalse();
     }
 
     @Test
