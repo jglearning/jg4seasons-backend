@@ -86,7 +86,7 @@ class AcademyDirectoryService implements AcademyDirectory {
         if (wordTest == null) {
             return WordTestGrading.SELF;
         }
-        JsonNode grading = wordTest.get("grading");
+        JsonNode grading = wordTest.get(WordTestSettingKeys.GRADING);
         if (grading == null || grading.isNull()) {
             return WordTestGrading.SELF;
         }
@@ -100,9 +100,6 @@ class AcademyDirectoryService implements AcademyDirectory {
         }
     }
 
-    /** settings.wordTest 안의 열쇠. 이 밖의 열쇠는 오타로 보고 거부 — classIds 오타가 "학원 전체"로 읽히면 동의 없는 반이 열린다(#127 리뷰 1) */
-    private static final Set<String> WORD_TEST_KEYS = Set.of("grading", "classIds");
-
     /** settings.wordTest 객체. 없거나 null이면 null, 객체가 아니거나 모르는 열쇠가 있으면 IllegalStateException */
     private static JsonNode wordTestObject(JsonNode settings, long academyId) {
         JsonNode wordTest = settings.get("wordTest");
@@ -113,7 +110,7 @@ class AcademyDirectoryService implements AcademyDirectory {
             throw new IllegalStateException("학원 settings.wordTest가 객체가 아니다: " + academyId);
         }
         for (String key : wordTest.propertyNames()) {
-            if (!WORD_TEST_KEYS.contains(key)) {
+            if (!WordTestSettingKeys.ALL.contains(key)) {
                 throw new IllegalStateException("학원 settings.wordTest에 모르는 열쇠가 있다: " + academyId + " " + key);
             }
         }
@@ -130,7 +127,7 @@ class AcademyDirectoryService implements AcademyDirectory {
         if (wordTest == null) {
             return new WordTestClassScope.All();
         }
-        JsonNode classIds = wordTest.get("classIds");
+        JsonNode classIds = wordTest.get(WordTestSettingKeys.CLASS_IDS);
         if (classIds == null || classIds.isNull()) {
             return new WordTestClassScope.All();
         }

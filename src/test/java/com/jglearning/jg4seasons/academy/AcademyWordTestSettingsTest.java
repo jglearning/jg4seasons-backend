@@ -99,6 +99,17 @@ class AcademyWordTestSettingsTest {
         assertThat(saved().get("wordTest")).isEqualTo(jsonMapper.readTree("{\"grading\":\"self\",\"classIds\":[2]}"));
     }
 
+    @Test
+    void 쓰기가_만드는_wordTest_열쇠는_읽기가_아는_열쇠와_같다() {
+        // 읽기에만 열쇠를 더하면 운영자 PUT 한 번에 그 열쇠가 조용히 지워진다(쓰기는 wordTest 객체를 통째로 바꿈) — #142 리뷰 8
+        put("{\"timezone\":\"Asia/Seoul\"}");
+
+        settings.replace(academyId, true, WordTestGrading.SELF, new WordTestClassScope.Only(Set.of(1L)));
+
+        assertThat(saved().get("wordTest").propertyNames())
+                .containsExactlyInAnyOrderElementsOf(WordTestSettingKeys.ALL);
+    }
+
     /** 요청 전에 넣는다 — 같은 트랜잭션의 JPA가 학원 행을 먼저 읽어 두면 JDBC 변경이 가려진다 */
     private void put(String json) {
         jdbc.update("update academy set settings = ? where id = ?", json, academyId);

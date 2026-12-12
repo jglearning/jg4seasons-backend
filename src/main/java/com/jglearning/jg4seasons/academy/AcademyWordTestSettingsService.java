@@ -33,8 +33,8 @@ class AcademyWordTestSettingsService implements AcademyWordTestSettings {
         ObjectNode settings = settingsOf(academy, academyId);
         featuresOf(settings, academyId).put("wordTest", enabled);
         ObjectNode wordTest = jsonMapper.createObjectNode();
-        wordTest.put("grading", grading.value());
-        ArrayNode ids = wordTest.putArray("classIds");
+        wordTest.put(WordTestSettingKeys.GRADING, grading.value());
+        ArrayNode ids = wordTest.putArray(WordTestSettingKeys.CLASS_IDS);
         classIds.classIds().stream().sorted().forEach(ids::add);
         settings.set("wordTest", wordTest);
         academy.replaceSettings(jsonMapper.writeValueAsString(settings));
