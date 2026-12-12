@@ -1,23 +1,37 @@
 // 평가셋 라벨 도구의 판단 규칙(화면 없음). 브라우저는 globalThis.LabelCore, node 테스트는 require로 쓴다.
-// 검사 규칙은 실행기 ManifestLoader의 문항 규칙·PrintedHint와 같아야 한다. 다르면 도구가 저장한 manifest를 실행기가 거부한다.
+// 칸 라벨·쓴 글자 규칙은 실행기 ManifestLoader의 문항 규칙·PrintedHint와 같아야 한다(다르면 도구가 저장한 manifest를 실행기가 거부).
+// 인쇄된 글자 판단은 printed-hint-cases.json 사례 표를 node 테스트와 Java PrintedHintTest가 함께 읽어 묶는다.
+// 정답·문항 번호·사진 파일·학생 나눔은 보지 않는다. 덮어쓴 뒤 실행기 --check로 확인.
 ;(function () {
   'use strict'
 
   const LABELS = ['correct', 'wrong', 'blank', 'illegible']
-  // PrintedHint.LETTER와 같은 식: 한 글자 + (공백 뒤 아무것)
-  const LETTER = /^([A-Za-z])(\s[\s\S]*)?$/
+  // PrintedHint.LETTER "([A-Za-z])(\\s.*)?"를 Java 뜻 그대로: \s는 ASCII 공백만, .은 줄 끝 문자(\n \r \u0085 \u2028 \u2029) 제외
+  const LETTER = /^([A-Za-z])([ \t\n\x0B\f\r][^\n\r\u0085\u2028\u2029]*)?$/
+  const NBSP = '\u00A0\u2007\u202F'
+  const UNICODE_SPACE = /[\t\n\x0B\f\r\x1C-\x1F\p{Zs}\p{Zl}\p{Zp}]/u
+
+  /** Java String.strip()과 같게: Character.isWhitespace(줄 바꿈 없는 공백 셋은 공백 아님)만 앞뒤에서 지움 */
+  function javaStrip(s) {
+    const ws = (c) => !NBSP.includes(c) && UNICODE_SPACE.test(c)
+    let start = 0
+    let end = s.length
+    while (start < end && ws(s[start])) start++
+    while (end > start && ws(s[end - 1])) end--
+    return s.slice(start, end)
+  }
 
   /** 답 칸에 인쇄된 글자가 있는 문항인지(B·D만). 실행기 PrintedHint.isPrinted와 같음 */
   function isPrintedHint(section, hint) {
     if (hint == null || (section !== 'B' && section !== 'D')) return false
-    const h = hint.trim()
+    const h = javaStrip(hint)
     return LETTER.test(h) || h.includes('…')
   }
 
   /** 인쇄된 한 글자(소문자). 숙어처럼 한 글자가 아니면 null. PrintedHint.letter와 같음 */
   function printedLetter(section, hint) {
     if (!isPrintedHint(section, hint)) return null
-    const m = LETTER.exec(hint.trim())
+    const m = LETTER.exec(javaStrip(hint))
     return m ? m[1].toLowerCase() : null
   }
 

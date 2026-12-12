@@ -1,0 +1,22 @@
+{
+  "note": "인쇄된 글자 판단 사례(가짜 값). label-core.test.cjs와 Java PrintedHintTest가 함께 읽는다. 열: section, hint, isPrinted, letter",
+  "cases": [
+    ["B", "g", true, "g"],
+    ["B", " g ", true, "g"],
+    ["B", "G", true, "g"],
+    ["B", "g x", true, "g"],
+    ["B", "g\tx", true, "g"],
+    ["B", "gr", false, null],
+    ["B", "b… p…", true, null],
+    ["D", "k (사과 · 명)", true, "k"],
+    ["D", "…", true, null],
+    ["A", "명", false, null],
+    ["C", "g", false, null],
+    ["B", null, false, null],
+    ["B", "", false, null],
+    ["B", "g x\ny", false, null],
+    ["B", "g\u00A0", false, null],
+    ["B", "g\u00A0x", false, null],
+    ["B", "\u2003g", true, "g"]
+  ]
+}

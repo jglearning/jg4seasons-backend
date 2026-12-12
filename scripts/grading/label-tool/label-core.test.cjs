@@ -1,8 +1,19 @@
-// 라벨 도구 판단 규칙 테스트. 실행: node --test scripts/grading/label-tool/
+// 라벨 도구 판단 규칙 테스트. 실행: node --test scripts/grading/label-tool/label-core.test.cjs
 // 값은 모두 가짜(apple 등). 교재 문항 값을 쓰지 않는다.
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const path = require('node:path')
+const fs = require('node:fs')
 const core = require('./label-core.js')
+
+test('인쇄된_글자_판단은_실행기와_같은_사례표를_따른다', () => {
+  const table = JSON.parse(fs.readFileSync(path.join(__dirname, 'printed-hint-cases.json'), 'utf8'))
+  assert.ok(table.cases.length > 10)
+  for (const [section, hint, printed, letter] of table.cases) {
+    assert.equal(core.isPrintedHint(section, hint), printed, JSON.stringify([section, hint]))
+    assert.equal(core.printedLetter(section, hint), letter, JSON.stringify([section, hint]))
+  }
+})
 
 function item(no, fields = {}) {
   return { no, answer: 'apple', accepted: [], hint: null, label: 'correct', written: null, tags: [], ...fields }
