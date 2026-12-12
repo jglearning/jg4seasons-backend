@@ -109,6 +109,52 @@ class ReportWriterTest {
     }
 
     @Test
+    void 잴_수_없는_실행이_섞이면_그_실행만_빼고_범위를_적는다() {
+        Stability two = new Stability(3, 5, Set.of(), List.of(), 0, 0, 0, 0);
+        List<CellOutcome> blanks =
+                List.of(cell("b1.jpg", "B", 1, Label.BLANK, null, "cake", null, "", AnswerResult.BLANK));
+        List<CellOutcome> wrong =
+                List.of(cell("b1.jpg", "B", 1, Label.CORRECT, null, "cake", null, "cave", AnswerResult.WRONG));
+        RunResult base = result(Purpose.SMOKE, two);
+        RunResult mixed = new RunResult(
+                base.record(),
+                base.cells(),
+                base.report(),
+                base.photos(),
+                List.of(
+                        new PassResult(2, blanks, Metrics.compute(blanks), base.photos()),
+                        new PassResult(3, wrong, Metrics.compute(wrong), base.photos())),
+                two);
+
+        String md = ReportWriter.render(mixed, null);
+
+        assertThat(md).contains("| 자동 판정 정확도(오류율) | 50.00% (1/2) | - | 100.00% (1/1) | 50.00% ~ 100.00% |");
+    }
+
+    @Test
+    void 비교할_칸은_있고_흔들리는_칸이_없으면_표를_내지_않는다() {
+        Stability none = new Stability(2, 4, Set.of(), List.of(), 1, 0, 1, 0);
+
+        String md = ReportWriter.render(result(Purpose.SMOKE, none), null);
+
+        assertThat(md).contains("- 흔들리는 칸 0/4(2회 실행");
+        assertThat(md).doesNotContain("| 사진 | 영역 | 번호 | 쓴 글자 | 읽은 글자");
+    }
+
+    @Test
+    void 빈_문자열_읽기는_빈칸_null은_대시로_적는다() {
+        List<UnstableCell> unstable = List.of(
+                unstable(1, "cake", List.of("", "cake"), List.of("blank", "correct"), 0),
+                unstable(2, "soon", java.util.Arrays.asList(null, "soon"), List.of("unclear", "correct"), 0));
+        Stability s = new Stability(2, 2, Set.of(), unstable, 0, 0, 0, 0);
+
+        String md = ReportWriter.render(result(Purpose.SMOKE, s), null);
+
+        assertThat(md).contains("| b1.jpg | B | 1 | cake |  / cake | blank / correct |");
+        assertThat(md).contains("| b1.jpg | B | 2 | soon | - / soon | unclear / correct |");
+    }
+
+    @Test
     void 흔들리는_칸을_실행별_읽기_결과와_구분으로_적는다() {
         String md = ReportWriter.render(result(Purpose.SMOKE, threePasses()), null);
 

@@ -1,6 +1,7 @@
 package com.jglearning.gradingeval;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jglearning.gradingeval.manifest.EvalManifest;
@@ -242,6 +243,16 @@ class EvalRunnerTest {
         assertThat(run.cells()).extracting(CellOutcome::photo).containsExactly("b1.jpg", "b2.jpg");
         assertThat(run.stability().excludedPhotos()).containsExactly("b2.jpg");
         assertThat(run.stability().comparedCells()).isEqualTo(1);
+        // 1회차 지표는 흔들림 계산에서 뺀 사진의 칸도 그대로 집계
+        assertThat(run.report().total().metric(Metric.ACCURACY_ERROR).denominator())
+                .isEqualTo(2);
+    }
+
+    @Test
+    void 반복_횟수_1과_5는_받는다() {
+        assertThatCode(() -> options(1)).doesNotThrowAnyException();
+        assertThatCode(() -> options(RunOptions.MAX_REPEAT)).doesNotThrowAnyException();
+        assertThat(RunOptions.MAX_REPEAT).isEqualTo(5);
     }
 
     @Test

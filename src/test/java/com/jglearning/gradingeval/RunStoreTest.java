@@ -91,8 +91,12 @@ class RunStoreTest {
         assertThat(runDir.resolve("cells-2.jsonl")).exists();
         assertThat(runDir.resolve("cells-3.jsonl")).exists();
         assertThat(runDir.resolve("cells-4.jsonl")).doesNotExist();
+        assertThat(Files.readString(runDir.resolve("cells-2.jsonl"), StandardCharsets.UTF_8))
+                .contains("\"read\":\"cave\"")
+                .doesNotContain("\"read\":\"cove\"");
         assertThat(Files.readString(runDir.resolve("cells-3.jsonl"), StandardCharsets.UTF_8))
-                .contains("\"read\":\"cove\"");
+                .contains("\"read\":\"cove\"")
+                .doesNotContain("\"read\":\"cave\"");
         assertThat(Files.readString(runDir.resolve("run.json"), StandardCharsets.UTF_8))
                 .contains("\"stability\"")
                 .contains("\"extraPasses\"")
@@ -201,6 +205,7 @@ class RunStoreTest {
         List<PassResult> extras = new ArrayList<>();
         for (int n = 2; n <= passes; n++) {
             records.add(pass(n));
+            String read = n == 2 ? "cave" : "cove";
             List<CellOutcome> changed = cells.stream()
                     .map(c -> new CellOutcome(
                             c.photo(),
@@ -211,7 +216,7 @@ class RunStoreTest {
                             c.answer(),
                             c.accepted(),
                             c.hint(),
-                            "cove",
+                            read,
                             false,
                             AnswerResult.WRONG,
                             c.photoTags()))

@@ -50,6 +50,19 @@ class PassStabilityTest {
     }
 
     @Test
+    void 세_실행_중_가운데만_다르면_흔들리는_칸() {
+        Stability s = PassStability.of(List.of(
+                run(cell("p1", 1, "cake", "cake", CORRECT)),
+                run(cell("p1", 1, "cake", "cove", WRONG)),
+                run(cell("p1", 1, "cake", "cake", CORRECT))));
+
+        assertThat(s.unstable()).singleElement().satisfies(u -> {
+            assertThat(u.reads()).containsExactly("cake", "cove", "cake");
+            assertThat(u.misjudgedPasses()).isEqualTo(1);
+        });
+    }
+
+    @Test
     void 대소문자와_공백만_다른_읽기는_흔들리지_않는다() {
         Stability s = PassStability.of(
                 List.of(run(cell("p1", 1, "cake", "Cake", CORRECT)), run(cell("p1", 1, "cake", " cake ", CORRECT))));
@@ -116,6 +129,18 @@ class PassStabilityTest {
 
         assertThat(s.excludedPhotos()).containsExactly("b2.jpg");
         assertThat(s.comparedCells()).isEqualTo(1);
+    }
+
+    @Test
+    void 뺀_사진의_일회차_오판정은_세지_않는다() {
+        RunCells first = run(cell("b1.jpg", 1, "cake", "cake", CORRECT), cell("b2.jpg", 1, "soon", "zoon", WRONG));
+        RunCells second = new RunCells(
+                "precheck", 1, "m", "v1", List.of(cell("b1.jpg", 1, "cake", "cake", CORRECT)), Set.of("b2.jpg"));
+
+        Stability s = PassStability.of(List.of(first, second));
+
+        assertThat(s.comparedCells()).isEqualTo(1);
+        assertThat(s.firstMisjudged()).isZero();
     }
 
     @Test
