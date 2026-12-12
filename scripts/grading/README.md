@@ -7,7 +7,7 @@ python -I -X utf8 scripts/grading/align_check.py <교재 PDF> <사진 표 TSV> <
 ```
 
 - 필요한 패키지: `opencv-python`(SIFT 포함, 4.4 이상) `numpy` `scipy` `pypdfium2` `pillow`(PDF 쪽을 그림으로 바꿀 때 필요)
-- ADR 0051 측정에 쓴 버전: Python 3.9.7 · opencv-python 5.1.0.95 · scipy 1.13.1 · numpy 2.0.2 · pypdfium2 5.15.2 · pillow 11.3.0. 구역별 보정 적중은 버전에 따라 몇 %p 달라질 수 있음
+- ADR 0051 측정값을 다시 내려면 같은 버전으로: `python -m pip install -r scripts/grading/requirements.txt`(Python 3.9.7에서 측정). 구역별 보정 적중은 버전에 따라 몇 %p 달라질 수 있음
 - 교재 PDF: 인쇄본과 같은 판만. 판이 다르면 같은 쪽 번호라도 배치·칸 수가 달라 점수가 크게 떨어짐
 - 사진 표 TSV: 머리 행 `photo	page`. `photo`는 사진 경로(표 파일 기준 상대 경로 가능), `page`는 교재에 인쇄된 쪽 번호
 - `--page-offset`: 인쇄된 쪽 번호 + 이 값 = PDF 쪽 순서(0부터). 기본 1. 판마다 앞쪽 쪽 수가 달라 값이 다를 수 있으니, 인쇄된 쪽 번호가 맞게 그려지는지 `--overlay`로 확인
