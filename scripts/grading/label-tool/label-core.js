@@ -1,0 +1,204 @@
+// 평가셋 라벨 도구의 판단 규칙(화면 없음). 브라우저는 globalThis.LabelCore, node 테스트는 require로 쓴다.
+// 검사 규칙은 실행기 ManifestLoader의 문항 규칙·PrintedHint와 같아야 한다. 다르면 도구가 저장한 manifest를 실행기가 거부한다.
+;(function () {
+  'use strict'
+
+  const LABELS = ['correct', 'wrong', 'blank', 'illegible']
+  // PrintedHint.LETTER와 같은 식: 한 글자 + (공백 뒤 아무것)
+  const LETTER = /^([A-Za-z])(\s[\s\S]*)?$/
+
+  /** 답 칸에 인쇄된 글자가 있는 문항인지(B·D만). 실행기 PrintedHint.isPrinted와 같음 */
+  function isPrintedHint(section, hint) {
+    if (hint == null || (section !== 'B' && section !== 'D')) return false
+    const h = hint.trim()
+    return LETTER.test(h) || h.includes('…')
+  }
+
+  /** 인쇄된 한 글자(소문자). 숙어처럼 한 글자가 아니면 null. PrintedHint.letter와 같음 */
+  function printedLetter(section, hint) {
+    if (!isPrintedHint(section, hint)) return null
+    const m = LETTER.exec(hint.trim())
+    return m ? m[1].toLowerCase() : null
+  }
+
+  /** 앞뒤 공백 제거, 빈 값은 null. blank·illegible은 늘 null */
+  function normalizeWritten(label, written) {
+    if (label === 'blank' || label === 'illegible') return null
+    if (written == null) return null
+    const w = String(written).trim()
+    return w === '' ? null : w
+  }
+
+  function isBlank(s) {
+    return s == null || String(s).trim() === ''
+  }
+
+  /** 문항 하나의 검사 문제. 없으면 null. 문구는 ManifestLoader와 같은 뜻 */
+  function itemProblem(section, item) {
+    if (item.label == null) return 'label 없음'
+    if (!LABELS.includes(item.label)) return 'label은 correct·wrong·blank·illegible 중 하나(' + item.label + ')'
+    const hasWritten = !isBlank(item.written)
+    switch (item.label) {
+      case 'wrong':
+        return hasWritten ? null : 'wrong에는 written 필수'
+      case 'correct':
+        return !hasWritten && isPrintedHint(section, item.hint)
+          ? '인쇄된 글자가 있는 문항은 correct에도 written 필수(학생이 실제로 쓴 부분)'
+          : null
+      default:
+        return hasWritten ? item.label + '에는 written을 쓰지 않음' : null
+    }
+  }
+
+  /** manifest 전체의 문항 문제 목록 */
+  function manifestProblems(manifest) {
+    const problems = []
+    manifest.photos.forEach((photo, i) => {
+      photo.items.forEach((item) => {
+        const problem = itemProblem(photo.section, item)
+        if (problem) problems.push(i + 1 + '번 사진(' + photo.file + ') ' + item.no + '번: ' + problem)
+      })
+    })
+    return problems
+  }
+
+  /** 문항 tags의 학생 표시(student=wrong·student=correct). 없으면 null */
+  function studentMark(item) {
+    for (const tag of item.tags || []) {
+      if (tag === 'student=wrong') return 'wrong'
+      if (tag === 'student=correct') return 'correct'
+    }
+    return null
+  }
+
+  /** 학생 표시가 있고 illegible이 아닌 칸이 분모, 라벨 = 학생 표시인 칸이 분자 */
+  function agreement(manifest) {
+    let agreed = 0
+    let compared = 0
+    for (const photo of manifest.photos) {
+      for (const item of photo.items) {
+        const mark = studentMark(item)
+        if (mark == null || item.label === 'illegible') continue
+        compared++
+        if (item.label === mark) agreed++
+      }
+    }
+    return { agreed, compared }
+  }
+
+  function sameItem(a, b) {
+    return a.label === b.label && normalizeWritten(a.label, a.written) === normalizeWritten(b.label, b.written)
+  }
+
+  /** 같은 자리 문항끼리 라벨 또는 written이 다른 칸 수 */
+  function countChanged(before, after) {
+    let n = 0
+    after.photos.forEach((photo, i) => {
+      const old = before.photos[i]
+      photo.items.forEach((item, j) => {
+        if (!old || !old.items[j] || !sameItem(old.items[j], item)) n++
+      })
+    })
+    return n
+  }
+
+  function photoChanged(before, after, i) {
+    const old = before.photos[i]
+    const now = after.photos[i]
+    if (!old || old.items.length !== now.items.length) return true
+    return now.items.some((item, j) => !sameItem(old.items[j], item))
+  }
+
+  /** "다 봤음"이 필요한데 없는 사진 파일. 처음 확정이면 모든 사진, 다시 확정이면 바뀐 칸이 있는 사진만 */
+  function photosNeedingReview(manifest, original, reviewed) {
+    const seen = new Set(reviewed || [])
+    return manifest.photos
+      .filter((photo, i) => (original.confirmed ? photoChanged(original, manifest, i) : true))
+      .map((photo) => photo.file)
+      .filter((file) => !seen.has(file))
+  }
+
+  /**
+   * 인쇄된 글자가 있는 문항 가운데 correct이고 written이 빈 칸을 채운다(있는 값은 덮지 않음).
+   * 한 글자 hint: 정답이 그 글자로 시작하면 첫 글자를 뺀 값, 아니면 건너뜀. 숙어 hint(…): 정답 전체
+   * (실행기는 숙어를 통째로 비교하고 한 글자 hint만 앞에 붙여 본다).
+   */
+  function fillPrinted(section, items) {
+    let filled = 0
+    let skipped = 0
+    const out = items.map((item) => {
+      if (item.label !== 'correct' || !isBlank(item.written) || !isPrintedHint(section, item.hint)) return item
+      const letter = printedLetter(section, item.hint)
+      const answer = String(item.answer || '').trim()
+      if (letter == null) {
+        filled++
+        return { ...item, written: answer }
+      }
+      if (answer.length > 1 && answer[0].toLowerCase() === letter) {
+        filled++
+        return { ...item, written: answer.slice(1) }
+      }
+      skipped++
+      return item
+    })
+    return { items: out, filled, skipped }
+  }
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value))
+  }
+
+  /**
+   * 확정. 입력은 바꾸지 않고 새 manifest를 돌려준다. 문제가 있으면 {problems}.
+   * 처음 확정(original 미확정): 버전 그대로, 마지막 버전 기록의 reason을 사람이 쓴 글로.
+   * 다시 확정: 바뀐 칸이 있으면 버전 +1과 기록 추가(reason 필수), 없으면 그대로.
+   */
+  function confirm(manifest, original, reason, reviewed) {
+    const next = clone(manifest)
+    for (const photo of next.photos) {
+      for (const item of photo.items) item.written = normalizeWritten(item.label, item.written)
+    }
+    const problems = manifestProblems(next)
+    for (const file of photosNeedingReview(next, original, reviewed)) problems.push(file + ': 다 봤음 표시 없음')
+    const changed = original.confirmed ? countChanged(original, next) : 0
+    const needsReason = !original.confirmed || changed > 0
+    const text = String(reason || '').trim()
+    if (needsReason && text === '') problems.push('버전 사유 없음')
+    if (problems.length > 0) return { problems }
+
+    const a = agreement(next)
+    const note = text + ' · 학생 표시 일치 ' + a.agreed + '/' + a.compared
+    if (!original.confirmed) {
+      next.revisions[next.revisions.length - 1].reason = note
+    } else if (changed > 0) {
+      next.setVersion = original.setVersion + 1
+      next.revisions = clone(original.revisions)
+      next.revisions.push({ version: next.setVersion, changedItems: changed, reason: note })
+    }
+    next.confirmed = true
+    return { manifest: next }
+  }
+
+  /** 브라우저 저장본 키. 세트·버전마다 다름 */
+  function storageKey(manifest) {
+    return 'label-tool:' + manifest.setName + ':' + manifest.setVersion
+  }
+
+  const api = {
+    LABELS,
+    isPrintedHint,
+    printedLetter,
+    normalizeWritten,
+    itemProblem,
+    manifestProblems,
+    studentMark,
+    agreement,
+    countChanged,
+    photosNeedingReview,
+    fillPrinted,
+    confirm,
+    storageKey,
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  else globalThis.LabelCore = api
+})()
