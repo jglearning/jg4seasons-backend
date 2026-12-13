@@ -121,6 +121,22 @@ class WordTestSchemaTest {
     }
 
     @Test
+    void 허용_답과_다름은_unclear와만_저장된다() {
+        // V22(ADR 0053): 뜻 쓰기 허용 답 밖. 코드의 Judgement와 같은 짝
+        long submission = submission("A", 1, "graded");
+        long first = item("A", 1);
+        answer(submission, first, "unclear", "meaning_unmatched");
+
+        long second = item("A", 2);
+        for (String result : new String[] {"correct", "wrong", "blank"}) {
+            violates(
+                    () -> answer(submission, second, result, "meaning_unmatched"),
+                    "ck_word_test_answer_meaning_unmatched");
+        }
+        violates(() -> answer(submission, second, "unclear", "meaning_mismatch"), "ck_word_test_answer_unsure");
+    }
+
+    @Test
     void 교사_정정_결과도_정한_값만() {
         long submission = submission("B", 1, "graded");
         long item = item("B", 1);
@@ -158,11 +174,9 @@ class WordTestSchemaTest {
             }
         }
         for (UnsureReason reason : UnsureReason.values()) {
-            answer(
-                    submission,
-                    item("B", ++no),
-                    reason == UnsureReason.UNREADABLE ? "unclear" : "wrong",
-                    reason.dbValue());
+            // unreadable·meaning_unmatched는 unclear와만(V14·V22), 나머지 짝은 2단계에서 정한다
+            boolean unclearOnly = reason == UnsureReason.UNREADABLE || reason == UnsureReason.MEANING_UNMATCHED;
+            answer(submission, item("B", ++no), unclearOnly ? "unclear" : "wrong", reason.dbValue());
         }
     }
 

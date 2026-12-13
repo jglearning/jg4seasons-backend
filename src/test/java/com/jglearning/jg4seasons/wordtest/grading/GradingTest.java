@@ -88,6 +88,46 @@ class GradingTest {
     }
 
     @Test
+    void 뜻_쓰기는_MeaningJudge로_판정하고_허용_답_밖은_읽은_글자를_남긴다() {
+        List<WordTestItem> items = List.of(
+                new WordTestItem(31, 1, "blue stone", "푸른돌, 파란돌", "명", List.of()),
+                new WordTestItem(32, 2, "red stone", "붉은돌", "명", List.of()),
+                new WordTestItem(33, 3, "sky stone", "하늘돌", null, List.of()),
+                new WordTestItem(34, 4, "sea stone", "바다돌", null, List.of()));
+
+        Graded graded = Grading.grade(
+                Section.A,
+                items,
+                List.of(
+                        new Reading("파란 돌", false), // 뜻 목록 중 하나 → 맞음
+                        new Reading("빨간돌", false), // 허용 답 밖 → 확인 필요, 글자 저장
+                        new Reading("", false), // 빈칸
+                        new Reading(null, true))); // 읽을 수 없음
+
+        assertThat(graded.answers())
+                .containsExactly(
+                        new GradedAnswer(31, "파란 돌", AnswerResult.CORRECT, null),
+                        new GradedAnswer(32, "빨간돌", AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED),
+                        new GradedAnswer(33, null, AnswerResult.BLANK, null),
+                        new GradedAnswer(34, null, AnswerResult.UNCLEAR, UnsureReason.UNREADABLE));
+        assertThat(graded.score()).isEqualTo(1);
+    }
+
+    @Test
+    void 허용_답과_다름은_unclear와만_짝짓고_읽은_글자가_있어야_한다() {
+        for (AnswerResult other : List.of(AnswerResult.CORRECT, AnswerResult.WRONG, AnswerResult.BLANK)) {
+            assertThatThrownBy(() -> new Judgement(other, UnsureReason.MEANING_UNMATCHED))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> new GradedAnswer(1, null, AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new GradedAnswer(1, " ", AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new GradedAnswer(1, "빨간돌", AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED).recognizedText())
+                .isEqualTo("빨간돌");
+    }
+
+    @Test
     void 파생어는_hint의_첫_글자_뒤에_이어_쓴_답도_맞음() {
         List<WordTestItem> items = List.of(new WordTestItem(21, 1, "apple", "apples", "a (사과들 · 명)", List.of()));
 

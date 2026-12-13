@@ -69,7 +69,7 @@ public record SubmissionResponse(
 
             @Schema(
                     description =
-                            "correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함(score에 들어가지 않음). 스스로 채점 제출은 학생 표시대로 correct·wrong만",
+                            "correct·wrong·blank·unclear. unclear = 글자가 흐려 판단 못 함, 또는 뜻 쓰기(A)에서 허용 답과 달라 판단 못 함(score에 들어가지 않음). 스스로 채점 제출은 학생 표시대로 correct·wrong만",
                     allowableValues = {"correct", "wrong", "blank", "unclear"},
                     requiredMode = Schema.RequiredMode.REQUIRED)
             String result,
