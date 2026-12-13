@@ -49,7 +49,8 @@ public final class MeaningJudge {
     }
 
     /**
-     * 정답과 허용 답을 쉼표로 나눈 조각마다 세 모양(괄호 그대로·괄호와 그 안 빼기·괄호 기호만 빼기)을 정규화한 뜻 목록. 빈 뜻은 버린다. 조사는 지우지 않는다
+     * 정답과 허용 답을 괄호 밖 쉼표로 나눈 조각마다 세 모양(괄호 그대로·괄호와 그 안 빼기·괄호 기호만 빼기)을 정규화한 뜻 목록. 괄호 짝이 맞지 않는 조각(잘린 자료)은 그대로만
+     * 넣는다 — 괄호를 풀면 괄호 속 말이 혼자 뜻이 되어 그 말만 쓴 답이 맞음이 된다. 빈 뜻은 버린다. 조사는 지우지 않는다
      */
     public static Set<String> meanings(AnswerKey key) {
         Set<String> out = new LinkedHashSet<>();
@@ -57,22 +58,24 @@ public final class MeaningJudge {
         texts.add(key.answer());
         texts.addAll(key.accepted());
         for (String text : texts) {
-            for (String piece : SEPARATOR.split(text, -1)) {
+            for (String piece : splitOutsideParens(text)) {
                 addIfNotEmpty(out, compact(piece));
-                addIfNotEmpty(out, compact(PAREN_GROUP.matcher(piece).replaceAll("")));
-                addIfNotEmpty(out, compact(piece.replace("(", "").replace(")", "")));
+                if (balanced(piece)) {
+                    addIfNotEmpty(out, compact(PAREN_GROUP.matcher(piece).replaceAll("")));
+                    addIfNotEmpty(out, compact(piece.replace("(", "").replace(")", "")));
+                }
             }
         }
         return out;
     }
 
-    /** 학생 답을 쉼표로 나눠 정규화한 조각. 빈 조각은 버린다 */
+    /** 학생 답을 괄호 밖 쉼표로 나눠 정규화한 조각. 빈 조각은 버린다 */
     private static List<String> studentPieces(String text) {
         if (text == null) {
             return List.of();
         }
         List<String> out = new ArrayList<>();
-        for (String piece : SEPARATOR.split(text, -1)) {
+        for (String piece : splitOutsideParens(text)) {
             String compacted = compact(piece);
             if (!compacted.isEmpty()) {
                 out.add(compacted);
@@ -93,6 +96,40 @@ public final class MeaningJudge {
             }
         }
         return false;
+    }
+
+    /** 괄호 깊이가 0인 쉼표에서만 나눈다(괄호 안 쉼표는 뜻 구분이 아니다). 짝 없는 닫는 괄호는 깊이를 0 밑으로 내리지 않는다 */
+    private static List<String> splitOutsideParens(String text) {
+        List<String> out = new ArrayList<>();
+        int depth = 0;
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth = Math.max(0, depth - 1);
+            } else if (depth == 0 && SEPARATOR.matcher(String.valueOf(c)).matches()) {
+                out.add(text.substring(start, i));
+                start = i + 1;
+            }
+        }
+        out.add(text.substring(start));
+        return out;
+    }
+
+    /** 여는 괄호마다 뒤에 닫는 괄호가 있고, 앞에 여는 괄호 없는 닫는 괄호가 없음 */
+    private static boolean balanced(String piece) {
+        int depth = 0;
+        for (int i = 0; i < piece.length(); i++) {
+            char c = piece.charAt(i);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')' && --depth < 0) {
+                return false;
+            }
+        }
+        return depth == 0;
     }
 
     /** 보이지 않는 글자·공백·물결표 제거, 소문자 */
