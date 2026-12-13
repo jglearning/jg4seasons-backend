@@ -160,6 +160,29 @@ class GradingWorkerTest {
     }
 
     @Test
+    void 뜻_쓰기_제출은_허용_답_밖을_unclear로_읽은_글자와_함께_저장한다() {
+        // ADR 0053: A는 MeaningJudge. 허용 답과 다름은 wrong이 아니라 unclear + meaning_unmatched, 교사가 볼 글자는 남긴다
+        jdbc.update("delete from grading_job where id = ?", jobId);
+        jdbc.update(
+                "insert into word_test_item (lesson_id, section, no, prompt, answer, hint) values"
+                        + " (?, 'A', 1, 'blue stone', '푸른돌, 파란돌', '명'), (?, 'A', 2, 'red stone', '붉은돌', '명')",
+                lessonId,
+                lessonId);
+        submissionId = submission(key, "A", 2);
+        reader.willRead(count -> List.of(new ReadItem(1, "파란 돌을", false), new ReadItem(2, "빨간돌", false)));
+
+        assertThat(worker.runOnce()).isEqualTo(1);
+
+        assertThat(submissionRow()).containsEntry("status", "graded").containsEntry("score", 1);
+        assertThat(jdbc.queryForList(
+                        "select concat_ws('/', a.result, a.unsure_reason, a.recognized_text) from word_test_answer a"
+                                + " join word_test_item i on i.id = a.item_id where a.submission_id = ? order by i.no",
+                        String.class,
+                        submissionId))
+                .containsExactly("correct/파란 돌을", "unclear/meaning_unmatched/빨간돌");
+    }
+
+    @Test
     void PNG_제출은_image_png로_문항_수와_사진_바이트를_넘긴다() {
         jdbc.update("delete from grading_job where id = ?", jobId);
         String png = "homework/" + academyId + "/" + studentId + "/" + UUID.randomUUID() + ".png";
@@ -456,19 +479,25 @@ class GradingWorkerTest {
     }
 
     private long submission(String imageKey) {
+        return submission(imageKey, "B", 4);
+    }
+
+    private long submission(String imageKey, String section, int total) {
         jdbc.update(
                 "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
-                        + " image_key, status, total, created_at) values ('ai', ?, ?, ?, 'B',"
-                        + " ?, ?, 'pending', 4, '2026-11-26 03:00:00')",
+                        + " image_key, status, total, created_at) values ('ai', ?, ?, ?, ?,"
+                        + " ?, ?, 'pending', ?, '2026-11-26 03:00:00')",
                 UUID.randomUUID().toString(),
                 studentId,
                 lessonId,
+                section,
                 jdbc.queryForObject(
                                 "select count(*) from word_test_submission where student_id = ?",
                                 Integer.class,
                                 studentId)
                         + 1,
-                imageKey);
+                imageKey,
+                total);
         long id = jdbc.queryForObject("select last_insert_id()", Long.class);
         // 다른 테스트가 남긴 작업보다 먼저 잡히게 이른 시각
         jdbc.update(

@@ -11,6 +11,7 @@ import com.jglearning.gradingeval.metrics.Metrics;
 import com.jglearning.jg4seasons.wordtest.grading.Graded;
 import com.jglearning.jg4seasons.wordtest.grading.Grading;
 import com.jglearning.jg4seasons.wordtest.grading.Reading;
+import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.reading.AnswerSheetReader;
 import com.jglearning.jg4seasons.wordtest.reading.ReadFailure;
 import com.jglearning.jg4seasons.wordtest.reading.ReadResult;
@@ -161,7 +162,7 @@ public final class EvalRunner {
                 pass.fail(photo, failure, result.model());
                 continue;
             }
-            Graded graded = Grading.grade(photo.toWordTestItems(), readings);
+            Graded graded = Grading.grade(Section.fromDb(photo.section()), photo.toWordTestItems(), readings);
             List<CellOutcome> photoCells = new ArrayList<>(itemCount);
             for (int i = 0; i < itemCount; i++) {
                 EvalManifest.Item item = photo.items().get(i);

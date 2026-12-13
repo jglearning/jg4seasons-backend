@@ -142,7 +142,7 @@ public class WordTestController {
             summary = "단어시험 제출 조회",
             description =
                     "본인 제출만(다른 학생·다른 학원·없는 제출은 404 NOT_FOUND). graded가 아니면 score·gradedAt은 null이고 items 칸이 없다."
-                            + " items[].result의 unclear는 글자가 흐려 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED")
+                            + " items[].result의 unclear는 글자가 흐리거나 뜻 쓰기(A)에서 허용 답과 달라 판단 못 한 문항(score에 들어가지 않고 total에는 들어감). 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED")
     @GetMapping("/api/v1/word-tests/submissions/{id}")
     public SubmissionResponse getWordTestSubmission(
             @AuthenticationPrincipal Jwt jwt, @Parameter(description = "제출 id") @PathVariable @Positive long id) {

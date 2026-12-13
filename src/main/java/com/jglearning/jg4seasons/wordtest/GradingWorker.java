@@ -198,7 +198,7 @@ public class GradingWorker {
             if (locked.size() != readings.size()) {
                 throw new ReadFailure(ReadFailure.Kind.COUNT_MISMATCH, "채점 중 문항 수가 바뀌었다");
             }
-            Graded graded = Grading.grade(locked, readings);
+            Graded graded = Grading.grade(target.section(), locked, readings);
             String outcome = "graded";
             if (submissions.markGraded(
                     target.id(), graded.score(), clock.instant(), result.model(), result.promptVersion())) {

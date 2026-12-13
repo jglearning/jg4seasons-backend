@@ -33,7 +33,7 @@ class WordTestImportTest {
     static final String CODE = "L1-B1-01";
 
     static final WordTestItem KITE = new WordTestItem("B", 1, "연", "kite", null, List.of());
-    static final WordTestItem ALL_DAY = new WordTestItem("B", 2, "하루 종일", "all day", "a... d...", List.of());
+    static final WordTestItem ALL_DAY = new WordTestItem("B", 2, "하루 종일", "all day", "a… d…", List.of());
     static final WordTestItem RAINBOW = new WordTestItem("B", 3, "무지개", "rainbow", "r", List.of("rain bow"));
     static final WordTestItem PUDDLE = new WordTestItem("B", 4, "웅덩이", "puddle", null, List.of());
     static final WordTestItem PUDDLE_2 = new WordTestItem("B", 2, "웅덩이", "puddle", null, List.of());
@@ -66,7 +66,7 @@ class WordTestImportTest {
                 .containsExactly(
                         "A 1 kite 연 - -",
                         "B 1 연 kite - kite",
-                        "B 2 하루 종일 all day a... d... all day",
+                        "B 2 하루 종일 all day a… d… all day",
                         "B 3 무지개 rainbow r -",
                         "B 4 웅덩이 puddle - puddle");
         assertThat(jdbc.queryForList(
@@ -105,7 +105,7 @@ class WordTestImportTest {
         ImportResult result = importer.importLesson(with(KITE, ALL_DAY));
 
         assertThat(result.status()).isEqualTo(Status.IMPORTED);
-        assertThat(items()).containsExactly("B 1 연 kite - kite", "B 2 하루 종일 all day a... d... all day");
+        assertThat(items()).containsExactly("B 1 연 kite - kite", "B 2 하루 종일 all day a… d… all day");
         assertThat(jdbc.queryForObject("select count(*) from word_test_accepted_answer", Integer.class))
                 .isZero();
     }
@@ -168,7 +168,7 @@ class WordTestImportTest {
         // B 2는 표시도 답안도 없는 문항 — 정답이 바뀌어도 기록 대상이 아니다
         ImportResult result = importer.importLesson(with(
                 new WordTestItem("B", 1, "연", "kites", null, List.of()),
-                new WordTestItem("B", 2, "하루 종일", "all days", "a... d...", List.of())));
+                new WordTestItem("B", 2, "하루 종일", "all days", "a… d…", List.of())));
 
         assertThat(result.status()).isEqualTo(Status.IMPORTED);
         assertThat(result.answerChanges()).containsExactly("B 1 kite → kites");

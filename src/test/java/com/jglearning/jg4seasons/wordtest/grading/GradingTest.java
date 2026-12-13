@@ -20,6 +20,7 @@ class GradingTest {
     @Test
     void 문항마다_판정하고_점수는_맞은_수() {
         Graded graded = Grading.grade(
+                Section.B,
                 ITEMS,
                 List.of(
                         new Reading("beautful", false), // 틀림
@@ -40,7 +41,7 @@ class GradingTest {
 
     @Test
     void 빈칸은_공백만_써도_저장_글자_없이() {
-        Graded graded = Grading.grade(ITEMS.subList(0, 1), List.of(new Reading("   ", false)));
+        Graded graded = Grading.grade(Section.B, ITEMS.subList(0, 1), List.of(new Reading("   ", false)));
 
         assertThat(graded.answers()).containsExactly(new GradedAnswer(11, null, AnswerResult.BLANK, null));
         assertThat(graded.score()).isZero();
@@ -50,7 +51,8 @@ class GradingTest {
     void 문항_번호가_1부터_이어지지_않으면_거부한다() {
         List<WordTestItem> skipped = List.of(ITEMS.get(0), ITEMS.get(2));
 
-        assertThatThrownBy(() -> Grading.grade(skipped, List.of(new Reading("a", false), new Reading("b", false))))
+        assertThatThrownBy(() ->
+                        Grading.grade(Section.B, skipped, List.of(new Reading("a", false), new Reading("b", false))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("번호");
     }
@@ -81,7 +83,90 @@ class GradingTest {
 
     @Test
     void 문항과_읽은_수가_다르면_거부한다() {
-        assertThatThrownBy(() -> Grading.grade(ITEMS, List.of(new Reading("a", false))))
+        assertThatThrownBy(() -> Grading.grade(Section.B, ITEMS, List.of(new Reading("a", false))))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 뜻_쓰기는_MeaningJudge로_판정하고_허용_답_밖은_읽은_글자를_남긴다() {
+        List<WordTestItem> items = List.of(
+                new WordTestItem(31, 1, "blue stone", "푸른돌, 파란돌", "명", List.of()),
+                new WordTestItem(32, 2, "red stone", "붉은돌", "명", List.of()),
+                new WordTestItem(33, 3, "sky stone", "하늘돌", null, List.of()),
+                new WordTestItem(34, 4, "sea stone", "바다돌", null, List.of()));
+
+        Graded graded = Grading.grade(
+                Section.A,
+                items,
+                List.of(
+                        new Reading("파란 돌", false), // 뜻 목록 중 하나 → 맞음
+                        new Reading("빨간돌", false), // 허용 답 밖 → 확인 필요, 글자 저장
+                        new Reading("", false), // 빈칸
+                        new Reading(null, true))); // 읽을 수 없음
+
+        assertThat(graded.answers())
+                .containsExactly(
+                        new GradedAnswer(31, "파란 돌", AnswerResult.CORRECT, null),
+                        new GradedAnswer(32, "빨간돌", AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED),
+                        new GradedAnswer(33, null, AnswerResult.BLANK, null),
+                        new GradedAnswer(34, null, AnswerResult.UNCLEAR, UnsureReason.UNREADABLE));
+        assertThat(graded.score()).isEqualTo(1);
+    }
+
+    @Test
+    void 허용_답과_다름은_unclear와만_짝짓고_읽은_글자가_있어야_한다() {
+        for (AnswerResult other : List.of(AnswerResult.CORRECT, AnswerResult.WRONG, AnswerResult.BLANK)) {
+            assertThatThrownBy(() -> new Judgement(other, UnsureReason.MEANING_UNMATCHED))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> new GradedAnswer(1, null, AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new GradedAnswer(1, " ", AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new GradedAnswer(1, "빨간돌", AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED).recognizedText())
+                .isEqualTo("빨간돌");
+    }
+
+    @Test
+    void 저장_글자는_판정에서_정한다_빈칸과_unclear는_없음_허용_답과_다름만_있음() {
+        Reading written = new Reading("빨간돌", false);
+
+        assertThat(GradedAnswer.of(1, new Judgement(AnswerResult.CORRECT, null), written)
+                        .recognizedText())
+                .isEqualTo("빨간돌");
+        assertThat(GradedAnswer.of(1, new Judgement(AnswerResult.WRONG, null), written)
+                        .recognizedText())
+                .isEqualTo("빨간돌");
+        assertThat(GradedAnswer.of(1, new Judgement(AnswerResult.BLANK, null), new Reading(" ", false))
+                        .recognizedText())
+                .isNull();
+        assertThat(GradedAnswer.of(
+                                1, new Judgement(AnswerResult.UNCLEAR, UnsureReason.UNREADABLE), new Reading("x", true))
+                        .recognizedText())
+                .isNull();
+        assertThat(GradedAnswer.of(1, new Judgement(AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED), written)
+                        .recognizedText())
+                .isEqualTo("빨간돌");
+    }
+
+    @Test
+    void 제어_문자만_읽힌_뜻_쓰기_칸은_빈칸이고_채점이_실패하지_않는다() {
+        // 판정의 빈칸 기준과 저장 검사의 빈 글자 기준이 다르면 같은 입력에서 늘 예외 → 워커가 같은 사진을 다시 읽는다
+        String control = String.valueOf((char) 0x1F);
+        List<WordTestItem> items = List.of(new WordTestItem(41, 1, "blue stone", "푸른돌", null, List.of()));
+
+        Graded graded = Grading.grade(Section.A, items, List.of(new Reading(control, false)));
+
+        assertThat(graded.answers()).containsExactly(new GradedAnswer(41, null, AnswerResult.BLANK, null));
+    }
+
+    @Test
+    void 파생어는_hint의_첫_글자_뒤에_이어_쓴_답도_맞음() {
+        List<WordTestItem> items = List.of(new WordTestItem(21, 1, "apple", "apples", "a (사과들 · 명)", List.of()));
+
+        Graded graded = Grading.grade(Section.D, items, List.of(new Reading("pples", false)));
+
+        assertThat(graded.answers()).containsExactly(new GradedAnswer(21, "pples", AnswerResult.CORRECT, null));
+        assertThat(graded.score()).isEqualTo(1);
     }
 }
