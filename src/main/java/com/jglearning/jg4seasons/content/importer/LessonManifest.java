@@ -268,7 +268,7 @@ public record LessonManifest(String code, List<Passage> passages, List<Word> wor
     /**
      * 단어시험 문항 하나. 정답은 이 answer로 채점한다(word와 따로 — 문항 순서가 단어 목록과 다르고 C·D 정답은 word에 없다).
      *
-     * @param hint 영역마다 뜻이 다르다. A 품사(명), B 인쇄된 첫 글자(a, p… t…), C 없음, D 첫 글자와 뜻·품사(i (중요성 · 명)). 허용 모양은
+     * @param hint 영역마다 뜻이 다르다. A 품사(명), B 인쇄된 첫 글자(a, j… t…), C 없음, D 첫 글자와 뜻·품사(a (사과들 · 명)). 허용 모양은
      *     {@link WordTestHints}. 없으면 null
      * @param accepted 허용 답(두 철자가 모두 표준인 말 등), 없으면 빈 목록
      */

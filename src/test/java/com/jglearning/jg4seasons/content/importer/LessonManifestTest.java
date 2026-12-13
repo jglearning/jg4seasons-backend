@@ -370,7 +370,7 @@ class LessonManifestTest {
                         .wordTests())
                 .as("대소문자는 가리지 않는다")
                 .hasSize(1);
-        assertThat(readWith(WORDS, withWordTests(full("가리키다", "point to", "\"p… t…\"", "")))
+        assertThat(readWith(WORDS, withWordTests(full("뛰어가다", "jump to", "\"j… t…\"", "")))
                         .wordTests())
                 .as("숙어 꼴은 낱말별 첫 글자를 정답과 맞춰 보지 않는다")
                 .hasSize(1);
@@ -390,7 +390,7 @@ class LessonManifestTest {
         assertRejected(WORDS, withWordTests(full("C", "빈칸", "apple", "\"a\"", "")), "C 영역 hint");
         assertRejected(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"a\"", "")), "D 영역 hint");
         assertRejected(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"b (사과들 · 명)\"", "")), "정답 첫 글자로 시작하는");
-        assertRejected(WORDS, withWordTests(full("가리키다", "point to", "\"p... t...\"", "")), "B 영역 hint");
+        assertRejected(WORDS, withWordTests(full("뛰어가다", "jump to", "\"j... t...\"", "")), "B 영역 hint");
     }
 
     @Test

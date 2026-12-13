@@ -33,11 +33,11 @@ class SpellingJudgeTest {
                 "cheerful;-;-;cheerful;true;UNCLEAR;UNREADABLE",
                 "cheerful;-;-;-;true;UNCLEAR;UNREADABLE",
                 // 숙어: 띄어쓰기 정규화, 낱말별 hint에는 빼기 규칙 없음
-                "point to;-;p… t…;'point  to';false;CORRECT;-",
-                "point to;-;p… t…;pointto;false;WRONG;-",
-                "point to;-;p… t…;to;false;WRONG;-",
-                "point to;-;p… t…;oint to;false;WRONG;-",
-                "adapt A to B;-;a… A t… B;adapt a to b;false;CORRECT;-",
+                "jump to;-;j… t…;'jump  to';false;CORRECT;-",
+                "jump to;-;j… t…;jumpto;false;WRONG;-",
+                "jump to;-;j… t…;to;false;WRONG;-",
+                "jump to;-;j… t…;ump to;false;WRONG;-",
+                "pass A to B;-;p… A t… B;pass a to b;false;CORRECT;-",
                 // 한 글자 hint: 다시 써도, 이어 써도 맞음
                 "atmosphere;-;a;atmosphere;false;CORRECT;-",
                 "atmosphere;-;a;tmosphere;false;CORRECT;-",
@@ -51,10 +51,10 @@ class SpellingJudgeTest {
                 "judgment;judgement;-;Judgment;false;CORRECT;-",
                 "judgment;judgement|judgemint;-;judgemint;false;CORRECT;-",
                 // 다른 공백 문자(NBSP, 전각 공백, 탭)
-                "as a result;-;a… a r…;as a　result;false;CORRECT;-",
-                "as a result;-;a… a r…;as\ta result;false;CORRECT;-",
+                "in a box;-;i… a b…;in a　box;false;CORRECT;-",
+                "in a box;-;i… a b…;in\ta box;false;CORRECT;-",
                 // 얇은 공백·폭 없는 공백, 하이픈·작은따옴표 변형(손글씨에서는 구분되지 않는 글자)
-                "as a result;-;-;as a result;false;CORRECT;-",
+                "in a box;-;-;in a box;false;CORRECT;-",
                 "cheerful;-;-;cheer​ful﻿;false;CORRECT;-",
                 "second-hand;-;-;second‑hand;false;CORRECT;-",
                 "second-hand;-;-;second–hand;false;CORRECT;-",
