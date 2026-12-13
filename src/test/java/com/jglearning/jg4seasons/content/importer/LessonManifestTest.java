@@ -394,6 +394,25 @@ class LessonManifestTest {
     }
 
     @Test
+    void 뜻_쓰기_정답이나_허용_답의_괄호_짝이_안_맞으면_회차를_거부한다() throws IOException {
+        // 판정은 짝 안 맞는 괄호를 풀지 않아 맞게 쓴 답도 늘 확인 필요가 된다(ADR 0053) — import에서 먼저 막음
+        assertRejected(WORDS, withWordTests(full("A", "blue", "푸른돌, (물을", "\"명\"", "")), "answer 괄호");
+        assertRejected(WORDS, withWordTests(full("A", "blue", "물을) 푸르게 하다", "\"동\"", "")), "answer 괄호");
+        assertRejected(WORDS, withWordTests(full("A", "blue", ")물을( 푸르게 하다", "\"동\"", "")), "answer 괄호");
+        assertRejected(
+                WORDS, withWordTests(full("A", "blue", "푸른돌, 붉은돌", "\"명\"", "\"푸른돌\", \"(붉은돌\"")), "accepted 괄호");
+
+        assertThat(readWith(WORDS, withWordTests(full("A", "blue", "(물을, 불을) 푸르게 하다", "\"동\"", "\"(물을 (많이)) 푸르게 하다\"")))
+                        .wordTests())
+                .as("괄호 안 쉼표·겹친 괄호는 짝이 맞음")
+                .hasSize(1);
+        assertThat(readWith(WORDS, withWordTests(full("B", "푸른돌(물을", "apple", "\"a\"", "")))
+                        .wordTests())
+                .as("A 밖은 판정이 괄호를 쓰지 않아 검사하지 않음")
+                .hasSize(1);
+    }
+
+    @Test
     void hint에_보이지_않는_문자가_있으면_거부() {
         // 채점(SpellingJudge.normalize)은 지우고 한 글자로 보는데 검사는 두 글자로 세어 틀린 첫 글자가 지나가던 길
         for (String hint : List.of("s\\u200B", "s\\u00A0", "\\uFEFFs", "a\\u2060 (사과들 · 명)")) {

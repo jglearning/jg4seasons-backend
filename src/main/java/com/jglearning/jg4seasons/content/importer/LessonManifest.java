@@ -302,6 +302,29 @@ public record LessonManifest(String code, List<Passage> passages, List<Word> wor
                     throw new IllegalArgumentException(where + ": 허용 답이 정답이나 다른 허용 답과 같다: " + text);
                 }
             }
+            // 뜻 쓰기 판정은 짝 안 맞는 괄호를 풀지 않아 맞게 쓴 답도 늘 확인 필요가 된다(ADR 0053). 잘린 자료를 여기서 막음
+            if (section.equals("A")) {
+                balancedParens(where, "answer", answer);
+                for (String text : accepted) {
+                    balancedParens(where, "accepted", text);
+                }
+            }
+        }
+    }
+
+    /** 여는 괄호 없이 닫는 괄호가 나오거나 끝까지 닫히지 않으면 거부. 괄호 안 쉼표·겹친 괄호는 허용 */
+    private static void balancedParens(String where, String field, String value) {
+        int depth = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')' && --depth < 0) {
+                break;
+            }
+        }
+        if (depth != 0) {
+            throw new IllegalArgumentException(where + ": " + field + " 괄호 짝이 맞지 않는다: " + value);
         }
     }
 
