@@ -370,30 +370,27 @@ class LessonManifestTest {
                         .wordTests())
                 .as("대소문자는 가리지 않는다")
                 .hasSize(1);
-        assertThat(readWith(WORDS, withWordTests(full("가리키다", "point to", "\"p... t...\"", "")))
+        assertThat(readWith(WORDS, withWordTests(full("가리키다", "point to", "\"p… t…\"", "")))
                         .wordTests())
-                .as("숙어의 낱말별 hint는 검사하지 않는다")
+                .as("숙어 꼴은 낱말별 첫 글자를 정답과 맞춰 보지 않는다")
                 .hasSize(1);
     }
 
     @Test
-    void 한_글자_hint의_첫_글자_검사는_뜻_영역을_빼고() throws IOException {
+    void hint가_영역의_알려진_모양이_아니면_회차를_거부한다() throws IOException {
+        // ADR 0053: 모양 지식은 WordTestHints 한 곳(여기는 대표만, 전체 표는 WordTestHintsTest)
         assertThat(readWith(WORDS, withWordTests(full("A", "apple", "사과", "\"명\"", "")))
                         .wordTests())
                 .as("A의 hint는 품사")
                 .hasSize(1);
-        assertRejected(WORDS, withWordTests(full("C", "빈칸", "apple", "\"x\"", "")), "첫 글자");
-        assertRejected(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"z\"", "")), "첫 글자");
-        assertThat(readWith(WORDS, withWordTests(full("C", "빈칸", "apple", "\"a\"", "")))
-                        .wordTests())
-                .hasSize(1);
-        assertThat(readWith(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"a\"", "")))
-                        .wordTests())
-                .hasSize(1);
         assertThat(readWith(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"a (사과들 · 명)\"", "")))
                         .wordTests())
-                .as("D의 뜻·품사 hint는 형식 검사 없이 통과(형식은 manifest 스크립트)")
                 .hasSize(1);
+        assertRejected(WORDS, withWordTests(full("A", "apple", "사과", "\"a\"", "")), "A 영역 hint");
+        assertRejected(WORDS, withWordTests(full("C", "빈칸", "apple", "\"a\"", "")), "C 영역 hint");
+        assertRejected(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"a\"", "")), "D 영역 hint");
+        assertRejected(WORDS, withWordTests(full("D", "apple 파생어", "apples", "\"b (사과들 · 명)\"", "")), "정답 첫 글자로 시작하는");
+        assertRejected(WORDS, withWordTests(full("가리키다", "point to", "\"p... t...\"", "")), "B 영역 hint");
     }
 
     @Test
