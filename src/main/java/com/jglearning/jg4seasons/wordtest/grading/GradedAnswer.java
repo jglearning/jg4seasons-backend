@@ -22,4 +22,12 @@ public record GradedAnswer(long itemId, String recognizedText, AnswerResult resu
             throw new IllegalArgumentException(result + "에는 읽은 글자를 두지 않는다");
         }
     }
+
+    /** 판정과 읽은 값으로 저장할 답안을 만든다. 저장 글자 규칙은 이 생성자 검사와 같은 곳에 둔다: 빈칸·unclear는 버리고, 허용 답과 다름만 남긴다 */
+    public static GradedAnswer of(long itemId, Judgement judgement, Reading reading) {
+        AnswerResult result = judgement.result();
+        boolean keep = result != AnswerResult.BLANK
+                && (result != AnswerResult.UNCLEAR || judgement.unsureReason() == UnsureReason.MEANING_UNMATCHED);
+        return new GradedAnswer(itemId, keep ? reading.text() : null, result, judgement.unsureReason());
+    }
 }

@@ -20,8 +20,10 @@ public final class MeaningJudge {
 
     /** 뜻 구분(쉼표, 전각 쉼표) */
     private static final Pattern SEPARATOR = Pattern.compile("[,，]");
-    /** 공백류 전부(유니코드 Z 범주 포함) — 띄어쓰기는 뜻을 가르지 않는다 */
-    private static final Pattern SPACES = Pattern.compile("[\\s\\p{Z}]+");
+    /**
+     * 공백류 전부(유니코드 Z 범주 포함)와 제어 문자 — 띄어쓰기는 뜻을 가르지 않는다. 제어 문자까지 지워야 빈칸 판단이 저장 검사(GradedAnswer의 isBlank)와 같아진다
+     */
+    private static final Pattern SPACES = Pattern.compile("[\\s\\p{Z}\\p{Cc}]+");
     /** 폭 없는 공백·BOM */
     private static final Pattern INVISIBLE = Pattern.compile("[\\u200B\\u200C\\u200D\\u2060\\uFEFF]");
     /** 괄호와 그 안 */

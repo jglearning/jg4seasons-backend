@@ -128,6 +128,39 @@ class GradingTest {
     }
 
     @Test
+    void 저장_글자는_판정에서_정한다_빈칸과_unclear는_없음_허용_답과_다름만_있음() {
+        Reading written = new Reading("빨간돌", false);
+
+        assertThat(GradedAnswer.of(1, new Judgement(AnswerResult.CORRECT, null), written)
+                        .recognizedText())
+                .isEqualTo("빨간돌");
+        assertThat(GradedAnswer.of(1, new Judgement(AnswerResult.WRONG, null), written)
+                        .recognizedText())
+                .isEqualTo("빨간돌");
+        assertThat(GradedAnswer.of(1, new Judgement(AnswerResult.BLANK, null), new Reading(" ", false))
+                        .recognizedText())
+                .isNull();
+        assertThat(GradedAnswer.of(
+                                1, new Judgement(AnswerResult.UNCLEAR, UnsureReason.UNREADABLE), new Reading("x", true))
+                        .recognizedText())
+                .isNull();
+        assertThat(GradedAnswer.of(1, new Judgement(AnswerResult.UNCLEAR, UnsureReason.MEANING_UNMATCHED), written)
+                        .recognizedText())
+                .isEqualTo("빨간돌");
+    }
+
+    @Test
+    void 제어_문자만_읽힌_뜻_쓰기_칸은_빈칸이고_채점이_실패하지_않는다() {
+        // 판정의 빈칸 기준과 저장 검사의 빈 글자 기준이 다르면 같은 입력에서 늘 예외 → 워커가 같은 사진을 다시 읽는다
+        String control = String.valueOf((char) 0x1F);
+        List<WordTestItem> items = List.of(new WordTestItem(41, 1, "blue stone", "푸른돌", null, List.of()));
+
+        Graded graded = Grading.grade(Section.A, items, List.of(new Reading(control, false)));
+
+        assertThat(graded.answers()).containsExactly(new GradedAnswer(41, null, AnswerResult.BLANK, null));
+    }
+
+    @Test
     void 파생어는_hint의_첫_글자_뒤에_이어_쓴_답도_맞음() {
         List<WordTestItem> items = List.of(new WordTestItem(21, 1, "apple", "apples", "a (사과들 · 명)", List.of()));
 
