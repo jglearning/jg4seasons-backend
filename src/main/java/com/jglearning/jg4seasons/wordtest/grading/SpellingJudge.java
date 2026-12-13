@@ -25,6 +25,10 @@ public final class SpellingJudge {
     private SpellingJudge() {}
 
     public static Judgement judge(Section section, AnswerKey key, Reading reading) {
+        if (section == Section.A) {
+            // A를 철자로 비교하면 허용 답 밖이 wrong이 된다(ADR 0053). A는 MeaningJudge만
+            throw new IllegalArgumentException("뜻 쓰기(A)는 철자 판정 대상이 아니다");
+        }
         if (reading.unreadable()) {
             return new Judgement(AnswerResult.UNCLEAR, UnsureReason.UNREADABLE);
         }

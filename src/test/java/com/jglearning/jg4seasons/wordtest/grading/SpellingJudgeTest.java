@@ -96,9 +96,6 @@ class SpellingJudgeTest {
                 "D;apples;A (사과들 · 명);pples;CORRECT",
                 "D;apples;a (사과들 · 명);pple;WRONG",
                 "D;apples;a (사과들 · 명);ples;WRONG",
-                // A: 품사 hint를 학생 답 앞에 붙이지 않음
-                "A;명모라;명;모라;WRONG",
-                "A;명모라;명;명모라;CORRECT",
                 // C: hint 없음
                 "C;apple;-;pple;WRONG",
                 // B 한 글자는 그대로
@@ -109,6 +106,15 @@ class SpellingJudgeTest {
                 SpellingJudge.judge(section, new AnswerKey(answer, List.of(), hint), new Reading(written, false));
 
         assertThat(judgement).isEqualTo(new Judgement(result, null));
+    }
+
+    @Test
+    void 뜻_쓰기는_철자_판정에_넘기면_거부한다() {
+        // A를 철자로 비교하면 허용 답 밖이 wrong이 된다(ADR 0053) — A는 MeaningJudge만
+        AnswerKey key = new AnswerKey("명모라", List.of(), "명");
+
+        assertThatThrownBy(() -> SpellingJudge.judge(Section.A, key, new Reading("모라", false)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

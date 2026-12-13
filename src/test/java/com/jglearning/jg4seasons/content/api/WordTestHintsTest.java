@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.content.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Optional;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -119,5 +120,16 @@ class WordTestHintsTest {
             })
     void 인쇄된_첫_글자(String section, String hint, String expected) {
         assertThat(WordTestHints.printedLetter(section, hint)).isEqualTo(Optional.ofNullable(expected));
+    }
+
+    @ParameterizedTest(name = "[{index}] 영역 \"{0}\" → 예외")
+    @CsvSource(
+            delimiter = ';',
+            nullValues = "-",
+            value = {"b;a", "E;a", "b;-"})
+    void 인쇄된_첫_글자는_모르는_영역이면_조용히_빈_값을_주지_않는다(String section, String hint) {
+        // 빈 값이면 인쇄된 글자 뒤에 이어 쓴 답이 오류 없이 wrong이 된다
+        assertThatThrownBy(() -> WordTestHints.printedLetter(section, hint))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

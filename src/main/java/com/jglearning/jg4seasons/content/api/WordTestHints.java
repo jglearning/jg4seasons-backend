@@ -62,20 +62,21 @@ public final class WordTestHints {
     /**
      * 판정이 학생 답 앞에 붙여 볼 인쇄된 첫 글자(소문자). B 영문 한 글자, D {@code x (…)}의 x. A·C·B 숙어·모르는 모양은 empty.
      *
-     * @param section 영역 {@code A}~{@code D}(DB 값)
+     * @param section 영역 {@code A}~{@code D}(DB 값). 그 밖이면 예외 — 조용히 empty를 주면 이어 쓴 답이 오류 없이 wrong이 된다
      * @param hint 없으면 null
      */
     public static Optional<String> printedLetter(String section, String hint) {
-        if (hint == null) {
-            return Optional.empty();
-        }
         String letter = switch (section) {
-            case "B" -> LETTER.matcher(hint).matches() ? hint : null;
+            case "A", "C" -> null;
+            case "B" -> hint != null && LETTER.matcher(hint).matches() ? hint : null;
             case "D" -> {
+                if (hint == null) {
+                    yield null;
+                }
                 Matcher m = DERIVATIVE.matcher(hint);
                 yield m.matches() ? m.group(1) : null;
             }
-            default -> null;
+            default -> throw new IllegalArgumentException("모르는 영역: " + section);
         };
         return Optional.ofNullable(letter).map(s -> s.toLowerCase(Locale.ROOT));
     }

@@ -54,7 +54,7 @@ public final class MeaningJudge {
      * 정답과 허용 답을 괄호 밖 쉼표로 나눈 조각마다 세 모양(괄호 그대로·괄호와 그 안 빼기·괄호 기호만 빼기)을 정규화한 뜻 목록. 괄호 짝이 맞지 않는 조각(잘린 자료)은 그대로만
      * 넣는다 — 괄호를 풀면 괄호 속 말이 혼자 뜻이 되어 그 말만 쓴 답이 맞음이 된다. 빈 뜻은 버린다. 조사는 지우지 않는다
      */
-    public static Set<String> meanings(AnswerKey key) {
+    static Set<String> meanings(AnswerKey key) {
         Set<String> out = new LinkedHashSet<>();
         List<String> texts = new ArrayList<>();
         texts.add(key.answer());
