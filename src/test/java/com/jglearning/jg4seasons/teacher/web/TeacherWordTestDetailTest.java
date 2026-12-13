@@ -124,6 +124,30 @@ class TeacherWordTestDetailTest {
     }
 
     @Test
+    void 뜻_쓰기_허용_답_밖_unclear는_학생이_쓴_글자와_정답을_함께_준다() {
+        // 교사가 맞음·틀림을 정할 수 있게 쓴 글자를 남긴다(ADR 0053)
+        jdbc.update(
+                "insert into word_test_item (lesson_id, section, no, prompt, answer, hint) values (?, 'A', 1, ?, ?, ?)",
+                lessonId,
+                "blue stone",
+                "푸른돌",
+                "명");
+        long item = jdbc.queryForObject("select last_insert_id()", Long.class);
+        long id = submission(kim, 1, "graded", 0, "homework/a.jpg");
+        jdbc.update("update word_test_submission set section = 'A', total = 1 where id = ?", id);
+        answer(id, item, "빨간돌", "meaning_unmatched", "unclear");
+
+        MvcTestResult result = detail(teacherId, UserRole.TEACHER, academyId, id);
+
+        assertThat(result).hasStatusOk();
+        var json = assertThat(result).bodyJson();
+        json.extractingPath("$.section").isEqualTo("A");
+        json.extractingPath("$.items[*].result").isEqualTo(List.of("unclear"));
+        json.extractingPath("$.items[*].written").isEqualTo(List.of("빨간돌"));
+        json.extractingPath("$.items[*].answer").isEqualTo(List.of("푸른돌"));
+    }
+
+    @Test
     void graded_전에는_items_칸이_없고_사진_키가_없으면_imageUrl_null() {
         long pending = submission(kim, 1, "pending", null, "homework/k.jpg");
         long noPhoto = submission(kim, 2, "failed", null, null);
