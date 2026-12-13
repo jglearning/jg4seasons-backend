@@ -12,8 +12,12 @@ public final class Grading {
 
     private Grading() {}
 
-    /** items와 readings는 같은 길이·같은 번호 순(ReadValidation이 보장). 아니면 IllegalArgumentException */
-    public static Graded grade(List<WordTestItem> items, List<Reading> readings) {
+    /**
+     * items와 readings는 같은 길이·같은 번호 순(ReadValidation이 보장). 아니면 IllegalArgumentException
+     *
+     * @param section 사진의 영역. 인쇄된 첫 글자를 hint에서 꺼내는 방식이 영역마다 다르다
+     */
+    public static Graded grade(Section section, List<WordTestItem> items, List<Reading> readings) {
         if (items.size() != readings.size()) {
             throw new IllegalArgumentException("문항 " + items.size() + "개와 읽은 " + readings.size() + "개가 다르다");
         }
@@ -26,7 +30,7 @@ public final class Grading {
             }
             Reading reading = readings.get(i);
             Judgement judgement =
-                    SpellingJudge.judge(new AnswerKey(item.answer(), item.accepted(), item.hint()), reading);
+                    SpellingJudge.judge(section, new AnswerKey(item.answer(), item.accepted(), item.hint()), reading);
             String stored = judgement.result() == AnswerResult.BLANK || reading.unreadable() ? null : reading.text();
             answers.add(new GradedAnswer(item.id(), stored, judgement.result(), judgement.unsureReason()));
         }

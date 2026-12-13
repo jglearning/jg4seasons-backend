@@ -20,6 +20,7 @@ class GradingTest {
     @Test
     void 문항마다_판정하고_점수는_맞은_수() {
         Graded graded = Grading.grade(
+                Section.B,
                 ITEMS,
                 List.of(
                         new Reading("beautful", false), // 틀림
@@ -40,7 +41,7 @@ class GradingTest {
 
     @Test
     void 빈칸은_공백만_써도_저장_글자_없이() {
-        Graded graded = Grading.grade(ITEMS.subList(0, 1), List.of(new Reading("   ", false)));
+        Graded graded = Grading.grade(Section.B, ITEMS.subList(0, 1), List.of(new Reading("   ", false)));
 
         assertThat(graded.answers()).containsExactly(new GradedAnswer(11, null, AnswerResult.BLANK, null));
         assertThat(graded.score()).isZero();
@@ -50,7 +51,8 @@ class GradingTest {
     void 문항_번호가_1부터_이어지지_않으면_거부한다() {
         List<WordTestItem> skipped = List.of(ITEMS.get(0), ITEMS.get(2));
 
-        assertThatThrownBy(() -> Grading.grade(skipped, List.of(new Reading("a", false), new Reading("b", false))))
+        assertThatThrownBy(() ->
+                        Grading.grade(Section.B, skipped, List.of(new Reading("a", false), new Reading("b", false))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("번호");
     }
@@ -81,7 +83,17 @@ class GradingTest {
 
     @Test
     void 문항과_읽은_수가_다르면_거부한다() {
-        assertThatThrownBy(() -> Grading.grade(ITEMS, List.of(new Reading("a", false))))
+        assertThatThrownBy(() -> Grading.grade(Section.B, ITEMS, List.of(new Reading("a", false))))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 파생어는_hint의_첫_글자_뒤에_이어_쓴_답도_맞음() {
+        List<WordTestItem> items = List.of(new WordTestItem(21, 1, "apple", "apples", "a (사과들 · 명)", List.of()));
+
+        Graded graded = Grading.grade(Section.D, items, List.of(new Reading("pples", false)));
+
+        assertThat(graded.answers()).containsExactly(new GradedAnswer(21, "pples", AnswerResult.CORRECT, null));
+        assertThat(graded.score()).isEqualTo(1);
     }
 }

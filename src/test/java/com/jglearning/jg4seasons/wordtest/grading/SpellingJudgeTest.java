@@ -33,10 +33,11 @@ class SpellingJudgeTest {
                 "cheerful;-;-;cheerful;true;UNCLEAR;UNREADABLE",
                 "cheerful;-;-;-;true;UNCLEAR;UNREADABLE",
                 // 숙어: 띄어쓰기 정규화, 낱말별 hint에는 빼기 규칙 없음
-                "point to;-;p... t...;'point  to';false;CORRECT;-",
-                "point to;-;p... t...;pointto;false;WRONG;-",
-                "point to;-;p... t...;to;false;WRONG;-",
-                "adapt A to B;-;a... A t... B;adapt a to b;false;CORRECT;-",
+                "point to;-;p… t…;'point  to';false;CORRECT;-",
+                "point to;-;p… t…;pointto;false;WRONG;-",
+                "point to;-;p… t…;to;false;WRONG;-",
+                "point to;-;p… t…;oint to;false;WRONG;-",
+                "adapt A to B;-;a… A t… B;adapt a to b;false;CORRECT;-",
                 // 한 글자 hint: 다시 써도, 이어 써도 맞음
                 "atmosphere;-;a;atmosphere;false;CORRECT;-",
                 "atmosphere;-;a;tmosphere;false;CORRECT;-",
@@ -50,8 +51,8 @@ class SpellingJudgeTest {
                 "judgment;judgement;-;Judgment;false;CORRECT;-",
                 "judgment;judgement|judgemint;-;judgemint;false;CORRECT;-",
                 // 다른 공백 문자(NBSP, 전각 공백, 탭)
-                "as a result;-;a... a r...;as a　result;false;CORRECT;-",
-                "as a result;-;a... a r...;as\ta result;false;CORRECT;-",
+                "as a result;-;a… a r…;as a　result;false;CORRECT;-",
+                "as a result;-;a… a r…;as\ta result;false;CORRECT;-",
                 // 얇은 공백·폭 없는 공백, 하이픈·작은따옴표 변형(손글씨에서는 구분되지 않는 글자)
                 "as a result;-;-;as a result;false;CORRECT;-",
                 "cheerful;-;-;cheer​ful﻿;false;CORRECT;-",
@@ -77,9 +78,37 @@ class SpellingJudgeTest {
         AnswerKey key =
                 new AnswerKey(answer, accepted == null ? List.of() : Arrays.asList(accepted.split("\\|")), hint);
 
-        Judgement judgement = SpellingJudge.judge(key, new Reading(written, unreadable));
+        Judgement judgement = SpellingJudge.judge(Section.B, key, new Reading(written, unreadable));
 
         assertThat(judgement).isEqualTo(new Judgement(result, reason));
+    }
+
+    /** 인쇄된 첫 글자는 영역마다 다르다(ADR 0053): B 한 글자, D x (뜻 · 품사)의 x, A 품사·C는 없음 */
+    @ParameterizedTest(name = "[{index}] {0} {1} / hint {2} / 쓴 것 \"{3}\" → {4}")
+    @CsvSource(
+            delimiter = ';',
+            nullValues = "-",
+            value = {
+                // D: 인쇄된 x 뒤에 이어 써도, 다시 써도 맞음
+                "D;apples;a (사과들 · 명);pples;CORRECT",
+                "D;apples;a (사과들 · 명);apples;CORRECT",
+                "D;apples;a (사과들 · 명);Pples;CORRECT",
+                "D;apples;A (사과들 · 명);pples;CORRECT",
+                "D;apples;a (사과들 · 명);pple;WRONG",
+                "D;apples;a (사과들 · 명);ples;WRONG",
+                // A: 품사 hint를 학생 답 앞에 붙이지 않음
+                "A;명모라;명;모라;WRONG",
+                "A;명모라;명;명모라;CORRECT",
+                // C: hint 없음
+                "C;apple;-;pple;WRONG",
+                // B 한 글자는 그대로
+                "B;apple;a;pple;CORRECT",
+            })
+    void 영역별_인쇄된_첫_글자(Section section, String answer, String hint, String written, AnswerResult result) {
+        Judgement judgement =
+                SpellingJudge.judge(section, new AnswerKey(answer, List.of(), hint), new Reading(written, false));
+
+        assertThat(judgement).isEqualTo(new Judgement(result, null));
     }
 
     @Test
