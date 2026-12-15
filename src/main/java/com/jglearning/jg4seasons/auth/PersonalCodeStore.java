@@ -2,28 +2,43 @@ package com.jglearning.jg4seasons.auth;
 
 import com.jglearning.jg4seasons.auth.api.PersonalCodes;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 개인 코드를 쓰는 유일한 길(ADR 0054): 로그인 확인용 HMAC과 다시 보기용 AES-GCM 암호문을 한 트랜잭션에서 함께 쓴다. 학생 등록·명단 가져오기·여러 명
- * 재발급·한 명 재발급·로컬 개발 시드가 모두 이 메서드를 부른다 — 해시만 바뀌어 암호문과 어긋나는 길을 남기지 않으려고(어긋나면 반 카드에 옛 번호가 찍힌다).
+ * 개인 코드 저장소(ADR 0054). 쓰기는 이 클래스의 write 하나뿐이다: 로그인 확인용 HMAC과 다시 보기용 AES-GCM 암호문을 한 트랜잭션에서 함께 쓴다. 학생
+ * 등록·명단 가져오기·여러 명 재발급·한 명 재발급·로컬 개발 시드가 모두 이 메서드를 부른다 — 해시만 바뀌어 암호문과 어긋나는 길을 남기지 않으려고(어긋나면 반
+ * 카드에 옛 번호가 찍힌다). 반 카드 다시 보기는 readAll.
  *
  * <p>학원 안 고유 확인·무작위 고르기·refresh 끊기는 부르는 쪽 일이다. auth 밖 모듈은 모듈 규칙상 이 클래스를 부를 수 없고, public인 이유는 같은 모듈의
- * 하위 패키지(devseed)가 부르기 때문이다. auth 안에서도 {@link AuthIdentity}의 개인 코드 생성·재발급은 여기서만 부른다(ArchitectureTest.개인_코드_쓰기는_PersonalCodeStore만_부른다).
+ * 하위 패키지(devseed)가 write를 부르기 때문이다(평문을 돌려주는 readAll은 패키지 전용). auth 안에서도 {@link AuthIdentity}의 개인 코드 생성·재발급은
+ * 여기서만 부른다(ArchitectureTest.개인_코드_쓰기는_PersonalCodeStore만_부른다).
  */
 @Component
 public class PersonalCodeStore {
 
+    private static final Logger log = LoggerFactory.getLogger(PersonalCodeStore.class);
+
     private final AuthIdentityRepository identities;
     private final PersonalCodeHasher hasher;
     private final PersonalCodeCipher cipher;
+    private final PersonalCodeReader reader;
 
-    PersonalCodeStore(AuthIdentityRepository identities, PersonalCodeHasher hasher, PersonalCodeCipher cipher) {
+    PersonalCodeStore(
+            AuthIdentityRepository identities,
+            PersonalCodeHasher hasher,
+            PersonalCodeCipher cipher,
+            PersonalCodeReader reader) {
         this.identities = identities;
         this.hasher = hasher;
         this.cipher = cipher;
+        this.reader = reader;
     }
 
     /**
@@ -42,5 +57,37 @@ public class PersonalCodeStore {
         } else {
             identities.save(AuthIdentity.personalCode(userId, hash, sealed, issuedAt));
         }
+    }
+
+    /**
+     * 그 학원 학생들의 평문 코드(다시 보기). 개인 코드 행이 없거나, 암호문이 없거나, 풀리지 않거나, 로그인 해시와 어긋나면 그 학생은 결과에 없다 — 학생 id와 이유
+     * 종류만 WARN(평문 없음), 예외로 멈추지 않는다(한 학생 때문에 반 카드 전체가 500이 되지 않게).
+     *
+     * @param userIds 호출자가 그 학원 학생으로 거른 id
+     */
+    @Transactional(readOnly = true)
+    Map<Long, String> readAll(long academyId, Collection<Long> userIds) {
+        Map<Long, String> codes = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return codes;
+        }
+        Map<Long, AuthIdentity> rows = new HashMap<>();
+        identities
+                .findByUserIdInAndProvider(userIds, AuthProvider.PERSONAL_CODE)
+                .forEach(row -> rows.put(row.getUserId(), row));
+        for (Long userId : userIds) {
+            AuthIdentity row = rows.get(userId);
+            if (row == null) {
+                log.warn("personal code view: studentId={} reason=NO_IDENTITY", userId);
+                continue;
+            }
+            PersonalCodeReader.Reading reading = reader.read(academyId, row);
+            if (reading.readable()) {
+                codes.put(userId, reading.code());
+            } else {
+                log.warn("personal code view: studentId={} reason={}", userId, reading.problem());
+            }
+        }
+        return codes;
     }
 }

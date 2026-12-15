@@ -4,6 +4,7 @@ import com.jglearning.jg4seasons.auth.api.AcademyStudents;
 import com.jglearning.jg4seasons.auth.api.AccountStatus;
 import com.jglearning.jg4seasons.auth.api.IssuedCode;
 import com.jglearning.jg4seasons.auth.api.NewStudent;
+import com.jglearning.jg4seasons.auth.api.PersonalCodeCard;
 import com.jglearning.jg4seasons.auth.api.PersonalCodes;
 import com.jglearning.jg4seasons.auth.api.StudentAccount;
 import com.jglearning.jg4seasons.auth.api.StudentAccounts;
@@ -164,6 +165,20 @@ class StudentAccountService implements StudentAccounts {
                 .filter(StudentAccountService::isStudent)
                 .orElseThrow(StudentAccountService::notFound);
         return toAccount(user, identities.findByUserIdAndProvider(user.getId(), AuthProvider.PERSONAL_CODE));
+    }
+
+    @Override
+    public List<PersonalCodeCard> personalCodes(long academyId, Collection<Long> studentIds) {
+        if (studentIds.isEmpty()) {
+            return List.of();
+        }
+        List<User> found =
+                users.findByAcademyIdAndRoleAndIdInOrderByNameAscIdAsc(academyId, UserRole.STUDENT, studentIds);
+        Map<Long, String> codes =
+                codeStore.readAll(academyId, found.stream().map(User::getId).toList());
+        return found.stream()
+                .map(u -> new PersonalCodeCard(u.getId(), u.getName(), codes.get(u.getId())))
+                .toList();
     }
 
     @Override

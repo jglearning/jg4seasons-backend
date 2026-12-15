@@ -6,7 +6,8 @@ import java.util.List;
 /**
  * 학생 계정과 개인 코드(ADM-02·AUTH-05·ADM-06, ADR-22). 다른 모듈(admin·teacher)이 쓴다. academyId는 인증 주체(JWT)에서 온 값이어야 한다.
  *
- * <p>개인 코드는 숫자 4자리, 학원 안 고유, DB에는 HMAC만 — 평문은 IssuedCode로 한 번만 돌려준다. 다른 학원 학생·교사 id·없는 id는 404
+ * <p>개인 코드는 숫자 4자리, 학원 안 고유, DB에는 HMAC(로그인 확인)과 AES-GCM 암호문(다시 보기)만 — 평문은 발급·재발급의 IssuedCode와 반 카드 다시
+ * 보기의 PersonalCodeCard로만 돌려준다(ADR 0054). 다른 학원 학생·교사 id·없는 id는 404
  * NOT_FOUND(아무것도 바꾸지 않음). 이름은 앞뒤 공백을 지운 뒤 1~30자(아니면 400 VALIDATION name). 반 소속(enrollment)은 다루지 않는다(clazz).
  * 같은 학원의 코드 발급이 겹치지 않게 호출자는 학원 잠금(academy.api.AcademyDirectory.lockForAdminWrite)을 먼저 잡는다.
  */
@@ -30,6 +31,12 @@ public interface StudentAccounts {
      * 끊김)
      */
     IssuedCode regenerateAs(long academyId, long studentId, String personalCode);
+
+    /**
+     * 반 카드 다시 보기(ADR 0054): 그 학원 학생만(학원 밖·학생 아닌 id는 빠짐), 이름 순(같으면 id 순). 학생마다 암호문을 풀어 로그인 해시와 맞을 때만 평문, 아니면
+     * 그 학생만 null(학생 id와 이유 종류를 WARN, 예외 없음). 아무것도 바꾸지 않는다. 감사·반 소속 확인은 호출자
+     */
+    List<PersonalCodeCard> personalCodes(long academyId, Collection<Long> studentIds);
 
     StudentAccount find(long academyId, long studentId);
 
