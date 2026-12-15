@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * 사용자의 인증 수단(ADR-05). 개인 코드는 identifier = HMAC 값(PersonalCodeHasher), 평문 없음.
@@ -21,6 +22,7 @@ import java.util.regex.Pattern;
  */
 @Entity
 @Table(name = "auth_identity")
+@DynamicUpdate // 바뀐 칸만 UPDATE: 로그인(last_used_at)이 읽은 뒤 백필이 채운 암호문을 옛 값으로 되돌리지 않게(ADR 0054)
 public class AuthIdentity {
 
     @Id
