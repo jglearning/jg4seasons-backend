@@ -2,7 +2,7 @@ package com.jglearning.jg4seasons.auth.devseed;
 
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
 import com.jglearning.jg4seasons.auth.AuthIdentityRepository;
-import com.jglearning.jg4seasons.auth.PersonalCodeHasher;
+import com.jglearning.jg4seasons.auth.PersonalCodeStore;
 import com.jglearning.jg4seasons.auth.UserRepository;
 import java.time.Clock;
 import org.slf4j.Logger;
@@ -31,9 +31,9 @@ public class AuthDevSeedRunner implements ApplicationRunner {
             AcademyDirectory academies,
             UserRepository users,
             AuthIdentityRepository identities,
-            PersonalCodeHasher hasher,
+            PersonalCodeStore codeStore,
             Clock clock) {
-        this.seed = new AuthDevSeed(academies, users, identities, hasher, clock);
+        this.seed = new AuthDevSeed(academies, users, identities, codeStore, clock);
     }
 
     @Override

@@ -7,6 +7,7 @@ import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
 import com.jglearning.jg4seasons.auth.AuthIdentityRepository;
 import com.jglearning.jg4seasons.auth.AuthProvider;
 import com.jglearning.jg4seasons.auth.PersonalCodeHasher;
+import com.jglearning.jg4seasons.auth.PersonalCodeStore;
 import com.jglearning.jg4seasons.auth.UserRepository;
 import com.jglearning.jg4seasons.infra.persistence.devseed.DevSeed;
 import java.time.Clock;
@@ -43,13 +44,16 @@ class AuthDevSeedTest {
     PersonalCodeHasher hasher;
 
     @Autowired
+    PersonalCodeStore codeStore;
+
+    @Autowired
     ApplicationContext context;
 
     @Autowired
     MockMvcTester mvc;
 
     private AuthDevSeed authDevSeed() {
-        return new AuthDevSeed(academies, users, identities, hasher, clock);
+        return new AuthDevSeed(academies, users, identities, codeStore, clock);
     }
 
     private long demoAcademyId() {

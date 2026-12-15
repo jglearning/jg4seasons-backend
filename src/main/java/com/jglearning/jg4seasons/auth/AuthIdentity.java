@@ -53,6 +53,13 @@ public class AuthIdentity {
     @Column(name = "last_used_at")
     private Instant lastUsedAt;
 
+    /** personal_code: AES-GCM 암호문(ADR 0054, SealedCode). 그 밖·백필 전 행은 null. code_key_version과 늘 함께(V23 CHECK) */
+    @Column(name = "code_cipher", columnDefinition = "varbinary(64)")
+    private byte[] codeCipher;
+
+    @Column(name = "code_key_version", columnDefinition = "tinyint unsigned")
+    private Integer codeKeyVersion;
+
     private static final Pattern HMAC_HEX = Pattern.compile("^[0-9a-f]{64}$");
     private static final Pattern BCRYPT = Pattern.compile("^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$");
 
@@ -63,13 +70,19 @@ public class AuthIdentity {
 
     protected AuthIdentity() {}
 
-    /** @param hashedCode PersonalCodeHasher가 만든 소문자 hex 64자. 평문 개인 코드를 넘기면 IllegalArgumentException(값은 메시지에 넣지 않음) */
-    public static AuthIdentity personalCode(long userId, String hashedCode, Instant issuedAt) {
+    /**
+     * 개인 코드 수단 새 행: 해시와 암호문을 함께 받는다(ADR 0054) — 해시만 있는 행은 앱 경로에서 만들지 않는다. 부르는 곳은 PersonalCodeStore 하나.
+     *
+     * @param hashedCode PersonalCodeHasher가 만든 소문자 hex 64자. 평문 개인 코드를 넘기면 IllegalArgumentException(값은 메시지에 넣지 않음)
+     * @param sealed 같은 코드를 이 학생(userId)으로 암호화한 값
+     */
+    static AuthIdentity personalCode(long userId, String hashedCode, SealedCode sealed, Instant issuedAt) {
         requireHmac(hashedCode);
         AuthIdentity identity = new AuthIdentity();
         identity.userId = userId;
         identity.provider = AuthProvider.PERSONAL_CODE;
         identity.identifier = hashedCode;
+        identity.seal(sealed);
         identity.issuedAt = issuedAt;
         return identity;
     }
@@ -95,17 +108,37 @@ public class AuthIdentity {
     }
 
     /**
-     * 개인 코드 재발급: 저장값을 새 HMAC으로 바꾼다 — 옛 코드는 이 순간부터 찾을 수 없다. 개인 코드 수단이 아니면 IllegalStateException
+     * 개인 코드 재발급: 해시와 암호문을 함께 새 값으로 바꾼다 — 옛 코드는 이 순간부터 찾을 수 없다. 개인 코드 수단이 아니면 IllegalStateException. 부르는 곳은
+     * PersonalCodeStore 하나(ADR 0054)
      *
      * @param hashedCode PersonalCodeHasher가 만든 소문자 hex 64자(아니면 IllegalArgumentException)
      */
-    public void reissuePersonalCode(String hashedCode, Instant issuedAt) {
+    void reissuePersonalCode(String hashedCode, SealedCode sealed, Instant issuedAt) {
         if (provider != AuthProvider.PERSONAL_CODE) {
             throw new IllegalStateException("개인 코드 수단이 아니다: " + provider);
         }
         requireHmac(hashedCode);
+        requireSealed(sealed); // 칸을 바꾸기 전에 — 해시만 바뀐 채로 남지 않게
         this.identifier = hashedCode;
+        seal(sealed);
         this.issuedAt = issuedAt;
+    }
+
+    /** 저장된 암호문. 백필 전 행·개인 코드가 아닌 수단은 비어 있다 */
+    Optional<SealedCode> sealedCode() {
+        return codeCipher == null ? Optional.empty() : Optional.of(new SealedCode(codeCipher, codeKeyVersion));
+    }
+
+    private static void requireSealed(SealedCode sealed) {
+        if (sealed == null) {
+            throw new IllegalArgumentException("개인 코드 암호문이 없다");
+        }
+    }
+
+    private void seal(SealedCode sealed) {
+        requireSealed(sealed);
+        this.codeCipher = sealed.bytes();
+        this.codeKeyVersion = sealed.keyVersion();
     }
 
     public void markUsed(Instant at) {

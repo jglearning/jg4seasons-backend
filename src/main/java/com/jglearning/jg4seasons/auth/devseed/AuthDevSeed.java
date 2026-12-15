@@ -1,10 +1,9 @@
 package com.jglearning.jg4seasons.auth.devseed;
 
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
-import com.jglearning.jg4seasons.auth.AuthIdentity;
 import com.jglearning.jg4seasons.auth.AuthIdentityRepository;
 import com.jglearning.jg4seasons.auth.AuthProvider;
-import com.jglearning.jg4seasons.auth.PersonalCodeHasher;
+import com.jglearning.jg4seasons.auth.PersonalCodeStore;
 import com.jglearning.jg4seasons.auth.User;
 import com.jglearning.jg4seasons.auth.UserRepository;
 import com.jglearning.jg4seasons.auth.UserRole;
@@ -13,8 +12,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 로컬 확인용 개인 코드: 데모 학원(slug demo)의 학생을 id 순으로 1001, 1002, …(학생01 = 1001). DB에는 HMAC만 넣는다 — 로그인 검증과 같은
- * PersonalCodeHasher를 쓴다.
+ * 로컬 확인용 개인 코드: 데모 학원(slug demo)의 학생을 id 순으로 1001, 1002, …(학생01 = 1001). DB에는 HMAC과 암호문만 넣는다 — 앱 쓰기와 같은
+ * PersonalCodeStore를 써서 로컬에서도 반 카드 다시 보기(ADR 0054)가 된다.
  *
  * <p>평문을 공개 저장소에 둔다. 운영 시험(trial)에서도 돌지만 데모 반 가입 코드가 Parameter Store 값이라, 가입 코드를 모르면 이 개인 코드로 들어올
  * 수 없다(ADR-22: 가입 코드 + 개인 코드). 실제 사용 전 운영 DB를 다시 만들어 없앤다. 이미 개인 코드가 있는 학생은 건너뛴다.
@@ -27,19 +26,19 @@ public class AuthDevSeed {
     private final AcademyDirectory academies;
     private final UserRepository users;
     private final AuthIdentityRepository identities;
-    private final PersonalCodeHasher hasher;
+    private final PersonalCodeStore codeStore;
     private final Clock clock;
 
     public AuthDevSeed(
             AcademyDirectory academies,
             UserRepository users,
             AuthIdentityRepository identities,
-            PersonalCodeHasher hasher,
+            PersonalCodeStore codeStore,
             Clock clock) {
         this.academies = academies;
         this.users = users;
         this.identities = identities;
-        this.hasher = hasher;
+        this.codeStore = codeStore;
         this.clock = clock;
     }
 
@@ -58,7 +57,7 @@ public class AuthDevSeed {
                 continue;
             }
             String code = Integer.toString(FIRST_CODE + i);
-            identities.save(AuthIdentity.personalCode(student.getId(), hasher.hash(academyId, code), clock.instant()));
+            codeStore.write(academyId, student.getId(), code, clock.instant());
             inserted++;
         }
         return inserted;
