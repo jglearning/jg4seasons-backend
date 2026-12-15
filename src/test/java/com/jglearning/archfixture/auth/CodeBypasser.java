@@ -18,7 +18,7 @@ public class CodeBypasser {
         return AuthIdentity::personalCode;
     }
 
-    /** 백필용 조건부 UPDATE를 다른 곳에서 부른다 */
+    /** 백필용 조건부 UPDATE를 Backfill 밖에서 부른다 */
     int fill(AuthIdentityRepository identities) {
         return identities.fillCodeCipher(1L, "hash", new byte[0], 1);
     }
