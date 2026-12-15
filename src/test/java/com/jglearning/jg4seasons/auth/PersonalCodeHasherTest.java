@@ -3,6 +3,7 @@ package com.jglearning.jg4seasons.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** 개인 코드 저장값 = HMAC-SHA256(pepper, academyId:code) 소문자 hex(ADR-22). */
@@ -37,6 +38,21 @@ class PersonalCodeHasherTest {
         assertThat(hasher.hash(1, "0423"))
                 .isEqualTo("fb0526bb569c5e66bb6f4c2749e9f3b253b39acbe7a4460d6052e858042f37bd")
                 .isNotEqualTo(hasher.hash(1, "423"));
+    }
+
+    @Test
+    void 학원_해시_표는_0000부터_9999까지_만개다() {
+        // 백필 역산(ADR 0054): HMAC 입력이 academyId:code라 학원마다 표 하나
+        Map<String, String> table = hasher.table(1);
+        assertThat(table).hasSize(10_000);
+        assertThat(table.get(hasher.hash(1, "0423"))).isEqualTo("0423");
+        assertThat(table.get(hasher.hash(1, "0000"))).isEqualTo("0000");
+        assertThat(table.get(hasher.hash(1, "9999"))).isEqualTo("9999");
+    }
+
+    @Test
+    void 다른_학원_해시는_표에_없다() {
+        assertThat(hasher.table(1)).doesNotContainKey(hasher.hash(2, "0423"));
     }
 
     @Test
