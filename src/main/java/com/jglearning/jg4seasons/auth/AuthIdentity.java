@@ -63,6 +63,10 @@ public class AuthIdentity {
     private Integer codeKeyVersion;
 
     private static final Pattern HMAC_HEX = Pattern.compile("^[0-9a-f]{64}$");
+    /** nonce 12 + 태그 16바이트(4자리 평문이면 32) ~ code_cipher VARBINARY(64) */
+    static final int MIN_CIPHER_BYTES = 28;
+
+    static final int MAX_CIPHER_BYTES = 64;
     private static final Pattern BCRYPT = Pattern.compile("^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$");
 
     private static final Pattern NORMALIZED_LOGIN_ID = Pattern.compile("^[a-z0-9._-]{3,30}$");
@@ -131,9 +135,21 @@ public class AuthIdentity {
         return codeCipher == null ? Optional.empty() : Optional.of(new SealedCode(codeCipher, codeKeyVersion));
     }
 
+    /**
+     * 쓰는 순간에만 칸 범위를 본다: nonce + 태그보다 짧거나 VARBINARY(64)를 넘는 암호문, 1~255 밖 키 버전. 읽을 때({@link #sealedCode()})는 보지 않는다 —
+     * 깨진 저장값은 판정이 그 학생만 TAMPERED로 처리한다(반 전체 500 방지).
+     */
     private static void requireSealed(SealedCode sealed) {
         if (sealed == null) {
             throw new IllegalArgumentException("개인 코드 암호문이 없다");
+        }
+        int length = sealed.bytes().length;
+        if (length < MIN_CIPHER_BYTES || length > MAX_CIPHER_BYTES) {
+            throw new IllegalArgumentException("개인 코드 암호문 길이가 칸 범위 밖이다: " + length);
+        }
+        int version = sealed.keyVersion();
+        if (version < PersonalCodeKeyProperties.MIN_VERSION || version > PersonalCodeKeyProperties.MAX_VERSION) {
+            throw new IllegalArgumentException("개인 코드 키 버전이 범위 밖이다: " + version);
         }
     }
 

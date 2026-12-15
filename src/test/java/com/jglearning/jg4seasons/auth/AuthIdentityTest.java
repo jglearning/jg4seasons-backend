@@ -49,13 +49,37 @@ class AuthIdentityTest {
     @Test
     void 재발급은_해시와_암호문을_함께_바꾼다() {
         AuthIdentity identity = AuthIdentity.personalCode(1L, DIGEST, SEALED, NOW);
-        SealedCode next = new SealedCode(new byte[] {1, 2, 3}, 2);
+        SealedCode next = new SealedCode(new byte[40], 3);
 
         identity.reissuePersonalCode("a".repeat(64), next, NOW.plusSeconds(60));
 
         assertThat(identity.identifier()).isEqualTo("a".repeat(64));
         assertThat(identity.sealedCode()).contains(next);
         assertThat(identity.getIssuedAt()).isEqualTo(NOW.plusSeconds(60));
+    }
+
+    @Test
+    void 칸에_들어갈_수_없는_암호문은_쓰는_순간_거부한다() {
+        // nonce 12 + 태그 16 = 28바이트 미만, VARBINARY(64) 초과, 키 버전 1~255 밖(TINYINT UNSIGNED·키 설정 범위)
+        for (SealedCode bad : new SealedCode[] {
+            new SealedCode(new byte[27], 2),
+            new SealedCode(new byte[65], 2),
+            new SealedCode(new byte[32], 0),
+            new SealedCode(new byte[32], 256)
+        }) {
+            assertThatThrownBy(() -> AuthIdentity.personalCode(1L, DIGEST, bad, NOW))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        AuthIdentity identity = AuthIdentity.personalCode(1L, DIGEST, SEALED, NOW);
+        assertThatThrownBy(() -> identity.reissuePersonalCode("a".repeat(64), new SealedCode(new byte[10], 2), NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(identity.identifier()).isEqualTo(DIGEST);
+    }
+
+    @Test
+    void 저장된_값은_검사하지_않고_읽는다() {
+        // 읽기는 막지 않는다: 깨진 값은 판정이 TAMPERED로 그 학생만 null 처리(반 전체 500 방지)
+        assertThat(new SealedCode(new byte[10], 0).keyVersion()).isZero();
     }
 
     @Test
