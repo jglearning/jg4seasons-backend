@@ -24,27 +24,41 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 바꾸지 않는다. 평문 코드는 로그·결과에 없다.
  */
 @Service
-public class PersonalCodeBackfill {
+class PersonalCodeBackfill {
 
     /** @param unresolvedUserIds 해시 표에 없어 채우지 못한 학생 */
-    public record FillResult(int checked, int filled, int changedMeanwhile, List<Long> unresolvedUserIds) {}
+    record FillResult(int checked, int filled, int changedMeanwhile, List<Long> unresolvedUserIds) {
+
+        FillResult {
+            unresolvedUserIds = List.copyOf(unresolvedUserIds);
+        }
+    }
 
     /**
      * @param missingUserIds 암호문 없음
      * @param mismatchedUserIds 풀리지 않음(모르는 키 버전·태그 실패) 또는 HMAC 어긋남
      * @param notActiveVersion 맞지만 활성 키 버전이 아닌 행 수(rewrap 대상, 참고)
      */
-    public record VerifyResult(
-            int total, List<Long> missingUserIds, List<Long> mismatchedUserIds, int notActiveVersion) {
+    record VerifyResult(int total, List<Long> missingUserIds, List<Long> mismatchedUserIds, int notActiveVersion) {
 
         /** 모든 행에 해시와 일치하는 암호문이 있다 */
-        public boolean ok() {
+        VerifyResult {
+            missingUserIds = List.copyOf(missingUserIds);
+            mismatchedUserIds = List.copyOf(mismatchedUserIds);
+        }
+
+        boolean ok() {
             return missingUserIds.isEmpty() && mismatchedUserIds.isEmpty();
         }
     }
 
     /** @param skippedUserIds 풀리지 않거나 HMAC이 어긋나 건너뛴 학생(fill로 고친다) */
-    public record RewrapResult(int rewrapped, int changedMeanwhile, List<Long> skippedUserIds) {}
+    record RewrapResult(int rewrapped, int changedMeanwhile, List<Long> skippedUserIds) {
+
+        RewrapResult {
+            skippedUserIds = List.copyOf(skippedUserIds);
+        }
+    }
 
     private final AcademyRegistry academies;
     private final UserRepository users;
@@ -71,7 +85,7 @@ public class PersonalCodeBackfill {
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    public FillResult fill() {
+    FillResult fill() {
         int checked = 0;
         int filled = 0;
         int changed = 0;
@@ -83,10 +97,10 @@ public class PersonalCodeBackfill {
             changed += one.changedMeanwhile();
             unresolved.addAll(one.unresolvedUserIds());
         }
-        return new FillResult(checked, filled, changed, List.copyOf(unresolved));
+        return new FillResult(checked, filled, changed, unresolved);
     }
 
-    public VerifyResult verify() {
+    VerifyResult verify() {
         int total = 0;
         int notActive = 0;
         List<Long> missing = new ArrayList<>();
@@ -105,10 +119,10 @@ public class PersonalCodeBackfill {
                 }
             }
         }
-        return new VerifyResult(total, List.copyOf(missing), List.copyOf(mismatched), notActive);
+        return new VerifyResult(total, missing, mismatched, notActive);
     }
 
-    public RewrapResult rewrap() {
+    RewrapResult rewrap() {
         int rewrapped = 0;
         int changed = 0;
         List<Long> skipped = new ArrayList<>();
@@ -118,7 +132,7 @@ public class PersonalCodeBackfill {
             changed += one.changedMeanwhile();
             skipped.addAll(one.skippedUserIds());
         }
-        return new RewrapResult(rewrapped, changed, List.copyOf(skipped));
+        return new RewrapResult(rewrapped, changed, skipped);
     }
 
     private FillResult fillAcademy(long academyId) {

@@ -27,6 +27,12 @@ class PersonalCodeReader {
     /** code와 problem 중 하나만 있다 */
     record Reading(String code, Problem problem) {
 
+        Reading {
+            if ((code == null) == (problem == null)) {
+                throw new IllegalArgumentException("Reading은 코드와 실패 이유 중 하나만 가진다"); // 값은 넣지 않음
+            }
+        }
+
         static Reading ok(String code) {
             return new Reading(code, null);
         }
