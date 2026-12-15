@@ -203,12 +203,31 @@ class PersonalCodeCardsTest {
         assertThat(result).hasStatusOk();
         assertThat(read(result, "$.items[*].personalCode"))
                 .isEqualTo(java.util.Arrays.asList("1111", null, null, null, null, null));
+        String prefix = "academyId=" + academyId + " studentId=";
         assertThat(output.getOut())
-                .contains("studentId=" + hashOnly.studentId() + " reason=MISSING")
-                .contains("studentId=" + hashChanged.studentId() + " reason=HASH_MISMATCH")
-                .contains("studentId=" + tampered.studentId() + " reason=TAMPERED")
-                .contains("studentId=" + unknownVersion.studentId() + " reason=UNKNOWN_KEY_VERSION")
-                .contains("studentId=" + noIdentity + " reason=NO_IDENTITY");
+                .contains(prefix + hashOnly.studentId() + " reason=MISSING")
+                .contains(prefix + hashChanged.studentId() + " reason=HASH_MISMATCH")
+                .contains(prefix + tampered.studentId() + " reason=TAMPERED")
+                .contains(prefix + unknownVersion.studentId() + " reason=UNKNOWN_KEY_VERSION")
+                .contains(prefix + noIdentity + " reason=NO_IDENTITY");
+        // 키 설정 문제로 보이는 이유(TAMPERED·UNKNOWN_KEY_VERSION)는 요청당 ERROR 한 줄로 따로 알린다(리뷰 2)
+        assertThat(output.getOut())
+                .containsPattern("ERROR.*personal code view: academyId=" + academyId
+                        + " unreadable=5 of 6 .*TAMPERED=1.*UNKNOWN_KEY_VERSION=1");
+        // 복호화에 성공한 평문(HASH_MISMATCH의 3333 포함)이 어느 로그 줄에도 없다
+        List<String> viewLines = output.getOut()
+                .lines()
+                .filter(line -> line.contains("personal code view"))
+                // 시각·스레드·id 숫자가 우연히 겹치지 않게 메시지만, id 값은 빼고 본다
+                .map(line -> line.substring(line.indexOf("personal code view")).replaceAll("\\w+Id=\\d+", ""))
+                .toList();
+        assertThat(viewLines).hasSizeGreaterThanOrEqualTo(6);
+        assertThat(viewLines)
+                .noneMatch(line -> line.contains("1111")
+                        || line.contains("2222")
+                        || line.contains("3333")
+                        || line.contains("4444")
+                        || line.contains("5555"));
         assertThat(fine.studentId()).isPositive();
     }
 

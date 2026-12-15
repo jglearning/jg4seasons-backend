@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -75,18 +76,36 @@ public class PersonalCodeStore {
         identities
                 .findByUserIdInAndProvider(userIds, AuthProvider.PERSONAL_CODE)
                 .forEach(row -> rows.put(row.getUserId(), row));
+        Map<String, Integer> unreadable = new TreeMap<>();
         for (Long userId : userIds) {
             AuthIdentity row = rows.get(userId);
             if (row == null) {
-                log.warn("personal code view: studentId={} reason=NO_IDENTITY", userId);
+                log.warn("personal code view: academyId={} studentId={} reason=NO_IDENTITY", academyId, userId);
+                unreadable.merge("NO_IDENTITY", 1, Integer::sum);
                 continue;
             }
             PersonalCodeReader.Reading reading = reader.read(academyId, row);
             if (reading.readable()) {
                 codes.put(userId, reading.code());
             } else {
-                log.warn("personal code view: studentId={} reason={}", userId, reading.problem());
+                log.warn(
+                        "personal code view: academyId={} studentId={} reason={}",
+                        academyId,
+                        userId,
+                        reading.problem());
+                unreadable.merge(reading.problem().name(), 1, Integer::sum);
             }
+        }
+        // 태그 실패·모르는 키 버전은 데이터보다 키 설정 문제일 가능성이 크다. 화면은 "그 학생만 재발급"으로 안내하니
+        // 반 전원이 이렇게 나오면 운영자가 먼저 알아채도록 요청당 한 줄 ERROR(ADR 0054)
+        if (unreadable.containsKey(PersonalCodeReader.Problem.TAMPERED.name())
+                || unreadable.containsKey(PersonalCodeReader.Problem.UNKNOWN_KEY_VERSION.name())) {
+            log.error(
+                    "personal code view: academyId={} unreadable={} of {} {} - check personal code key settings",
+                    academyId,
+                    userIds.size() - codes.size(),
+                    userIds.size(),
+                    unreadable);
         }
         return codes;
     }
