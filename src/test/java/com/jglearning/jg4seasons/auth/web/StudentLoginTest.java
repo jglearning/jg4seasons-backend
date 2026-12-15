@@ -6,9 +6,8 @@ import com.jayway.jsonpath.JsonPath;
 import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
-import com.jglearning.jg4seasons.auth.AuthIdentity;
 import com.jglearning.jg4seasons.auth.AuthIdentityRepository;
-import com.jglearning.jg4seasons.auth.PersonalCodeHasher;
+import com.jglearning.jg4seasons.auth.PersonalCodeStore;
 import com.jglearning.jg4seasons.auth.api.LoginAlerts;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
@@ -52,7 +51,7 @@ class StudentLoginTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    PersonalCodeHasher hasher;
+    PersonalCodeStore codeStore;
 
     @Autowired
     AuthIdentityRepository identities;
@@ -92,7 +91,7 @@ class StudentLoginTest {
     private long enrolledStudent(String name, String personalCode, long inClass) {
         long id = data.student(academyId, name);
         data.enroll(inClass, id);
-        identities.save(AuthIdentity.personalCode(id, hasher.hash(academyId, personalCode), Instant.now(clock)));
+        codeStore.write(academyId, id, personalCode, Instant.now(clock));
         return id;
     }
 

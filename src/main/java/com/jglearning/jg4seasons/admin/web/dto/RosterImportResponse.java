@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 /**
- * 5.5 명단 가져오기 결과(ADR 0036). classes는 요청 순서, 반마다 이번에 만든 학생과 개인 코드 평문(이 응답에서만 — 카드 인쇄용, 다시 볼 수 없음).
+ * 5.5 명단 가져오기 결과(ADR 0036). classes는 요청 순서, 반마다 이번에 만든 학생과 개인 코드 평문(카드 인쇄용, 다시 보기는 반 카드 보기 — ADR 0054).
  */
 public record RosterImportResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "요청 순서")

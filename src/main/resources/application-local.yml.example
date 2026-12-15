@@ -19,6 +19,9 @@ jg4seasons:
     # 로컬 전용 값(비밀 아님). 운영은 환경 변수 JG4SEASONS_PERSONAL_CODE_PEPPER·JG4SEASONS_JWT_SECRET
     personal-code-pepper: ${JG4SEASONS_PERSONAL_CODE_PEPPER:local-only-pepper-0123456789abcdef}
     jwt-secret: ${JG4SEASONS_JWT_SECRET:local-only-jwt-secret-0123456789abcdef}
+    # 개인 코드 암호화 키(ADR 0054, 로컬 전용 값). 운영은 JG4SEASONS_PERSONAL_CODE_KEY_1
+    personal-code-keys:
+      "[1]": ${JG4SEASONS_PERSONAL_CODE_KEY_1:bG9jYWwtcGVyc29uYWwtY29kZS1rZXktdjEtMDEyMzQ=}
     # 로컬은 http라 Secure 쿠키를 끈다
     cookie-secure: false
   # 로컬 운영자 계정(ADR 0032, 비밀 아님). 운영자가 한 명도 없을 때만 만든다. 운영은 환경 변수 INITIAL_OPERATOR_*

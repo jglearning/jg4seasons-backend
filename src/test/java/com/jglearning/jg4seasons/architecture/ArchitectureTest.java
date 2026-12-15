@@ -47,6 +47,13 @@ class ArchitectureTest {
     static final ArchRule 진도표_쓰기는_TeacherScope만_부른다 = ArchitectureRules.classSchedulesOnlyThroughTeacherScope(BASE);
 
     @ArchTest
+    static final ArchRule 개인_코드_쓰기는_PersonalCodeStore만_부른다 = ArchitectureRules.personalCodeWritesOnlyThroughStore(BASE);
+
+    @ArchTest
+    static final ArchRule 개인_코드_암호문_조건부_UPDATE는_PersonalCodeBackfill만_부른다 =
+            ArchitectureRules.personalCodeCipherUpdatesOnlyThroughBackfill(BASE);
+
+    @ArchTest
     static final ArchRule 미리보기_소속_쓰기는_PreviewStudentService만_부른다 =
             ArchitectureRules.classPreviewsOnlyThroughPreviewStudentService(BASE);
 

@@ -384,6 +384,53 @@ final class ArchitectureRules {
     }
 
     /**
+     * 개인 코드 수단 만들기·재발급({base}.auth.AuthIdentity의 personalCode·reissuePersonalCode)은 {base}.auth.PersonalCodeStore만 부른다. Store가
+     * 해시와 암호문을 한 번에 쓰므로, 다른 곳이 엔티티를 직접 바꾸면 해시와 암호문이 어긋날 길이 생긴다(ADR 0054). 두 메서드는 패키지 전용이라 auth 밖은 컴파일이
+     * 막고, 이 규칙은 auth 안을 막는다
+     */
+    static ArchRule personalCodeWritesOnlyThroughStore(String basePackage) {
+        String identity = basePackage + ".auth.AuthIdentity";
+        return noClasses()
+                .that()
+                .doNotHaveFullyQualifiedName(basePackage + ".auth.PersonalCodeStore")
+                .and()
+                .doNotHaveFullyQualifiedName(identity)
+                .should()
+                .accessTargetWhere(methodOf(identity, "AuthIdentity의 개인 코드 쓰기", "personalCode", "reissuePersonalCode"))
+                .because("개인 코드는 PersonalCodeStore가 해시와 암호문을 함께 쓴다(ADR 0054)")
+                .allowEmptyShould(true);
+    }
+
+    /**
+     * 백필용 조건부 UPDATE(AuthIdentityRepository.fillCodeCipher·rewrapCodeCipher)는 {base}.auth.PersonalCodeBackfill만 부른다. 이 둘은 엔티티를
+     * 거치지 않고 암호문 칸을 바꾸므로 다른 곳이 부르면 해시와 맞지 않는 암호문이 들어갈 수 있다(ADR 0054)
+     */
+    static ArchRule personalCodeCipherUpdatesOnlyThroughBackfill(String basePackage) {
+        String repository = basePackage + ".auth.AuthIdentityRepository";
+        return noClasses()
+                .that()
+                .doNotHaveFullyQualifiedName(basePackage + ".auth.PersonalCodeBackfill")
+                .and()
+                .doNotHaveFullyQualifiedName(repository)
+                .should()
+                .accessTargetWhere(methodOf(repository, "개인 코드 암호문 조건부 UPDATE", "fillCodeCipher", "rewrapCodeCipher"))
+                .because("암호문 칸만 바꾸는 UPDATE는 백필 실행기의 일이다(ADR 0054)")
+                .allowEmptyShould(true);
+    }
+
+    /** owner의 이름이 names 중 하나인 메서드에 닿는 접근: 호출과 메서드 참조 모두(callMethodWhere는 참조를 못 본다) */
+    private static com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaAccess<?>>
+            methodOf(String owner, String description, String... names) {
+        java.util.Set<String> targets = java.util.Set.of(names);
+        return new com.tngtech.archunit.base.DescribedPredicate<>(description) {
+            @Override
+            public boolean test(com.tngtech.archunit.core.domain.JavaAccess<?> access) {
+                return access.getTargetOwner().getFullName().equals(owner) && targets.contains(access.getName());
+            }
+        };
+    }
+
+    /**
      * 반 미리보기 소속 api(ClassPreviews — 학원 범위만 보고 담당 반·반 상태·학생 역할은 모른다)는 clazz 밖에서 {base}.teacher.PreviewStudentService만
      * 참조한다. 다른 곳이 실제 학생 id를 붙이면 그 학생에게 회차가 전부 열린다(ADR 0047)
      */

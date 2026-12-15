@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component;
 class PersonalCodeGenerator {
 
     static final int MAX_TRIES = 20;
-    private static final int BOUND = 10_000;
+    /** 0000~9999. 백필 역산 표(PersonalCodeHasher.table)도 같은 범위 */
+    static final int BOUND = 10_000;
 
     private final RandomGenerator random;
 

@@ -70,6 +70,11 @@ jg4seasons:
     # 비밀값은 환경 변수로만. 비어 있거나 32바이트 미만이면 서버가 뜨지 않는다(AuthProperties)
     personal-code-pepper: ${JG4SEASONS_PERSONAL_CODE_PEPPER:}
     jwt-secret: ${JG4SEASONS_JWT_SECRET:}
+    # 개인 코드 암호화 키(ADR 0054): 버전 → base64 32바이트, pepper와 다른 값. 비어 있으면 서버가 뜨지 않는다(PersonalCodeKeyProperties).
+    # 키를 교체하려면 여기에 새 버전 자리를 더해 배포 → 활성 버전 변경 → rewrap → verify → 옛 자리 삭제
+    personal-code-keys:
+      "[1]": ${JG4SEASONS_PERSONAL_CODE_KEY_1:}
+    personal-code-key-active: ${JG4SEASONS_PERSONAL_CODE_KEY_ACTIVE:1}
     # 운영 프록시가 클라이언트 IP를 넣는 헤더. 비우면 연결 주소만 믿는다
     client-ip-header: ${JG4SEASONS_CLIENT_IP_HEADER:}
     # 개인 코드 (반, IP) 실패 한도. 교실 하나가 IP 하나라 한 반이 같이 센다. 한꺼번에 입장하는 행사 때만 늘리고 되돌린다

@@ -37,6 +37,11 @@ class ApplicationYamlTest {
         assertThat(yaml.getProperty("jg4seasons.auth.personal-code-pepper"))
                 .isEqualTo("${JG4SEASONS_PERSONAL_CODE_PEPPER:}");
         assertThat(yaml.getProperty("jg4seasons.auth.jwt-secret")).isEqualTo("${JG4SEASONS_JWT_SECRET:}");
+        // 개인 코드 암호화 키(ADR 0054). 이름은 운영 파라미터 저장소와 deploy.sh REQUIRED_PARAMS에 묶여 있다
+        assertThat(yaml.getProperty("jg4seasons.auth.personal-code-keys[1]"))
+                .isEqualTo("${JG4SEASONS_PERSONAL_CODE_KEY_1:}");
+        assertThat(yaml.getProperty("jg4seasons.auth.personal-code-key-active"))
+                .isEqualTo("${JG4SEASONS_PERSONAL_CODE_KEY_ACTIVE:1}");
     }
 
     @Test

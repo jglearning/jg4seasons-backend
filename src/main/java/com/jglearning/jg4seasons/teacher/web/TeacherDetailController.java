@@ -12,6 +12,7 @@ import com.jglearning.jg4seasons.teacher.web.dto.SessionListResponse;
 import com.jglearning.jg4seasons.teacher.web.dto.SessionUpdateRequest;
 import com.jglearning.jg4seasons.teacher.web.dto.StudentDetailResponse;
 import com.jglearning.jg4seasons.teacher.web.dto.TeacherLessonDetailResponse;
+import com.jglearning.jg4seasons.teacher.web.dto.TeacherPersonalCodeCardsResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.annotation.security.RolesAllowed;
@@ -133,9 +134,21 @@ public class TeacherDetailController {
     }
 
     @Operation(
+            summary = "반 개인 코드 카드 보기",
+            description = "카드 다시 인쇄용. 교사는 진행 중 담당 반, 관리자는 학원 안 반(상태 무관) — 그 밖(다른 학원·담당 아님·끝난 반)은 404, 요청한 교사가"
+                    + " 비활성화됐으면 401. 그 반 지금 소속 학생(퇴원·이동한 학생 빠짐), 이름 순(같으면 id 순). 지금 개인 코드 평문을 다시 보여 준다 —"
+                    + " 재발급하지 않으므로 로그인은 그대로. personalCode가 null이면 그 학생은 다시 볼 수 없다(카드에서 빼고 한 명 재발급). 조회마다"
+                    + " 감사 로그(번호 없음). 응답은 캐시하지 않는다(Cache-Control no-store)")
+    @GetMapping("/api/v1/teacher/classes/{classId}/students/personal-codes")
+    public TeacherPersonalCodeCardsResponse listTeacherClassPersonalCodes(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long classId) {
+        return students.personalCodes(Principals.academyId(jwt), Principals.userId(jwt), classId);
+    }
+
+    @Operation(
             summary = "개인 코드 재발급",
             description = "교사는 담당 반에 지금 소속인 학생만, 관리자는 학원 안 어느 반이든 지금 소속인 학생 — 그 밖(다른 학원·담당 아님·퇴원·반 없음)은 404."
-                    + " 새 코드(숫자 4자리, 0으로 시작 가능) 평문은 이 응답에서만(다시 볼 수 없음). 옛 코드는 바로 무효, 그 학생의 refresh는 모두 끊긴다"
+                    + " 새 코드(숫자 4자리, 0으로 시작 가능) 평문(다시 보기는 반 카드 보기). 옛 코드는 바로 무효, 그 학생의 refresh는 모두 끊긴다"
                     + "(남은 access는 최대 30분). 감사 로그. 요청한 교사가 비활성화됐으면 401. X-CSRF 필요. 본문(선택) personalCode로 새 번호를"
                     + " 정할 수 있다(숫자 4자리, 본문·칸이 없거나 빈 문자열이면 무작위): 학원에서 이미 쓰는 번호(그 학생의 지금 번호 포함)는 409"
                     + " PERSONAL_CODE_TAKEN, 아무것도 바뀌지 않는다. 담당 범위 404가 409보다 먼저. 감사 detail에 chosen: true(번호 없음)")

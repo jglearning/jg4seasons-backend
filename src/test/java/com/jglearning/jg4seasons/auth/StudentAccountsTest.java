@@ -54,6 +54,9 @@ class StudentAccountsTest {
     RefreshTokenService refreshTokens;
 
     @Autowired
+    PersonalCodeStore codeStore;
+
+    @Autowired
     MutableClock clock;
 
     @Autowired
@@ -170,6 +173,7 @@ class StudentAccountsTest {
                 hasher,
                 refreshTokens,
                 new PersonalCodeGenerator(PersonalCodeGeneratorTest.fixed(1111, 1111, 2222)),
+                codeStore,
                 clock);
 
         List<IssuedCode> issued =
@@ -186,6 +190,7 @@ class StudentAccountsTest {
                 hasher,
                 refreshTokens,
                 new PersonalCodeGenerator(PersonalCodeGeneratorTest.fixed(3333, 3333, 4444)),
+                codeStore,
                 clock);
         service.create(academyId, List.of(new NewStudent("가", null, null)));
 
@@ -204,6 +209,7 @@ class StudentAccountsTest {
                 hasher,
                 refreshTokens,
                 new PersonalCodeGenerator(PersonalCodeGeneratorTest.fixed(5555)),
+                codeStore,
                 clock);
         service.create(other, List.of(new NewStudent("가", null, null)));
 
@@ -220,6 +226,7 @@ class StudentAccountsTest {
                 hasher,
                 refreshTokens,
                 new PersonalCodeGenerator(PersonalCodeGeneratorTest.fixed(codes)),
+                codeStore,
                 clock);
     }
 
@@ -467,6 +474,7 @@ class StudentAccountsTest {
                 hasher,
                 refreshTokens,
                 new PersonalCodeGenerator(PersonalCodeGeneratorTest.fixed(1111, 2222)),
+                codeStore,
                 clock);
         List<IssuedCode> before =
                 first.create(academyId, List.of(new NewStudent("가", null, null), new NewStudent("나", null, null)));
@@ -476,6 +484,7 @@ class StudentAccountsTest {
                 hasher,
                 refreshTokens,
                 new PersonalCodeGenerator(PersonalCodeGeneratorTest.fixed(2222, 3333, 1111, 4444)),
+                codeStore,
                 clock);
 
         List<IssuedCode> after = again.regenerate(

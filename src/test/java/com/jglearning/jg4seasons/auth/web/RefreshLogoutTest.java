@@ -6,9 +6,8 @@ import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
-import com.jglearning.jg4seasons.auth.AuthIdentity;
 import com.jglearning.jg4seasons.auth.AuthIdentityRepository;
-import com.jglearning.jg4seasons.auth.PersonalCodeHasher;
+import com.jglearning.jg4seasons.auth.PersonalCodeStore;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Duration;
@@ -43,7 +42,7 @@ class RefreshLogoutTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    PersonalCodeHasher hasher;
+    PersonalCodeStore codeStore;
 
     @Autowired
     AuthIdentityRepository identities;
@@ -67,7 +66,7 @@ class RefreshLogoutTest {
         long classId = data.clazz(academyId, "L2-B1", "A반", accessCode, "active");
         studentId = data.student(academyId, "김학생");
         data.enroll(classId, studentId);
-        identities.save(AuthIdentity.personalCode(studentId, hasher.hash(academyId, "3817"), clock.instant()));
+        codeStore.write(academyId, studentId, "3817", clock.instant());
         MvcTestResult login = mvc.post()
                 .uri("/api/v1/auth/student/login")
                 .contentType(MediaType.APPLICATION_JSON)

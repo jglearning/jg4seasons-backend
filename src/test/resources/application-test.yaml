@@ -15,6 +15,11 @@ jg4seasons:
     # 테스트 전용 값(비밀 아님). 운영 값은 환경 변수로만 넣는다
     personal-code-pepper: test-pepper-0123456789abcdef0123456789
     jwt-secret: test-jwt-secret-0123456789abcdef0123
+    # 개인 코드 암호화 키 두 버전, 활성 2 — 버전 1은 rewrap 테스트의 옛 키 역할(테스트 안에서 설정을 바꾸지 않게, 컨텍스트 하나)
+    personal-code-keys:
+      "[1]": dGVzdC1wZXJzb25hbC1jb2RlLWtleS12MS0wMTIzNDU=
+      "[2]": dGVzdC1wZXJzb25hbC1jb2RlLWtleS12Mi0wMTIzNDU=
+    personal-code-key-active: 2
   # 사진 저장소는 테스트 설정(TestPhotoStorageConfiguration)의 메모리 구현
   # 프리토킹 임시 키는 테스트 설정(TestRealtimeIssuerConfiguration)의 가짜 — 외부 호출 0
   talk:

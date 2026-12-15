@@ -23,7 +23,7 @@ readonly PARAM_PATH=/jg4seasons/prod/
 readonly READY_TIMEOUT_SECONDS="${READY_TIMEOUT_SECONDS:-180}"
 # 운영에 꼭 있어야 하는 값(없으면 앱이 뜨지 않는다 — 배포 전에 알린다).
 # INITIAL_*(첫 학원·관리자)는 학원이 생긴 뒤에는 없어도 된다.
-readonly REQUIRED_PARAMS=(DB_URL DB_USERNAME DB_PASSWORD JG4SEASONS_PERSONAL_CODE_PEPPER JG4SEASONS_JWT_SECRET)
+readonly REQUIRED_PARAMS=(DB_URL DB_USERNAME DB_PASSWORD JG4SEASONS_PERSONAL_CODE_PEPPER JG4SEASONS_JWT_SECRET JG4SEASONS_PERSONAL_CODE_KEY_1)
 # 운영 프로파일(prod)은 compose.yaml이 고정한다. 파라미터로 바꿔치기하지 못하게 거부한다.
 # 시험 데이터(trial)는 SPRING_PROFILES_INCLUDE=trial 파라미터로만 켠다(다른 값은 거부 — write_app_env).
 readonly FORBIDDEN_PARAMS=(SPRING_PROFILES_ACTIVE)

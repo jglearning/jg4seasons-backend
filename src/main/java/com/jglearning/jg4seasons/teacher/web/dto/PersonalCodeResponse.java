@@ -2,7 +2,7 @@ package com.jglearning.jg4seasons.teacher.web.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/** 4.8 개인 코드 재발급 결과. 평문은 이 응답에서만, 다시 볼 수 없다(ADR-22). */
+/** 4.8 개인 코드 재발급 결과. 평문(ADR-22). 다시 보기는 반 카드 보기(ADR 0054). */
 public record PersonalCodeResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long studentId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,

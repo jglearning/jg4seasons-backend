@@ -4,6 +4,7 @@ import com.jglearning.jg4seasons.auth.api.AcademyStudents;
 import com.jglearning.jg4seasons.auth.api.AccountStatus;
 import com.jglearning.jg4seasons.auth.api.IssuedCode;
 import com.jglearning.jg4seasons.auth.api.NewStudent;
+import com.jglearning.jg4seasons.auth.api.PersonalCodeCard;
 import com.jglearning.jg4seasons.auth.api.PersonalCodes;
 import com.jglearning.jg4seasons.auth.api.StudentAccount;
 import com.jglearning.jg4seasons.auth.api.StudentAccounts;
@@ -36,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>코드 고르기: 한 묶음에서 이미 낸 코드와 묶음 학생들의 옛 코드, 그 학원에서 지금 쓰는 코드(HMAC으로 확인)를 피한다 — 옛 코드가 같은 묶음의 다른 학생에게
  * 넘어가면 새어 나간 옛 코드로 그 학생 계정에 들어갈 수 있다. 등록 때 지정한 코드(ADR 0050)는 무작위 발급 전에 학원 사용 여부를 확인하고 무작위가 피하게
- * 예약한다. refresh 끊기(killAllOf)는 영속성 컨텍스트를 비우므로 엔티티 변경을 다 끝낸 뒤 마지막에 부른다.
+ * 예약한다. 해시·암호문 쓰기는 모두 PersonalCodeStore.write(ADR 0054). refresh 끊기(killAllOf)는 영속성 컨텍스트를 비우므로 엔티티 변경을 다 끝낸 뒤 마지막에 부른다.
  */
 @Service
 @Transactional
@@ -51,6 +52,7 @@ class StudentAccountService implements StudentAccounts {
     private final PersonalCodeHasher hasher;
     private final RefreshTokenService refreshTokens;
     private final PersonalCodeGenerator generator;
+    private final PersonalCodeStore codeStore;
     private final Clock clock;
 
     StudentAccountService(
@@ -59,12 +61,14 @@ class StudentAccountService implements StudentAccounts {
             PersonalCodeHasher hasher,
             RefreshTokenService refreshTokens,
             PersonalCodeGenerator generator,
+            PersonalCodeStore codeStore,
             Clock clock) {
         this.users = users;
         this.identities = identities;
         this.hasher = hasher;
         this.refreshTokens = refreshTokens;
         this.generator = generator;
+        this.codeStore = codeStore;
         this.clock = clock;
     }
 
@@ -105,7 +109,7 @@ class StudentAccountService implements StudentAccounts {
         for (NewStudent student : cleaned) {
             User user = users.save(User.student(academyId, student.name(), student.school(), student.grade()));
             String code = student.personalCode() != null ? student.personalCode() : picker.next();
-            identities.save(AuthIdentity.personalCode(user.getId(), hasher.hash(academyId, code), now));
+            codeStore.write(academyId, user.getId(), code, now);
             issued.add(new IssuedCode(user.getId(), user.getName(), code));
         }
         return issued;
@@ -129,13 +133,7 @@ class StudentAccountService implements StudentAccounts {
         List<IssuedCode> issued = new ArrayList<>(studentIds.size());
         for (Long id : studentIds) {
             String code = picker.next();
-            String hash = hasher.hash(academyId, code);
-            AuthIdentity identity = codes.get(id);
-            if (identity == null) {
-                identities.save(AuthIdentity.personalCode(id, hash, now));
-            } else {
-                identity.reissuePersonalCode(hash, now);
-            }
+            codeStore.write(academyId, id, code, now);
             issued.add(new IssuedCode(id, found.get(id).getName(), code));
         }
         // 마지막에: killAllOf는 flush 뒤 영속성 컨텍스트를 비운다
@@ -154,13 +152,7 @@ class StudentAccountService implements StudentAccounts {
         if (identities.existsByProviderAndIdentifier(AuthProvider.PERSONAL_CODE, hash)) {
             throw new ApiException(AuthErrorCode.PERSONAL_CODE_TAKEN, "이미 쓰고 있는 개인 코드예요. 다른 번호를 골라 주세요");
         }
-        Optional<AuthIdentity> identity = identities.findByUserIdAndProvider(studentId, AuthProvider.PERSONAL_CODE);
-        Instant now = issuedAt();
-        if (identity.isPresent()) {
-            identity.get().reissuePersonalCode(hash, now);
-        } else {
-            identities.save(AuthIdentity.personalCode(studentId, hash, now));
-        }
+        codeStore.write(academyId, studentId, personalCode, issuedAt());
         IssuedCode issued = new IssuedCode(studentId, user.getName(), personalCode);
         refreshTokens.killAllOf(studentId); // 마지막에(영속성 컨텍스트를 비운다)
         return issued;
@@ -173,6 +165,20 @@ class StudentAccountService implements StudentAccounts {
                 .filter(StudentAccountService::isStudent)
                 .orElseThrow(StudentAccountService::notFound);
         return toAccount(user, identities.findByUserIdAndProvider(user.getId(), AuthProvider.PERSONAL_CODE));
+    }
+
+    @Override
+    public List<PersonalCodeCard> personalCodes(long academyId, Collection<Long> studentIds) {
+        if (studentIds.isEmpty()) {
+            return List.of();
+        }
+        List<User> found =
+                users.findByAcademyIdAndRoleAndIdInOrderByNameAscIdAsc(academyId, UserRole.STUDENT, studentIds);
+        Map<Long, String> codes =
+                codeStore.readAll(academyId, found.stream().map(User::getId).toList());
+        return found.stream()
+                .map(u -> new PersonalCodeCard(u.getId(), u.getName(), codes.get(u.getId())))
+                .toList();
     }
 
     @Override

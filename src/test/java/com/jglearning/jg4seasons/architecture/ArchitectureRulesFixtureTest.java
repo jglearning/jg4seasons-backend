@@ -315,6 +315,44 @@ class ArchitectureRulesFixtureTest {
                 .isFalse();
     }
 
+    // 개인 코드 쓰기(ADR 0054)
+
+    @Test
+    void PersonalCodeStore_밖에서_개인_코드를_쓰면_잡는다() {
+        assertThat(violationDetails(
+                        ArchitectureRules.personalCodeWritesOnlyThroughStore(FIXTURE_BASE),
+                        com.jglearning.archfixture.auth.CodeBypasser.class,
+                        com.jglearning.archfixture.auth.AuthIdentity.class))
+                .hasSize(3); // 호출 둘 + 메서드 참조 하나
+    }
+
+    @Test
+    void PersonalCodeBackfill_밖에서_암호문_조건부_UPDATE를_부르면_잡는다() {
+        assertThat(violationDetails(
+                        ArchitectureRules.personalCodeCipherUpdatesOnlyThroughBackfill(FIXTURE_BASE),
+                        com.jglearning.archfixture.auth.CodeBypasser.class,
+                        com.jglearning.archfixture.auth.AuthIdentityRepository.class))
+                .hasSize(1);
+    }
+
+    @Test
+    void PersonalCodeBackfill은_암호문_조건부_UPDATE를_부를_수_있다() {
+        assertThat(violates(
+                        ArchitectureRules.personalCodeCipherUpdatesOnlyThroughBackfill(FIXTURE_BASE),
+                        com.jglearning.archfixture.auth.PersonalCodeBackfill.class,
+                        com.jglearning.archfixture.auth.AuthIdentityRepository.class))
+                .isFalse();
+    }
+
+    @Test
+    void PersonalCodeStore는_개인_코드를_쓸_수_있다() {
+        assertThat(violates(
+                        ArchitectureRules.personalCodeWritesOnlyThroughStore(FIXTURE_BASE),
+                        com.jglearning.archfixture.auth.PersonalCodeStore.class,
+                        com.jglearning.archfixture.auth.AuthIdentity.class))
+                .isFalse();
+    }
+
     // 미리보기 쓰기
 
     @Test

@@ -26,6 +26,9 @@ class AuthIdentityRepositoryTest {
     PersonalCodeHasher hasher;
 
     @Autowired
+    PersonalCodeStore codeStore;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -37,7 +40,7 @@ class AuthIdentityRepositoryTest {
         long academyId = data.academy("테스트 학원");
         long studentId = data.student(academyId, "학생");
         String identifier = hasher.hash(academyId, "3817");
-        identities.save(AuthIdentity.personalCode(studentId, identifier, Instant.parse("2026-11-04T00:00:00Z")));
+        codeStore.write(academyId, studentId, "3817", Instant.parse("2026-11-04T00:00:00Z"));
 
         assertThat(identities.findByProviderAndIdentifier(AuthProvider.PERSONAL_CODE, identifier))
                 .hasValueSatisfying(found -> assertThat(found.getUserId()).isEqualTo(studentId));
