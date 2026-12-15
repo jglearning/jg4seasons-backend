@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 재발급·한 명 재발급·로컬 개발 시드가 모두 이 메서드를 부른다 — 해시만 바뀌어 암호문과 어긋나는 길을 남기지 않으려고(어긋나면 반 카드에 옛 번호가 찍힌다).
  *
  * <p>학원 안 고유 확인·무작위 고르기·refresh 끊기는 부르는 쪽 일이다. auth 밖 모듈은 모듈 규칙상 이 클래스를 부를 수 없고, public인 이유는 같은 모듈의
- * 하위 패키지(devseed)가 부르기 때문이다. auth 안에서도 {@link AuthIdentity}의 개인 코드 생성·재발급은 여기서만 부른다(PersonalCodeWritePathTest).
+ * 하위 패키지(devseed)가 부르기 때문이다. auth 안에서도 {@link AuthIdentity}의 개인 코드 생성·재발급은 여기서만 부른다(ArchitectureTest.개인_코드_쓰기는_PersonalCodeStore만_부른다).
  */
 @Component
 public class PersonalCodeStore {

@@ -315,6 +315,26 @@ class ArchitectureRulesFixtureTest {
                 .isFalse();
     }
 
+    // 개인 코드 쓰기(ADR 0054)
+
+    @Test
+    void PersonalCodeStore_밖에서_개인_코드를_쓰면_잡는다() {
+        assertThat(violationDetails(
+                        ArchitectureRules.personalCodeWritesOnlyThroughStore(FIXTURE_BASE),
+                        com.jglearning.archfixture.auth.CodeBypasser.class,
+                        com.jglearning.archfixture.auth.AuthIdentity.class))
+                .hasSize(2);
+    }
+
+    @Test
+    void PersonalCodeStore는_개인_코드를_쓸_수_있다() {
+        assertThat(violates(
+                        ArchitectureRules.personalCodeWritesOnlyThroughStore(FIXTURE_BASE),
+                        com.jglearning.archfixture.auth.PersonalCodeStore.class,
+                        com.jglearning.archfixture.auth.AuthIdentity.class))
+                .isFalse();
+    }
+
     // 미리보기 쓰기
 
     @Test
