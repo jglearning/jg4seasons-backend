@@ -35,6 +35,9 @@ class StaffAccountsTest {
     StaffAccounts accounts;
 
     @Autowired
+    jakarta.persistence.EntityManager em;
+
+    @Autowired
     RefreshTokenService refreshTokens;
 
     @Autowired
@@ -162,6 +165,7 @@ class StaffAccountsTest {
         jdbc.update(
                 "update auth_identity set failed_attempts = 5, locked_until = '2099-01-01' where user_id = ?",
                 teacher.id());
+        em.clear(); // 만들 때 캐시된 엔티티 대신 DB 값을 읽게(AuthIdentity는 바뀐 칸만 UPDATE — 운영 요청은 늘 새로 읽는다)
 
         accounts.change(academyId, adminId, teacher.id(), StaffChange.password("new-password-2"));
 
