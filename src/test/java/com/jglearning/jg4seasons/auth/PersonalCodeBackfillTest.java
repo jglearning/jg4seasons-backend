@@ -105,10 +105,14 @@ class PersonalCodeBackfillTest {
         jdbc.update(
                 "update auth_identity set code_key_version = 9 where user_id = ? and provider = 'personal_code'", b);
 
-        backfill.fill();
+        PersonalCodeBackfill.FillResult result = backfill.fill();
 
         assertThat(codeOf(a)).isEqualTo("1111");
         assertThat(codeOf(b)).isEqualTo("2222");
+        // 첫 fill에서는 MISSING만 나와야 정상: 이유별 건수로 키 설정 문제를 드러낸다(리뷰 3)
+        assertThat(result.unreadable().get(PersonalCodeReader.Problem.TAMPERED)).isGreaterThanOrEqualTo(1);
+        assertThat(result.unreadable().get(PersonalCodeReader.Problem.UNKNOWN_KEY_VERSION))
+                .isGreaterThanOrEqualTo(1);
     }
 
     @Test

@@ -41,11 +41,18 @@ class PersonalCodeBackfillRunner implements ApplicationRunner {
             case FILL -> {
                 PersonalCodeBackfill.FillResult r = backfill.fill();
                 log.info(
-                        "personal code backfill fill: checked={} filled={} changedMeanwhile={} unresolved={}",
+                        "personal code backfill fill: checked={} filled={} changedMeanwhile={} unresolved={} unreadable={}",
                         r.checked(),
                         r.filled(),
                         r.changedMeanwhile(),
-                        r.unresolvedUserIds().size());
+                        r.unresolvedUserIds().size(),
+                        r.unreadable());
+                if (r.keySuspect() > 0) {
+                    // 잘못된 키로 돌리면 풀리지 않는 행을 그 키로 다시 채우고도 정상처럼 끝난다. 숫자로 먼저 알린다
+                    log.warn(
+                            "personal code backfill fill: {} rows were TAMPERED or UNKNOWN_KEY_VERSION - check personal code key settings first",
+                            r.keySuspect());
+                }
                 if (!r.unresolvedUserIds().isEmpty()) {
                     log.warn("personal code backfill fill: unresolved userIds={}", r.unresolvedUserIds());
                 }

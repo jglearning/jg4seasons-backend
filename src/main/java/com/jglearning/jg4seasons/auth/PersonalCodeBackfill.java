@@ -3,8 +3,11 @@ package com.jglearning.jg4seasons.auth;
 import com.jglearning.jg4seasons.academy.api.AcademyOpening;
 import com.jglearning.jg4seasons.academy.api.AcademyRegistry;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,11 +29,29 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class PersonalCodeBackfill {
 
-    /** @param unresolvedUserIds 해시 표에 없어 채우지 못한 학생 */
-    record FillResult(int checked, int filled, int changedMeanwhile, List<Long> unresolvedUserIds) {
+    private static final Logger log = LoggerFactory.getLogger(PersonalCodeBackfill.class);
+
+    /**
+     * @param unresolvedUserIds 해시 표에 없어 채우지 못한 학생
+     * @param unreadable 채우기 전 읽을 수 없던 행의 이유별 건수. 첫 fill에서는 MISSING만 나와야 정상이고, TAMPERED·UNKNOWN_KEY_VERSION은
+     *     키 설정을 먼저 의심한다
+     */
+    record FillResult(
+            int checked,
+            int filled,
+            int changedMeanwhile,
+            List<Long> unresolvedUserIds,
+            Map<PersonalCodeReader.Problem, Integer> unreadable) {
 
         FillResult {
             unresolvedUserIds = List.copyOf(unresolvedUserIds);
+            unreadable = Map.copyOf(unreadable);
+        }
+
+        /** 키 설정 문제로 보이는 이유(태그 실패·모르는 키 버전)의 건수 */
+        int keySuspect() {
+            return unreadable.getOrDefault(PersonalCodeReader.Problem.TAMPERED, 0)
+                    + unreadable.getOrDefault(PersonalCodeReader.Problem.UNKNOWN_KEY_VERSION, 0);
         }
     }
 
@@ -90,14 +111,25 @@ class PersonalCodeBackfill {
         int filled = 0;
         int changed = 0;
         List<Long> unresolved = new ArrayList<>();
+        Map<PersonalCodeReader.Problem, Integer> unreadable = new EnumMap<>(PersonalCodeReader.Problem.class);
         for (long academyId : academyIds()) {
             FillResult one = tx.execute(status -> fillAcademy(academyId));
+            // 학원마다 커밋하니 진행도 학원마다 남긴다: 중간 학원에서 멈춰도 앞 학원 결과가 로그에 있다
+            log.info(
+                    "personal code backfill fill: academyId={} checked={} filled={} changedMeanwhile={} unresolved={} unreadable={}",
+                    academyId,
+                    one.checked(),
+                    one.filled(),
+                    one.changedMeanwhile(),
+                    one.unresolvedUserIds(),
+                    one.unreadable());
+            one.unreadable().forEach((problem, count) -> unreadable.merge(problem, count, Integer::sum));
             checked += one.checked();
             filled += one.filled();
             changed += one.changedMeanwhile();
             unresolved.addAll(one.unresolvedUserIds());
         }
-        return new FillResult(checked, filled, changed, unresolved);
+        return new FillResult(checked, filled, changed, unresolved, unreadable);
     }
 
     VerifyResult verify() {
@@ -128,6 +160,12 @@ class PersonalCodeBackfill {
         List<Long> skipped = new ArrayList<>();
         for (long academyId : academyIds()) {
             RewrapResult one = tx.execute(status -> rewrapAcademy(academyId));
+            log.info(
+                    "personal code backfill rewrap: academyId={} rewrapped={} changedMeanwhile={} skipped={}",
+                    academyId,
+                    one.rewrapped(),
+                    one.changedMeanwhile(),
+                    one.skippedUserIds());
             rewrapped += one.rewrapped();
             changed += one.changedMeanwhile();
             skipped.addAll(one.skippedUserIds());
@@ -141,10 +179,13 @@ class PersonalCodeBackfill {
         int filled = 0;
         int changed = 0;
         List<Long> unresolved = new ArrayList<>();
+        Map<PersonalCodeReader.Problem, Integer> unreadable = new EnumMap<>(PersonalCodeReader.Problem.class);
         for (AuthIdentity row : rows) {
-            if (reader.read(academyId, row).readable()) {
+            PersonalCodeReader.Reading reading = reader.read(academyId, row);
+            if (reading.readable()) {
                 continue;
             }
+            unreadable.merge(reading.problem(), 1, Integer::sum);
             if (table == null) {
                 table = hasher.table(academyId); // 고칠 행이 있는 학원만 1만 번
             }
@@ -161,7 +202,7 @@ class PersonalCodeBackfill {
                 changed++;
             }
         }
-        return new FillResult(rows.size(), filled, changed, unresolved);
+        return new FillResult(rows.size(), filled, changed, unresolved, unreadable);
     }
 
     private RewrapResult rewrapAcademy(long academyId) {
