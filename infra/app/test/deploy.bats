@@ -22,7 +22,7 @@ setup() {
 params() {
 	: >"$FAKE/params"
 	local name
-	for name in DB_URL DB_USERNAME DB_PASSWORD JG4SEASONS_PERSONAL_CODE_PEPPER JG4SEASONS_JWT_SECRET; do
+	for name in DB_URL DB_USERNAME DB_PASSWORD JG4SEASONS_PERSONAL_CODE_PEPPER JG4SEASONS_JWT_SECRET JG4SEASONS_PERSONAL_CODE_KEY_1; do
 		printf '/jg4seasons/prod/%s\tvalue-%s\n' "$name" "$name" >>"$FAKE/params"
 	done
 }
@@ -157,6 +157,14 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
 	run bash "$SCRIPT" "$SHA"
 	[ "$status" -eq 1 ]
 	[[ "$(last_line)" == *"JG4SEASONS_JWT_SECRET"* ]]
+	[ "$(cat "$JG4S_BASE/runtime/app.env")" = old-app-env ]
+}
+
+@test "개인 코드 암호화 키가 없으면 app.env를 바꾸지 않는다" {
+	grep -v JG4SEASONS_PERSONAL_CODE_KEY_1 "$FAKE/params" >"$FAKE/p" && mv "$FAKE/p" "$FAKE/params"
+	run bash "$SCRIPT" "$SHA"
+	[ "$status" -eq 1 ]
+	[[ "$(last_line)" == *"JG4SEASONS_PERSONAL_CODE_KEY_1"* ]]
 	[ "$(cat "$JG4S_BASE/runtime/app.env")" = old-app-env ]
 }
 
