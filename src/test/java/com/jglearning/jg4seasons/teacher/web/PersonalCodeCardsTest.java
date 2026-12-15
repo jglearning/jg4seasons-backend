@@ -254,10 +254,12 @@ class PersonalCodeCardsTest {
     void 응답은_캐시하지_않는다() {
         student(academyId, taughtClass, "가나", "0420");
 
-        assertThat(adminView(taughtClass).getResponse().getHeader("Cache-Control"))
-                .contains("no-store");
-        assertThat(teacherView(taughtClass).getResponse().getHeader("Cache-Control"))
-                .contains("no-store");
+        // 핸들러가 직접 붙인 값과 정확히 같아야 한다(#160). 보안 기본 헤더는 "no-cache, no-store, max-age=0, must-revalidate"라
+        // 핸들러 지정이 빠지면 이 단언이 실패하고, 보안 기본 캐시 헤더를 꺼도 핸들러 값은 남는다
+        assertThat(adminView(taughtClass).getResponse().getHeaders("Cache-Control"))
+                .containsExactly("no-store");
+        assertThat(teacherView(taughtClass).getResponse().getHeaders("Cache-Control"))
+                .containsExactly("no-store");
     }
 
     @Test
