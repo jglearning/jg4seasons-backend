@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.TestData;
+import com.jglearning.jg4seasons.academy.api.AcademyRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.Map;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -49,6 +51,18 @@ class PersonalCodeBackfillTest {
 
     @Autowired
     EntityManager em;
+
+    @Autowired
+    AcademyRegistry academies;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    PersonalCodeReader reader;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     TestData data;
     long academyId;
@@ -146,6 +160,20 @@ class PersonalCodeBackfillTest {
     }
 
     @Test
+    void fill_본체는_읽은_뒤_재발급된_행을_건너뛰고_changedMeanwhile로_센다() {
+        long a = hashOnly("가나", "1111");
+        long identityId = ((Number) row(a).get("id")).longValue();
+        // 백필이 행을 읽은 뒤, 그 행의 UPDATE 직전에 앱이 재발급한다
+        PersonalCodeBackfill racing = backfillWith(
+                interceptBefore("fillCodeCipher", identityId, () -> codeStore.write(academyId, a, "2222", NOW)));
+
+        PersonalCodeBackfill.FillResult result = racing.fill();
+
+        assertThat(result.changedMeanwhile()).isGreaterThanOrEqualTo(1);
+        assertThat(codeOf(a)).isEqualTo("2222");
+    }
+
+    @Test
     void fill은_퇴원생_행도_채운다() {
         long a = hashOnly("가나", "1111");
         jdbc.update("update `user` set status = 'inactive' where id = ?", a);
@@ -207,6 +235,7 @@ class PersonalCodeBackfillTest {
         long a = oldVersion("가나", "1111");
         long b = oldVersion("다라", "0420");
         assertThat(keyVersionOf(a)).isEqualTo(1);
+        assertThat(backfill.verify().notActiveVersion()).isGreaterThanOrEqualTo(2);
 
         PersonalCodeBackfill.RewrapResult first = backfill.rewrap();
 
@@ -229,10 +258,47 @@ class PersonalCodeBackfillTest {
                 hasher.hash(academyId, "2222"),
                 mismatched);
 
+        long tampered = oldVersion("다라", "3333");
+        jdbc.update(
+                "update auth_identity set code_cipher = ? where user_id = ? and provider = 'personal_code'",
+                new byte[32],
+                tampered);
+
         PersonalCodeBackfill.RewrapResult result = backfill.rewrap();
 
-        assertThat(result.skippedUserIds()).contains(mismatched);
+        assertThat(result.skippedUserIds()).contains(mismatched, tampered);
         assertThat(keyVersionOf(mismatched)).isEqualTo(1);
+        assertThat(keyVersionOf(tampered)).isEqualTo(1);
+    }
+
+    @Test
+    void rewrap_본체는_읽은_뒤_재발급된_행을_건너뛰고_changedMeanwhile로_센다() {
+        long a = oldVersion("가나", "1111");
+        long identityId = ((Number) row(a).get("id")).longValue();
+        PersonalCodeBackfill racing = backfillWith(
+                interceptBefore("rewrapCodeCipher", identityId, () -> codeStore.write(academyId, a, "2222", NOW)));
+
+        PersonalCodeBackfill.RewrapResult result = racing.rewrap();
+
+        assertThat(result.changedMeanwhile()).isGreaterThanOrEqualTo(1);
+        assertThat(codeOf(a)).isEqualTo("2222");
+    }
+
+    @Test
+    void rewrap은_해시가_같아도_암호문이_바뀐_행을_덮지_않는다() {
+        long a = oldVersion("가나", "1111");
+        Map<String, Object> before = row(a);
+
+        SealedCode next = cipher.seal(a, "1111");
+        int updated = identities.rewrapCodeCipher(
+                ((Number) before.get("id")).longValue(),
+                (String) before.get("identifier"),
+                new byte[32], // 읽은 뒤 다른 암호문으로 바뀐 경우
+                next.bytes(),
+                next.keyVersion());
+
+        assertThat(updated).isZero();
+        assertThat(keyVersionOf(a)).isEqualTo(1);
     }
 
     @Test
@@ -253,6 +319,30 @@ class PersonalCodeBackfillTest {
 
         assertThat(updated).isZero();
         assertThat(codeOf(a)).isEqualTo("2222");
+    }
+
+    /** 실제 리포지토리를 쓰되 조건부 UPDATE가 행을 바꾸기 직전에 끼어드는 백필(@MockitoBean 없이 컨텍스트 하나 유지) */
+    private PersonalCodeBackfill backfillWith(AuthIdentityRepository repository) {
+        return new PersonalCodeBackfill(academies, users, repository, reader, cipher, hasher, transactionManager);
+    }
+
+    /** method가 identityId 행에 처음 불릴 때 그 직전에 between을 실행하고 실제 리포지토리로 넘긴다 */
+    private AuthIdentityRepository interceptBefore(String method, long identityId, Runnable between) {
+        boolean[] done = {false};
+        return (AuthIdentityRepository) java.lang.reflect.Proxy.newProxyInstance(
+                AuthIdentityRepository.class.getClassLoader(),
+                new Class<?>[] {AuthIdentityRepository.class},
+                (proxy, m, args) -> {
+                    if (m.getName().equals(method) && !done[0] && args[0].equals(identityId)) {
+                        done[0] = true;
+                        between.run();
+                    }
+                    try {
+                        return m.invoke(identities, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
     }
 
     /** V23 이전처럼 해시만 있는 행 */

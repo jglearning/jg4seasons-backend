@@ -125,6 +125,16 @@ class PersonalCodeCipherTest {
     }
 
     @Test
+    void 같은_base64_문자열을_pepper와_키에_함께_넣으면_만들지_않는다() {
+        // 흔한 실수: 한 번 만든 무작위 값을 두 환경 변수에 함께 붙여 넣기
+        assertThatThrownBy(
+                        () -> new PersonalCodeCipher(new PersonalCodeKeyProperties(Map.of(1, KEY_1), 1), auth(KEY_1)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .message()
+                .doesNotContain(KEY_1);
+    }
+
+    @Test
     void SealedCode는_바이트를_복사해_보관한다() {
         byte[] bytes = cipher.seal(301, "0420").bytes();
         SealedCode sealed = new SealedCode(bytes, 2);

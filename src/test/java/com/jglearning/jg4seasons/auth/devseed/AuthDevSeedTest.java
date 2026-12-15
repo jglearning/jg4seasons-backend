@@ -9,6 +9,8 @@ import com.jglearning.jg4seasons.auth.AuthProvider;
 import com.jglearning.jg4seasons.auth.PersonalCodeHasher;
 import com.jglearning.jg4seasons.auth.PersonalCodeStore;
 import com.jglearning.jg4seasons.auth.UserRepository;
+import com.jglearning.jg4seasons.auth.api.PersonalCodeCard;
+import com.jglearning.jg4seasons.auth.api.StudentAccounts;
 import com.jglearning.jg4seasons.infra.persistence.devseed.DevSeed;
 import java.time.Clock;
 import java.util.List;
@@ -50,6 +52,9 @@ class AuthDevSeedTest {
     ApplicationContext context;
 
     @Autowired
+    StudentAccounts studentAccounts;
+
+    @Autowired
     MockMvcTester mvc;
 
     private AuthDevSeed authDevSeed() {
@@ -77,6 +82,10 @@ class AuthDevSeedTest {
                         "select count(*) from auth_identity where identifier in ('1001', '1014')", Integer.class))
                 .as("평문 없음")
                 .isZero();
+        // 시드도 Store로 쓰므로 암호문이 함께 들어가 반 카드에서 다시 볼 수 있다(ADR 0054)
+        assertThat(studentAccounts.personalCodes(demo, List.of(students.get(0), students.get(13))))
+                .extracting(PersonalCodeCard::personalCode)
+                .containsExactlyInAnyOrder("1001", "1014");
     }
 
     @Test
