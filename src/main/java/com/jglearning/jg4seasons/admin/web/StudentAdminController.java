@@ -17,7 +17,9 @@ import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -72,8 +74,12 @@ public class StudentAdminController {
                     + " 않으므로 로그인은 그대로. personalCode가 null이면 그 학생은 다시 볼 수 없다(카드에서 빼고 한 명 재발급). 다른 학원 반 404,"
                     + " 반 상태 무관. 조회마다 감사 로그(번호 없음). 응답은 캐시하지 않는다(Cache-Control no-store)")
     @GetMapping("/classes/{id}/students/personal-codes")
-    public PersonalCodeCardsResponse listClassPersonalCodes(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
-        return service.personalCodes(Principals.academyId(jwt), Principals.userId(jwt), id);
+    public ResponseEntity<PersonalCodeCardsResponse> listClassPersonalCodes(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        // 개인 코드 평문 응답이라 보안 기본 헤더에 기대지 않고 여기서 캐시 금지(#160, ADR 0054)
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(service.personalCodes(Principals.academyId(jwt), Principals.userId(jwt), id));
     }
 
     @Operation(
