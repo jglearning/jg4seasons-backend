@@ -2,6 +2,7 @@ package com.jglearning.jg4seasons.teacher;
 
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
 import com.jglearning.jg4seasons.auth.api.IssuedCode;
+import com.jglearning.jg4seasons.auth.api.PersonalCodeCard;
 import com.jglearning.jg4seasons.auth.api.StaffAccounts;
 import com.jglearning.jg4seasons.auth.api.StaffRole;
 import com.jglearning.jg4seasons.auth.api.StudentAccounts;
@@ -12,6 +13,8 @@ import com.jglearning.jg4seasons.infra.audit.AuditTarget;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import com.jglearning.jg4seasons.teacher.web.dto.PersonalCodeResponse;
+import com.jglearning.jg4seasons.teacher.web.dto.TeacherPersonalCodeCardsResponse;
+import com.jglearning.jg4seasons.teacher.web.dto.TeacherPersonalCodeCardsResponse.TeacherPersonalCodeCardItem;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -32,18 +35,42 @@ public class TeacherStudentService {
     private final StudentAccounts students;
     private final ClassRoster roster;
     private final AuditLogger auditLogger;
+    private final TeacherScope scope;
 
     TeacherStudentService(
             AcademyDirectory academies,
             StaffAccounts staff,
             StudentAccounts students,
             ClassRoster roster,
-            AuditLogger auditLogger) {
+            AuditLogger auditLogger,
+            TeacherScope scope) {
         this.academies = academies;
         this.staff = staff;
         this.students = students;
         this.roster = roster;
         this.auditLogger = auditLogger;
+        this.scope = scope;
+    }
+
+    /**
+     * 반 카드 다시 보기(ADR 0054). 교사는 진행 중 담당 반, 관리자는 학원 안 반(상태 무관) — 그 밖 404(TeacherScope.activeClassOf, 비활성 교사 401). 그
+     * 반 지금 소속 학생만, 이름 순. 조회 1회에 감사 1건(대상 반, detail에 학생 수와 via — 번호 없음). 감사 INSERT 때문에 쓰기 트랜잭션
+     */
+    public TeacherPersonalCodeCardsResponse personalCodes(long academyId, long actorId, long classId) {
+        long scopedClassId =
+                scope.activeClassOf(academyId, actorId, classId).clazz().classId();
+        List<PersonalCodeCard> cards =
+                students.personalCodes(academyId, roster.currentStudentIds(academyId, scopedClassId));
+        auditLogger.record(
+                academyId,
+                actorId,
+                AuditAction.PERSONAL_CODE_VIEW,
+                AuditTarget.CLASS,
+                scopedClassId,
+                Map.of("count", cards.size(), "via", "teacher"));
+        return new TeacherPersonalCodeCardsResponse(cards.stream()
+                .map(c -> new TeacherPersonalCodeCardItem(c.studentId(), c.name(), c.personalCode()))
+                .toList());
     }
 
     /**

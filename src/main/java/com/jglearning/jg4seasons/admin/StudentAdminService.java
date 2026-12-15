@@ -1,6 +1,8 @@
 package com.jglearning.jg4seasons.admin;
 
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
+import com.jglearning.jg4seasons.admin.web.dto.PersonalCodeCardItem;
+import com.jglearning.jg4seasons.admin.web.dto.PersonalCodeCardsResponse;
 import com.jglearning.jg4seasons.admin.web.dto.PersonalCodeItem;
 import com.jglearning.jg4seasons.admin.web.dto.PersonalCodesRegenerateRequest;
 import com.jglearning.jg4seasons.admin.web.dto.PersonalCodesResponse;
@@ -17,6 +19,7 @@ import com.jglearning.jg4seasons.admin.web.dto.StudentUpdateRequest;
 import com.jglearning.jg4seasons.auth.api.AccountStatus;
 import com.jglearning.jg4seasons.auth.api.IssuedCode;
 import com.jglearning.jg4seasons.auth.api.NewStudent;
+import com.jglearning.jg4seasons.auth.api.PersonalCodeCard;
 import com.jglearning.jg4seasons.auth.api.StaffAccounts;
 import com.jglearning.jg4seasons.auth.api.StudentAccount;
 import com.jglearning.jg4seasons.auth.api.StudentAccounts;
@@ -101,6 +104,25 @@ public class StudentAdminService {
                 academyId, classId, issued.stream().map(IssuedCode::studentId).toList(), today(academyId));
         return new StudentCreatedResponse(
                 issued.stream().map(StudentAdminService::toItem).toList());
+    }
+
+    /**
+     * 반 카드 다시 보기(ADR 0054): 그 반 지금 소속 학생(퇴원·이동한 학생 빠짐), 이름 순. 다른 학원 반 404, 반 상태 무관. 조회 1회에 감사 1건(대상 반,
+     * detail에 학생 수와 via — 번호 없음). 감사 INSERT 때문에 쓰기 트랜잭션
+     */
+    public PersonalCodeCardsResponse personalCodes(long academyId, long actorId, long classId) {
+        staff.requireActiveAdmin(academyId, actorId);
+        List<PersonalCodeCard> cards = students.personalCodes(academyId, roster.currentStudentIds(academyId, classId));
+        auditLogger.record(
+                academyId,
+                actorId,
+                AuditAction.PERSONAL_CODE_VIEW,
+                AuditTarget.CLASS,
+                classId,
+                Map.of("count", cards.size(), "via", "admin"));
+        return new PersonalCodeCardsResponse(cards.stream()
+                .map(c -> new PersonalCodeCardItem(c.studentId(), c.name(), c.personalCode()))
+                .toList());
     }
 
     /** 그 반 현재 소속 학생만(결정 J). 하나라도 아니면 404, 아무것도 바꾸지 않는다. 같은 id는 한 번(첫 순서) */

@@ -4,6 +4,8 @@ package com.jglearning.jg4seasons.infra.audit;
 public enum AuditAction {
     /** 개인 코드 재발급 */
     PERSONAL_CODE_REGENERATE,
+    /** 반 학생 개인 코드 카드 다시 보기(ADR 0054, 조회 1회에 1건, 대상 = 반, detail에 학생 수 count·via — 번호 없음) */
+    PERSONAL_CODE_VIEW,
     /** 반 가입 코드 재발급 */
     CODE_REGENERATE,
     /** 학생 반 이동 */
