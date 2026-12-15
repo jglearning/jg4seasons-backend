@@ -323,7 +323,25 @@ class ArchitectureRulesFixtureTest {
                         ArchitectureRules.personalCodeWritesOnlyThroughStore(FIXTURE_BASE),
                         com.jglearning.archfixture.auth.CodeBypasser.class,
                         com.jglearning.archfixture.auth.AuthIdentity.class))
-                .hasSize(2);
+                .hasSize(3); // 호출 둘 + 메서드 참조 하나
+    }
+
+    @Test
+    void PersonalCodeBackfill_밖에서_암호문_조건부_UPDATE를_부르면_잡는다() {
+        assertThat(violationDetails(
+                        ArchitectureRules.personalCodeCipherUpdatesOnlyThroughBackfill(FIXTURE_BASE),
+                        com.jglearning.archfixture.auth.CodeBypasser.class,
+                        com.jglearning.archfixture.auth.AuthIdentityRepository.class))
+                .hasSize(1);
+    }
+
+    @Test
+    void PersonalCodeBackfill은_암호문_조건부_UPDATE를_부를_수_있다() {
+        assertThat(violates(
+                        ArchitectureRules.personalCodeCipherUpdatesOnlyThroughBackfill(FIXTURE_BASE),
+                        com.jglearning.archfixture.auth.PersonalCodeBackfill.class,
+                        com.jglearning.archfixture.auth.AuthIdentityRepository.class))
+                .isFalse();
     }
 
     @Test

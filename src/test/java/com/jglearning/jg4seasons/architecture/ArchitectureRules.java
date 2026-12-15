@@ -396,16 +396,38 @@ final class ArchitectureRules {
                 .and()
                 .doNotHaveFullyQualifiedName(identity)
                 .should()
-                .callMethodWhere(new com.tngtech.archunit.base.DescribedPredicate<>("AuthIdentity의 개인 코드 쓰기") {
-                    @Override
-                    public boolean test(com.tngtech.archunit.core.domain.JavaMethodCall call) {
-                        return call.getTargetOwner().getFullName().equals(identity)
-                                && (call.getName().equals("personalCode")
-                                        || call.getName().equals("reissuePersonalCode"));
-                    }
-                })
+                .accessTargetWhere(methodOf(identity, "AuthIdentity의 개인 코드 쓰기", "personalCode", "reissuePersonalCode"))
                 .because("개인 코드는 PersonalCodeStore가 해시와 암호문을 함께 쓴다(ADR 0054)")
                 .allowEmptyShould(true);
+    }
+
+    /**
+     * 백필용 조건부 UPDATE(AuthIdentityRepository.fillCodeCipher·rewrapCodeCipher)는 {base}.auth.PersonalCodeBackfill만 부른다. 이 둘은 엔티티를
+     * 거치지 않고 암호문 칸을 바꾸므로 다른 곳이 부르면 해시와 맞지 않는 암호문이 들어갈 수 있다(ADR 0054)
+     */
+    static ArchRule personalCodeCipherUpdatesOnlyThroughBackfill(String basePackage) {
+        String repository = basePackage + ".auth.AuthIdentityRepository";
+        return noClasses()
+                .that()
+                .doNotHaveFullyQualifiedName(basePackage + ".auth.PersonalCodeBackfill")
+                .and()
+                .doNotHaveFullyQualifiedName(repository)
+                .should()
+                .accessTargetWhere(methodOf(repository, "개인 코드 암호문 조건부 UPDATE", "fillCodeCipher", "rewrapCodeCipher"))
+                .because("암호문 칸만 바꾸는 UPDATE는 백필 실행기의 일이다(ADR 0054)")
+                .allowEmptyShould(true);
+    }
+
+    /** owner의 이름이 names 중 하나인 메서드에 닿는 접근: 호출과 메서드 참조 모두(callMethodWhere는 참조를 못 본다) */
+    private static com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaAccess<?>>
+            methodOf(String owner, String description, String... names) {
+        java.util.Set<String> targets = java.util.Set.of(names);
+        return new com.tngtech.archunit.base.DescribedPredicate<>(description) {
+            @Override
+            public boolean test(com.tngtech.archunit.core.domain.JavaAccess<?> access) {
+                return access.getTargetOwner().getFullName().equals(owner) && targets.contains(access.getName());
+            }
+        };
     }
 
     /**
