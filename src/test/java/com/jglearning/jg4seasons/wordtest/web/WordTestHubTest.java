@@ -173,6 +173,16 @@ class WordTestHubTest {
     }
 
     @Test
+    void 정답만_보기_뒤에_다른_방식으로_내면_그_방식의_상태로() {
+        submission("A", 1, "view", "submitted", null);
+        submission("A", 2, "ai", "pending", null);
+        submission("B", 1, "view", "submitted", null);
+        submission("B", 2, "self", "graded", 2);
+
+        assertStates(hub(CODE), "grading", "done", "unavailable", "unavailable");
+    }
+
+    @Test
     void 표에_없는_조합은_그_영역만_대체_상태와_ERROR_로그(CapturedOutput output) {
         submission("A", 1, "ai", "confirming", null);
 

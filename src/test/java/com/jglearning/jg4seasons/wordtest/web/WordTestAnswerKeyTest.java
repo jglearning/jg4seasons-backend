@@ -235,6 +235,9 @@ class WordTestAnswerKeyTest {
     void 정답만_보기_제출은_그_영역_문항의_정답과_사진_주소() {
         WordTestUploadTest.enableAnswerView(jdbc, academyId);
         long id = submit(studentId, academyId);
+        // self로 들어가도 같은 정답·사진이 나와 구분되지 않는다 — 방식부터 고정
+        assertThat(jdbc.queryForObject("select grading_mode from word_test_submission where id = ?", String.class, id))
+                .isEqualTo("view");
         // 다른 회차·다른 영역 문항은 섞이지 않는다
         jdbc.update(
                 "insert into word_test_item (lesson_id, section, no, prompt, answer) values (?, 'A', 1, 'apple', '사과')",
@@ -262,14 +265,31 @@ class WordTestAnswerKeyTest {
     }
 
     @Test
+    void self_제출은_학원이_view로_바뀌어도_제출_때_칸의_정답() {
+        // 제출 행은 SQL로(API로 내면 트랜잭션에 남은 학원 엔티티 때문에 바꾼 설정이 안 보임)
+        long id = submissionRow("self");
+        WordTestUploadTest.enableAnswerView(jdbc, academyId);
+        // 학원 설정으로 판단하면 view처럼 지금 문항(4번 포함)이 나온다
+        item(4, "여행", "journey", "j");
+
+        MvcTestResult result = answerKey(studentId, academyId, id);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.items[*].no").isEqualTo(List.of(1, 2, 3));
+    }
+
+    @Test
     void 정답만_보기는_지금_문항_기준이고_total은_제출_때_그대로() {
         long id = submissionRow("view");
         item(4, "여행", "journey", "j");
         jdbc.update("delete from word_test_item where lesson_id = ? and section = 'B' and no = 2", lessonId);
+        jdbc.update(
+                "update word_test_item set answer = 'pear' where lesson_id = ? and section = 'B' and no = 3", lessonId);
 
         MvcTestResult result = answerKey(studentId, academyId, id);
 
         assertThat(result).bodyJson().extractingPath("$.items[*].no").isEqualTo(List.of(1, 3, 4));
+        assertThat(result).bodyJson().extractingPath("$.items[1].answer").isEqualTo("pear");
         assertThat(jdbc.queryForObject("select total from word_test_submission where id = ?", Integer.class, id))
                 .isEqualTo(3);
     }

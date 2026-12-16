@@ -139,6 +139,22 @@ class WordTestSubmitCommitTest {
     }
 
     @Test
+    void 정답만_보기_학원도_같은_clientSubmissionId_동시_2건은_제출_하나() throws Exception {
+        WordTestUploadTest.enableAnswerView(jdbc, academyId);
+        String body = body(UUID.randomUUID().toString(), photo());
+
+        List<int[]> results = together(() -> submit(body), () -> submit(body));
+
+        assertThat(List.of(results.get(0)[0], results.get(1)[0])).containsExactlyInAnyOrder(202, 200);
+        assertThat(results.get(0)[1]).isEqualTo(results.get(1)[1]);
+        assertThat(submissions()).isEqualTo(1);
+        assertThat(jobs()).isZero();
+        assertThat(jdbc.queryForObject(
+                        "select status from word_test_submission where id = ?", String.class, results.get(0)[1]))
+                .isEqualTo("submitted");
+    }
+
+    @Test
     void 정답만_보기_제출은_커밋돼도_작업이_없고_워커가_돌아도_AI를_부르지_않는다() throws Exception {
         WordTestUploadTest.enableAnswerView(jdbc, academyId);
         reader.reset();
