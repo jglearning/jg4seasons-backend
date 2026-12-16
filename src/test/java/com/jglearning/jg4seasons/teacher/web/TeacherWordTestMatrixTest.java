@@ -212,6 +212,21 @@ class TeacherWordTestMatrixTest {
     }
 
     @Test
+    void 정답만_보기_제출은_낸_학생으로_세고_표시_대기는_아니다() {
+        item(10, "B");
+        long kimView = submission("view", kim, 10, "B", 1, "submitted", null);
+
+        var json = assertThat(matrix(teacherId, UserRole.TEACHER, "section=B")).bodyJson();
+
+        json.extractingPath("$.summary.submitted").isEqualTo(1);
+        json.extractingPath("$.summary.confirming").isEqualTo(0);
+        json.extractingPath(cell(kim, 10) + ".id").isEqualTo((int) kimView);
+        json.extractingPath(cell(kim, 10) + ".status").isEqualTo("submitted");
+        json.extractingPath(cell(kim, 10) + ".gradingMode").isEqualTo("view");
+        json.hasPathSatisfying(cell(kim, 10) + ".score", v -> assertThat(v).isNull());
+    }
+
+    @Test
     void 시험은_있는데_아무도_안_냈으면_요약은_0() {
         // null 조건은 범위 밖·개강 전·문항 없음 셋뿐 — 0명은 칩을 0으로 보여야 한다(#140 리뷰 3)
         item(10, "B");

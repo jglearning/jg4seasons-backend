@@ -11,15 +11,17 @@ public record TeacherWordTestSummary(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description =
-                        "pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). rejected는 2단계(지금은 오지 않음)",
-                allowableValues = {"pending", "grading", "confirming", "graded", "rejected", "failed"})
+                        "pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded)."
+                                + " submitted는 정답만 보기 제출(채점 없이 끝남, 점수 없음). rejected는 2단계(지금은 오지 않음)",
+                allowableValues = {"pending", "grading", "confirming", "graded", "rejected", "failed", "submitted"})
         String status,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description =
-                        "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
-                allowableValues = {"self", "ai"})
+                        "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만),"
+                                + " view 정답만 보기(늘 submitted). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
+                allowableValues = {"self", "ai", "view"})
         String gradingMode,
 
         @Schema(

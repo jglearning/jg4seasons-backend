@@ -40,29 +40,31 @@ public class SubmissionService {
     static final int DAILY_LIMIT = 3;
 
     /**
-     * 새로 만들었으면 created = true(202 — AI 채점은 pending, 스스로 채점은 confirming), 같은 요청이면 false(200, 그 제출의 지금 상태)
+     * 새로 만들었으면 created = true(202 — AI 채점은 pending, 스스로 채점은 confirming, 정답만 보기는 submitted), 같은 요청이면 false(200, 그 제출의 지금
+     * 상태)
      */
     public record Result(long id, SubmissionStatus status, boolean created) {
 
         public Result {
             if (created && !canBeNew(status)) {
-                throw new IllegalArgumentException("새 제출은 pending·confirming이어야 한다: " + status);
+                throw new IllegalArgumentException("새 제출은 pending·confirming·submitted여야 한다: " + status);
             }
         }
 
         /** 새로 만든 제출이 가질 수 있는 상태. 값을 더하면 컴파일 오류 — 새 값이 새 제출로 올 수 있는지 여기서 정한다 */
         private static boolean canBeNew(SubmissionStatus status) {
             return switch (status) {
-                case PENDING, CONFIRMING -> true;
+                case PENDING, CONFIRMING, SUBMITTED -> true;
                 case GRADING, GRADED, REJECTED, FAILED -> false;
             };
         }
 
-        /** 새 제출의 상태는 방식이 정한다(AI pending, 스스로 채점 confirming) — 부르는 쪽이 상태를 고르지 않게 */
+        /** 새 제출의 상태는 방식이 정한다(AI pending, 스스로 채점 confirming, 정답만 보기 submitted) — 부르는 쪽이 상태를 고르지 않게 */
         static Result created(long id, WordTestGrading grading) {
             SubmissionStatus status = switch (grading) {
                 case SELF -> SubmissionStatus.CONFIRMING;
                 case AI -> SubmissionStatus.PENDING;
+                case VIEW -> SubmissionStatus.SUBMITTED;
             };
             return new Result(id, status, true);
         }
@@ -121,11 +123,12 @@ public class SubmissionService {
         }
         List<Long> itemIds = switch (grading) {
             case SELF -> lockedItemIds(lessonId, section);
-            case AI -> List.of();
+            case AI, VIEW -> List.of();
         };
+        // 정답만 보기의 total은 제출 때 문항 수(기록용). 정답 목록은 조회 때 지금 문항이라 다를 수 있다(ADR 0055)
         int total = switch (grading) {
             case SELF -> itemIds.size();
-            case AI -> counted;
+            case AI, VIEW -> counted;
         };
         return insert(clientId, studentId, lessonId, section, imageKey, total, grading, itemIds, now);
     }
@@ -170,6 +173,7 @@ public class SubmissionService {
                         yield self;
                     }
                     case AI -> store.insertWithJob(submission, now);
+                    case VIEW -> store.insertView(submission, now);
                 };
                 return Result.created(id, grading);
             } catch (DuplicateKeyException e) {

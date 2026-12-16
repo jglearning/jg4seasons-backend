@@ -125,14 +125,14 @@ public class SelfMarkService {
         // switch 식(문이 아님)이라 방식 값을 더하면 컴파일 오류
         boolean self = switch (row.gradingMode()) {
             case SELF -> true;
-            case AI -> false;
+            case AI, VIEW -> false;
         };
         if (!self) {
             throw new ApiException(WordTestErrorCode.NOT_SELF_GRADING, "스스로 채점하는 제출이 아니에요");
         }
         boolean expected = switch (row.status()) {
             case CONFIRMING, GRADED -> true;
-            case PENDING, GRADING, REJECTED, FAILED -> false;
+            case PENDING, GRADING, REJECTED, FAILED, SUBMITTED -> false;
         };
         if (!expected) {
             throw new IllegalStateException(

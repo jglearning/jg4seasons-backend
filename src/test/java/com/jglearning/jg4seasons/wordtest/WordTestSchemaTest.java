@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.TestData;
+import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import com.jglearning.jg4seasons.wordtest.grading.AnswerResult;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
 import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
@@ -161,7 +162,21 @@ class WordTestSchemaTest {
         // wordtest.grading의 dbValue()가 V12 CHECK 목록과 어긋나면 다음 PR의 저장에서 처음 터진다 — 여기서 미리 대 본다
         int attempt = 1;
         for (SubmissionStatus status : SubmissionStatus.values()) {
-            submission("B", attempt++, status.dbValue());
+            // 상태마다 짝이 맞는 방식으로(V21 self는 confirming·graded만, V24 submitted는 view만)
+            String mode = switch (status) {
+                case SUBMITTED -> "view";
+                case CONFIRMING -> "self";
+                case PENDING, GRADING, GRADED, REJECTED, FAILED -> "ai";
+            };
+            submission("B", attempt++, status.dbValue(), mode);
+        }
+        for (WordTestGrading mode : WordTestGrading.values()) {
+            String status = switch (mode) {
+                case SELF -> "graded";
+                case AI -> "pending";
+                case VIEW -> "submitted";
+            };
+            submission("C", attempt++, status, mode.value());
         }
         long submission = submission("B", attempt, "graded");
         int no = 1;

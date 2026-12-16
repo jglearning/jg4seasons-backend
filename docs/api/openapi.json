@@ -2545,7 +2545,7 @@
     },
     "/api/v1/word-tests/lessons/{lessonCode}/hub" : {
       "get" : {
-        "description" : "영역 A~D 고정 순서. 영역마다 그 학생의 가장 최근 제출 하나로 state를 정한다(채점 방식이 섞여도). score·total은 done일 때만. 문항이 없는 영역은 제출이 남아 있어도 unavailable이고 나머지 칸은 null. 회차 검사는 최근 제출 조회와 같음: 없는 회차·소속 반 진도표에 없음 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED",
+        "description" : "영역 A~D 고정 순서. 영역마다 그 학생의 가장 최근 제출 하나로 state를 정한다(채점 방식이 섞여도). score·total은 done일 때만(정답만 보기 submitted는 null). 문항이 없는 영역은 제출이 남아 있어도 unavailable이고 나머지 칸은 null. 회차 검사는 최근 제출 조회와 같음: 없는 회차·소속 반 진도표에 없음 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED",
         "operationId" : "getWordTestHub",
         "parameters" : [ {
           "description" : "회차 코드",
@@ -2678,7 +2678,7 @@
                 }
               }
             },
-            "description" : "새 제출(AI 채점 pending, 스스로 채점 confirming)"
+            "description" : "새 제출(AI 채점 pending, 스스로 채점 confirming, 정답만 보기 submitted)"
           },
           "default" : {
             "content" : {
@@ -6363,8 +6363,8 @@
           },
           "gradingMode" : {
             "type" : "string",
-            "description" : "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
-            "enum" : [ "self", "ai" ]
+            "description" : "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만), view 정답만 보기(늘 submitted). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
+            "enum" : [ "self", "ai", "view" ]
           },
           "id" : {
             "type" : "integer",
@@ -6401,8 +6401,8 @@
           },
           "status" : {
             "type" : "string",
-            "description" : "pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). rejected는 2단계(지금은 오지 않음)",
-            "enum" : [ "pending", "grading", "confirming", "graded", "rejected", "failed" ]
+            "description" : "pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). submitted는 정답만 보기 제출(채점 없이 끝남, 점수·items 없음). rejected는 2단계(지금은 오지 않음)",
+            "enum" : [ "pending", "grading", "confirming", "graded", "rejected", "failed", "submitted" ]
           },
           "student" : {
             "$ref" : "#/components/schemas/TeacherWordTestStudentRef"
@@ -6554,8 +6554,8 @@
           },
           "gradingMode" : {
             "type" : "string",
-            "description" : "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
-            "enum" : [ "self", "ai" ]
+            "description" : "채점 방식. self 스스로 채점(confirming = 학생 표시 대기), ai 사진 채점(지금 ai는 pending·grading·graded·failed만), view 정답만 보기(늘 submitted). 제출 때 정해진 값으로 학원 설정이 바뀌어도 그대로",
+            "enum" : [ "self", "ai", "view" ]
           },
           "id" : {
             "type" : "integer",
@@ -6569,8 +6569,8 @@
           },
           "status" : {
             "type" : "string",
-            "description" : "pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). rejected는 2단계(지금은 오지 않음)",
-            "enum" : [ "pending", "grading", "confirming", "graded", "rejected", "failed" ]
+            "description" : "pending·grading이면 채점 중, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 학생 표시 대기(표시하면 graded). submitted는 정답만 보기 제출(채점 없이 끝남, 점수 없음). rejected는 2단계(지금은 오지 않음)",
+            "enum" : [ "pending", "grading", "confirming", "graded", "rejected", "failed", "submitted" ]
           },
           "submittedAt" : {
             "type" : "string",
@@ -6755,8 +6755,8 @@
         "properties" : {
           "gradingMode" : {
             "type" : [ "string", "null" ],
-            "description" : "가장 최근 제출의 채점 방식 self·ai. 제출이 없거나 unavailable이면 null",
-            "enum" : [ "self", "ai" ]
+            "description" : "가장 최근 제출의 채점 방식 self·ai·view(정답만 보기). 제출이 없거나 unavailable이면 null",
+            "enum" : [ "self", "ai", "view" ]
           },
           "score" : {
             "type" : [ "integer", "null" ],
@@ -6770,8 +6770,8 @@
           },
           "state" : {
             "type" : "string",
-            "description" : "unavailable(문항 없음) · not_started(제출 없음) · awaiting_mark(스스로 채점, 표시 전) · grading(AI 채점 중) · done(채점 끝) · retake(다시 찍기). 그 영역의 가장 최근 제출 하나로 정한다",
-            "enum" : [ "unavailable", "not_started", "awaiting_mark", "grading", "done", "retake" ]
+            "description" : "unavailable(문항 없음) · not_started(제출 없음) · awaiting_mark(스스로 채점, 표시 전) · grading(AI 채점 중) · done(채점 끝) · retake(다시 찍기) · submitted(정답만 보기 제출을 냄, 점수 없음). 그 영역의 가장 최근 제출 하나로 정한다",
+            "enum" : [ "unavailable", "not_started", "awaiting_mark", "grading", "done", "retake", "submitted" ]
           },
           "submissionId" : {
             "type" : [ "integer", "null" ],
@@ -7017,8 +7017,8 @@
           },
           "status" : {
             "type" : "string",
-            "description" : "pending·grading이면 2초 뒤 다시 조회, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 표시 대기(다시 조회하지 않음, 틀린 번호를 저장하면 graded). rejected는 2단계(지금은 오지 않음)",
-            "enum" : [ "pending", "grading", "confirming", "graded", "rejected", "failed" ]
+            "description" : "pending·grading이면 2초 뒤 다시 조회, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 표시 대기(다시 조회하지 않음, 틀린 번호를 저장하면 graded). submitted는 정답만 보기 제출(채점 없이 끝남, 다시 조회하지 않음, 점수·items 없음). rejected는 2단계(지금은 오지 않음)",
+            "enum" : [ "pending", "grading", "confirming", "graded", "rejected", "failed", "submitted" ]
           },
           "submittedAt" : {
             "type" : "string",
@@ -7076,8 +7076,8 @@
           },
           "status" : {
             "type" : "string",
-            "description" : "제출 상태. 새 제출은 AI 채점이면 pending, 스스로 채점이면 confirming(정답을 보고 틀린 번호를 저장할 차례)",
-            "enum" : [ "pending", "grading", "confirming", "graded", "rejected", "failed" ]
+            "description" : "제출 상태. 새 제출은 AI 채점이면 pending, 스스로 채점이면 confirming(정답을 보고 틀린 번호를 저장할 차례), 정답만 보기면 submitted(정답 조회로 넘어감, 점수 없음)",
+            "enum" : [ "pending", "grading", "confirming", "graded", "rejected", "failed", "submitted" ]
           }
         },
         "required" : [ "id", "status" ]

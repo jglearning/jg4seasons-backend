@@ -92,6 +92,8 @@ public class SubmissionQueryService {
         return switch (row.gradingMode()) {
             case SELF -> selfItemsOf(row);
             case AI -> aiItemsOf(row);
+            // 정답만 보기는 graded가 되지 않아 여기 오지 않는다(DB CHECK view_status)
+            case VIEW -> throw new IllegalStateException("정답만 보기 제출에는 칸별 결과가 없다: 제출 " + row.id());
         };
     }
 

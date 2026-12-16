@@ -22,8 +22,9 @@ public record SubmissionResponse(
         @Schema(
                 description =
                         "pending·grading이면 2초 뒤 다시 조회, graded·failed에서 멈춤. confirming은 스스로 채점 제출의 표시 대기(다시 조회하지 않음,"
-                                + " 틀린 번호를 저장하면 graded). rejected는 2단계(지금은 오지 않음)",
-                allowableValues = {"pending", "grading", "confirming", "graded", "rejected", "failed"},
+                                + " 틀린 번호를 저장하면 graded). submitted는 정답만 보기 제출(채점 없이 끝남, 다시 조회하지 않음, 점수·items 없음)."
+                                + " rejected는 2단계(지금은 오지 않음)",
+                allowableValues = {"pending", "grading", "confirming", "graded", "rejected", "failed", "submitted"},
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String status,
 

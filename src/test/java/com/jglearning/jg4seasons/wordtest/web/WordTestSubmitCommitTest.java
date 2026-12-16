@@ -8,6 +8,8 @@ import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.infra.storage.MemoryPhotoStorage;
+import com.jglearning.jg4seasons.wordtest.GradingWorker;
+import com.jglearning.jg4seasons.wordtest.reading.FakeAnswerSheetReader;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -56,6 +58,12 @@ class WordTestSubmitCommitTest {
 
     @Autowired
     PlatformTransactionManager transactions;
+
+    @Autowired
+    GradingWorker worker;
+
+    @Autowired
+    FakeAnswerSheetReader reader;
 
     TestData data;
     long academyId;
@@ -128,6 +136,19 @@ class WordTestSubmitCommitTest {
                         Integer.class,
                         studentId))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void 정답만_보기_제출은_커밋돼도_작업이_없고_워커가_돌아도_AI를_부르지_않는다() throws Exception {
+        WordTestUploadTest.enableAnswerView(jdbc, academyId);
+        reader.reset();
+
+        assertThat(submit(body(UUID.randomUUID().toString(), photo()))[0]).isEqualTo(202);
+        worker.runOnce();
+
+        assertThat(submissions()).isEqualTo(1);
+        assertThat(jobs()).isZero();
+        assertThat(reader.calls()).isZero();
     }
 
     @Test

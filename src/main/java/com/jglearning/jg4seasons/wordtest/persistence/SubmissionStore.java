@@ -304,6 +304,14 @@ public class SubmissionStore {
     }
 
     /**
+     * 정답만 보기 제출(ADR 0055): status submitted, grading_mode view, 채점 작업·표시 칸 없음. UNIQUE 위반은 {@link #insertWithJob}과 같이
+     * DuplicateKeyException 그대로
+     */
+    public long insertView(NewSubmission s, Instant now) {
+        return insertRow(s, SubmissionStatus.SUBMITTED, WordTestGrading.VIEW, now);
+    }
+
+    /**
      * AI 채점 제출(pending, grading_mode ai)과 채점 작업(queued, run_after = 제출 시각)을 넣는다. 같은 트랜잭션 안에서만. UNIQUE 위반(같은 client id·같은
      * 시도 번호)은 DuplicateKeyException 그대로 — 제약 이름은 {@link #isClientIdConflict}
      */
