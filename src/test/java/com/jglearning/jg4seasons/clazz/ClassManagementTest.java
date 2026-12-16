@@ -16,6 +16,7 @@ import com.jglearning.jg4seasons.clazz.persistence.AccessCodeLookup;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore.SessionRow;
 import com.jglearning.jg4seasons.content.api.BookDirectory;
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import jakarta.persistence.EntityManager;
@@ -62,12 +63,14 @@ class ClassManagementTest {
     TestData data;
     long academyId;
     long otherAcademy;
+    AuditActor actor;
 
     @BeforeEach
     void setUp() {
         data = new TestData(jdbc);
         academyId = data.academy("반 관리 학원");
         otherAcademy = data.academy("다른 학원");
+        actor = data.adminActor(academyId);
     }
 
     @AfterEach
@@ -85,7 +88,7 @@ class ClassManagementTest {
         var lessons = books.findLessons("K-B1").orElseThrow();
 
         ClassDetail created =
-                classes.create(academyId, new NewClass("블랙 A반", lessons, MONDAY, List.of(1, 3), Set.of()));
+                classes.create(academyId, new NewClass("블랙 A반", lessons, MONDAY, List.of(1, 3), Set.of()), actor);
 
         List<SessionRow> rows = sessions.findByClass(created.id());
         assertThat(rows).hasSize(28);
@@ -103,7 +106,7 @@ class ClassManagementTest {
         clock.set(Instant.parse("2026-11-05T01:02:03.999Z"));
         var lessons = books.findLessons("L2-B1").orElseThrow();
 
-        ClassDetail created = classes.create(academyId, newClass("  겨울 그린 A반  ", List.of(3, 1)));
+        ClassDetail created = classes.create(academyId, newClass("  겨울 그린 A반  ", List.of(3, 1)), actor);
 
         assertThat(created.name()).isEqualTo("겨울 그린 A반");
         assertThat(created.bookId()).isEqualTo(lessons.bookId());
@@ -131,7 +134,7 @@ class ClassManagementTest {
 
     @Test
     void 만든_가입_코드로_입장할_반을_찾는다() {
-        ClassDetail created = classes.create(academyId, newClass("A반", List.of(1)));
+        ClassDetail created = classes.create(academyId, newClass("A반", List.of(1)), actor);
 
         assertThat(accessCodes.findActiveClass(created.accessCode()))
                 .contains(new AccessCodeLookup.Match(created.id(), academyId));
@@ -148,16 +151,16 @@ class ClassManagementTest {
 
     @Test
     void 이름은_공백을_빼고_1자에서_50자() {
-        assertValidation(() -> classes.create(academyId, newClass("   ", List.of(1))), "name");
-        assertValidation(() -> classes.create(academyId, newClass("가".repeat(51), List.of(1))), "name");
-        assertThat(classes.create(academyId, newClass("가".repeat(50), List.of(1)))
+        assertValidation(() -> classes.create(academyId, newClass("   ", List.of(1)), actor), "name");
+        assertValidation(() -> classes.create(academyId, newClass("가".repeat(51), List.of(1)), actor), "name");
+        assertThat(classes.create(academyId, newClass("가".repeat(50), List.of(1)), actor)
                         .name())
                 .hasSize(50);
     }
 
     @Test
     void 요일이_잘못되면_반도_진도표도_안_생긴다() {
-        assertValidation(() -> classes.create(academyId, newClass("A반", List.of(8))), "weekdays");
+        assertValidation(() -> classes.create(academyId, newClass("A반", List.of(8)), actor), "weekdays");
 
         assertThat(jdbc.queryForObject("select count(*) from `class` where academy_id = ?", Integer.class, academyId))
                 .isZero();
@@ -165,13 +168,16 @@ class ClassManagementTest {
 
     @Test
     void 목록은_id_순이고_상태로_거른다() {
-        long first = classes.create(academyId, newClass("A반", List.of(1))).id();
-        long second = classes.create(academyId, newClass("B반", List.of(2))).id();
+        long first =
+                classes.create(academyId, newClass("A반", List.of(1)), actor).id();
+        long second =
+                classes.create(academyId, newClass("B반", List.of(2)), actor).id();
         classes.change(
                 academyId,
                 second,
-                new ClassChange(Optional.empty(), Optional.of(ClassStatus.FINISHED), Optional.empty()));
-        classes.create(otherAcademy, newClass("다른 반", List.of(1)));
+                new ClassChange(Optional.empty(), Optional.of(ClassStatus.FINISHED), Optional.empty()),
+                actor);
+        classes.create(otherAcademy, newClass("다른 반", List.of(1)), actor);
 
         assertThat(classes.list(academyId, Optional.empty()))
                 .extracting(ClassDetail::id)
@@ -186,11 +192,12 @@ class ClassManagementTest {
 
     @Test
     void 다른_학원_반은_404() {
-        long other = classes.create(otherAcademy, newClass("다른 반", List.of(1))).id();
+        long other = classes.create(otherAcademy, newClass("다른 반", List.of(1)), actor)
+                .id();
         ClassChange rename = new ClassChange(Optional.of("바꿈"), Optional.empty(), Optional.empty());
 
         assertNotFound(() -> classes.find(academyId, other));
-        assertNotFound(() -> classes.change(academyId, other, rename));
+        assertNotFound(() -> classes.change(academyId, other, rename, actor));
         assertNotFound(() -> classes.regenerateAccessCode(academyId, other));
         assertNotFound(() -> classes.find(academyId, -1L));
         assertThat(classes.find(otherAcademy, other).name()).isEqualTo("다른 반");
@@ -198,14 +205,18 @@ class ClassManagementTest {
 
     @Test
     void 빠진_칸은_바꾸지_않는다() {
-        ClassDetail created = classes.create(academyId, newClass("A반", List.of(1)));
+        ClassDetail created = classes.create(academyId, newClass("A반", List.of(1)), actor);
 
         ClassDetail renamed = classes.change(
-                academyId, created.id(), new ClassChange(Optional.of(" B반 "), Optional.empty(), Optional.empty()));
+                academyId,
+                created.id(),
+                new ClassChange(Optional.of(" B반 "), Optional.empty(), Optional.empty()),
+                actor);
         ClassDetail changed = classes.change(
                 academyId,
                 created.id(),
-                new ClassChange(Optional.empty(), Optional.of(ClassStatus.ARCHIVED), Optional.of(true)));
+                new ClassChange(Optional.empty(), Optional.of(ClassStatus.ARCHIVED), Optional.of(true)),
+                actor);
 
         assertThat(renamed.name()).isEqualTo("B반");
         assertThat(renamed.status()).isEqualTo(ClassStatus.ACTIVE);
@@ -215,14 +226,17 @@ class ClassManagementTest {
         assertThat(changed.accessCode()).isEqualTo(created.accessCode());
         assertValidation(
                 () -> classes.change(
-                        academyId, created.id(), new ClassChange(Optional.of(" "), Optional.empty(), Optional.empty())),
+                        academyId,
+                        created.id(),
+                        new ClassChange(Optional.of(" "), Optional.empty(), Optional.empty()),
+                        actor),
                 "name");
     }
 
     @Test
     void 재발급하면_코드와_발급_시각이_바뀐다() {
         clock.set(Instant.parse("2026-11-05T01:00:00Z"));
-        ClassDetail created = classes.create(academyId, newClass("A반", List.of(1)));
+        ClassDetail created = classes.create(academyId, newClass("A반", List.of(1)), actor);
         clock.set(Instant.parse("2026-11-06T09:30:15.500Z"));
 
         ClassDetail reissued = classes.regenerateAccessCode(academyId, created.id());
@@ -239,7 +253,7 @@ class ClassManagementTest {
 
     @Test
     void 학생_수는_현재_소속만() {
-        ClassDetail created = classes.create(academyId, newClass("A반", List.of(1)));
+        ClassDetail created = classes.create(academyId, newClass("A반", List.of(1)), actor);
         long staying = data.student(academyId, "학생1");
         long left = data.student(academyId, "학생2");
         data.enroll(created.id(), staying);

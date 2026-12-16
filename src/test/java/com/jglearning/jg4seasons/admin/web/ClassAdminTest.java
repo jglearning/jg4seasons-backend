@@ -361,7 +361,9 @@ class ClassAdminTest {
 
     @Test
     void 재발급하면_옛_코드는_막히고_새_코드는_되고_기존_로그인은_유지되고_감사_1행() {
-        long classId = createClass("A반");
+        // 반은 데이터로 준비(API로 만들면 CLASS_CREATE 감사가 함께 남아 "재발급 감사만 1행"을 볼 수 없음 — ADR 0056)
+        long classId = data.clazz(academyId, "L2-B1", "A반", TestData.uniqueAccessCode(), "active");
+        data.assignTeacher(classId, teacherId);
         String oldCode = accessCodeOf(classId);
         long student = data.student(academyId, "학생");
         data.enroll(classId, student);

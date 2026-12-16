@@ -89,19 +89,22 @@ public class ClassAdminService {
 
     public ClassResponse create(long academyId, long actorId, ClassCreateRequest request) {
         academies.lockForAdminWrite(academyId);
-        scopes.of(academyId, actorId);
+        ManageScope scope = scopes.of(academyId, actorId);
         BookLessons lessons =
                 books.findLessons(request.bookCode()).orElseThrow(() -> ApiException.validation("bookCode", "없는 권이에요"));
         Set<Long> teacherIds = requireActiveStaff(academyId, request.teacherIds(), Set.of());
-        // 반과 담당 교사를 한 번에(같은 트랜잭션)
+        // 반과 담당 교사를 한 번에(같은 트랜잭션, 감사 CLASS_CREATE 한 건 — ADR 0056)
         ClassDetail created = classes.create(
-                academyId, new NewClass(request.name(), lessons, request.startDate(), request.weekdays(), teacherIds));
+                academyId,
+                new NewClass(request.name(), lessons, request.startDate(), request.weekdays(), teacherIds),
+                scope.auditActor());
         return toResponse(academyId, created, staffNames(academyId));
     }
 
     public ClassResponse update(long academyId, long actorId, long classId, ClassUpdateRequest request) {
         academies.lockForAdminWrite(academyId);
-        scopes.of(academyId, actorId).requireClass(classId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireClass(classId);
         // 이미 이 반 담당인 교사는 비활성이어도 그대로 둘 수 있다(받은 목록을 그대로 보내는 PATCH가 막히지 않게). 새로 넣는 교사만 확인
         Optional<Set<Long>> teacherIds = Optional.ofNullable(request.teacherIds())
                 .map(ids ->
@@ -112,8 +115,9 @@ public class ClassAdminService {
                 new ClassChange(
                         Optional.ofNullable(request.name()),
                         Optional.ofNullable(request.status()).map(ClassStatus::fromValue),
-                        Optional.ofNullable(request.allowFutureLessons())));
-        teacherIds.ifPresent(ids -> classTeachers.replaceTeachersOf(academyId, classId, ids));
+                        Optional.ofNullable(request.allowFutureLessons())),
+                scope.auditActor());
+        teacherIds.ifPresent(ids -> classTeachers.replaceTeachersOf(academyId, classId, ids, scope.auditActor()));
         return toResponse(academyId, changed, staffNames(academyId));
     }
 

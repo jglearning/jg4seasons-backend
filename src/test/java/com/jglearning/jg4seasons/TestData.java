@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons;
 
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDate;
@@ -86,6 +87,11 @@ public final class TestData {
                 academyId,
                 role,
                 name);
+    }
+
+    /** 감사 행위자를 받는 api(clazz 반·담당 교사, ADR 0056)를 직접 부르는 테스트용: 그 학원 관리자를 만들어 행위자로 */
+    public AuditActor adminActor(long academyId) {
+        return AuditActor.admin(staff(academyId, "감사 관리자", "admin"));
     }
 
     /** 운영자(superadmin, 학원 없음 — ADR 0032) */

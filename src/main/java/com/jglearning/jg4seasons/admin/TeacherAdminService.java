@@ -12,6 +12,7 @@ import com.jglearning.jg4seasons.auth.api.StaffAccounts;
 import com.jglearning.jg4seasons.auth.api.StaffChange;
 import com.jglearning.jg4seasons.auth.api.StaffRole;
 import com.jglearning.jg4seasons.clazz.api.ClassTeachers;
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -53,7 +54,7 @@ public class TeacherAdminService {
                 academyId,
                 new NewStaff(
                         request.name(), request.loginId(), request.password(), StaffRole.fromValue(request.role())));
-        classTeachers.replace(academyId, created.id(), new HashSet<>(request.classIds()));
+        classTeachers.replace(academyId, created.id(), new HashSet<>(request.classIds()), AuditActor.admin(actorId));
         return toResponse(academyId, created);
     }
 
@@ -69,7 +70,8 @@ public class TeacherAdminService {
                         Optional.ofNullable(request.status()).map(AccountStatus::fromValue),
                         Optional.ofNullable(request.password())));
         if (request.classIds() != null) {
-            classTeachers.replace(academyId, teacherId, new HashSet<>(request.classIds()));
+            // 관리자 전용 경로(requireActiveAdmin을 거침). 바뀐 반마다 감사 CLASS_TEACHERS_CHANGE
+            classTeachers.replace(academyId, teacherId, new HashSet<>(request.classIds()), AuditActor.admin(actorId));
         }
         return toResponse(academyId, changed);
     }

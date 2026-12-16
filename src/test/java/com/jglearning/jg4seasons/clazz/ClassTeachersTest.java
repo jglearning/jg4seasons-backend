@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.jglearning.jg4seasons.IntegrationTest;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.clazz.api.ClassTeachers;
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import java.util.Set;
@@ -33,6 +34,7 @@ class ClassTeachersTest {
     long classB;
     long otherClass;
     long teacherId;
+    AuditActor actor;
 
     @BeforeEach
     void setUp() {
@@ -43,32 +45,33 @@ class ClassTeachersTest {
         classB = data.clazz(academyId, "L2-B1", "B반", TestData.uniqueAccessCode(), "active");
         otherClass = data.clazz(otherAcademy, "L2-B1", "다른 반", TestData.uniqueAccessCode(), "active");
         teacherId = data.staff(academyId, "교사", "teacher");
+        actor = data.adminActor(academyId);
     }
 
     @Test
     void 배정을_교체한다() {
-        classTeachers.replace(academyId, teacherId, Set.of(classA));
+        classTeachers.replace(academyId, teacherId, Set.of(classA), actor);
         assertThat(classTeachers.classIdsOf(academyId, teacherId)).containsExactly(classA);
 
-        classTeachers.replace(academyId, teacherId, Set.of(classB, classA));
+        classTeachers.replace(academyId, teacherId, Set.of(classB, classA), actor);
 
         assertThat(classTeachers.classIdsOf(academyId, teacherId)).containsExactly(classA, classB);
     }
 
     @Test
     void 빈_목록이면_모두_해제한다() {
-        classTeachers.replace(academyId, teacherId, Set.of(classA, classB));
+        classTeachers.replace(academyId, teacherId, Set.of(classA, classB), actor);
 
-        classTeachers.replace(academyId, teacherId, Set.of());
+        classTeachers.replace(academyId, teacherId, Set.of(), actor);
 
         assertThat(classTeachers.classIdsOf(academyId, teacherId)).isEmpty();
     }
 
     @Test
     void 다른_학원_반이_섞이면_404이고_아무것도_안_바뀐다() {
-        classTeachers.replace(academyId, teacherId, Set.of(classA));
+        classTeachers.replace(academyId, teacherId, Set.of(classA), actor);
 
-        assertThatThrownBy(() -> classTeachers.replace(academyId, teacherId, Set.of(classB, otherClass)))
+        assertThatThrownBy(() -> classTeachers.replace(academyId, teacherId, Set.of(classB, otherClass), actor))
                 .isInstanceOfSatisfying(
                         ApiException.class, e -> assertThat(e.errorCode()).isEqualTo(CommonErrorCode.NOT_FOUND));
         assertThat(classTeachers.classIdsOf(academyId, teacherId)).containsExactly(classA);
@@ -76,7 +79,7 @@ class ClassTeachersTest {
 
     @Test
     void 없는_반_id도_404() {
-        assertThatThrownBy(() -> classTeachers.replace(academyId, teacherId, Set.of(-1L)))
+        assertThatThrownBy(() -> classTeachers.replace(academyId, teacherId, Set.of(-1L), actor))
                 .isInstanceOf(ApiException.class);
     }
 
@@ -85,7 +88,7 @@ class ClassTeachersTest {
         // 같은 사용자 id에 다른 학원 반 배정이 있어도(잘못된 데이터) 이 학원 범위만 읽고 바꾼다
         data.assignTeacher(otherClass, teacherId);
 
-        classTeachers.replace(academyId, teacherId, Set.of(classA));
+        classTeachers.replace(academyId, teacherId, Set.of(classA), actor);
 
         assertThat(classTeachers.classIdsOf(academyId, teacherId)).containsExactly(classA);
         assertThat(classTeachers.classIdsOf(otherAcademy, teacherId)).containsExactly(otherClass);
@@ -97,9 +100,9 @@ class ClassTeachersTest {
     void 반의_교사를_교체한다() {
         long second = data.staff(academyId, "교사2", "teacher");
         long third = data.staff(academyId, "교사3", "admin");
-        classTeachers.replaceTeachersOf(academyId, classA, Set.of(teacherId, second));
+        classTeachers.replaceTeachersOf(academyId, classA, Set.of(teacherId, second), actor);
 
-        classTeachers.replaceTeachersOf(academyId, classA, Set.of(third, second));
+        classTeachers.replaceTeachersOf(academyId, classA, Set.of(third, second), actor);
 
         assertThat(classTeachers.teacherIdsOf(academyId, classA)).containsExactly(second, third);
         assertThat(classTeachers.classIdsOf(academyId, teacherId)).isEmpty();
@@ -107,9 +110,9 @@ class ClassTeachersTest {
 
     @Test
     void 반_기준_빈_목록이면_모두_해제() {
-        classTeachers.replaceTeachersOf(academyId, classA, Set.of(teacherId));
+        classTeachers.replaceTeachersOf(academyId, classA, Set.of(teacherId), actor);
 
-        classTeachers.replaceTeachersOf(academyId, classA, Set.of());
+        classTeachers.replaceTeachersOf(academyId, classA, Set.of(), actor);
 
         assertThat(classTeachers.teacherIdsOf(academyId, classA)).isEmpty();
     }
@@ -118,7 +121,7 @@ class ClassTeachersTest {
     void 반_기준_다른_학원_반은_404이고_아무것도_안_바뀐다() {
         data.assignTeacher(otherClass, teacherId);
 
-        assertThatThrownBy(() -> classTeachers.replaceTeachersOf(academyId, otherClass, Set.of()))
+        assertThatThrownBy(() -> classTeachers.replaceTeachersOf(academyId, otherClass, Set.of(), actor))
                 .isInstanceOfSatisfying(
                         ApiException.class, e -> assertThat(e.errorCode()).isEqualTo(CommonErrorCode.NOT_FOUND));
         assertThatThrownBy(() -> classTeachers.teacherIdsOf(academyId, otherClass))
@@ -129,9 +132,9 @@ class ClassTeachersTest {
 
     @Test
     void 같은_교사를_다시_넣어도_중복_행이_없다() {
-        classTeachers.replaceTeachersOf(academyId, classA, Set.of(teacherId));
+        classTeachers.replaceTeachersOf(academyId, classA, Set.of(teacherId), actor);
 
-        classTeachers.replaceTeachersOf(academyId, classA, Set.of(teacherId));
+        classTeachers.replaceTeachersOf(academyId, classA, Set.of(teacherId), actor);
 
         assertThat(jdbc.queryForObject("select count(*) from class_teacher where class_id = ?", Integer.class, classA))
                 .isEqualTo(1);
@@ -140,9 +143,9 @@ class ClassTeachersTest {
     @Test
     void 교사_기준_배정과_섞여도_맞다() {
         long second = data.staff(academyId, "교사2", "teacher");
-        classTeachers.replace(academyId, teacherId, Set.of(classA, classB));
+        classTeachers.replace(academyId, teacherId, Set.of(classA, classB), actor);
 
-        classTeachers.replaceTeachersOf(academyId, classA, Set.of(second));
+        classTeachers.replaceTeachersOf(academyId, classA, Set.of(second), actor);
 
         assertThat(classTeachers.classIdsOf(academyId, teacherId)).containsExactly(classB);
         assertThat(classTeachers.classIdsOf(academyId, second)).containsExactly(classA);

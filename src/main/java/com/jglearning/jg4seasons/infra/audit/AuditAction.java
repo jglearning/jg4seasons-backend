@@ -25,5 +25,11 @@ public enum AuditAction {
     /** 미리보기 학생 처음부터 다시(새 미리보기 학생으로 교체 후 들어가기, 대상 = 반, detail 없음) */
     PREVIEW_RESET,
     /** 운영자 학원 단어시험 설정 바꾸기(#142, 대상 = 학원, detail에 전·후 enabled·grading·classIds — 학원 전체는 classIds null) */
-    WORD_TEST_SETTINGS_SET
+    WORD_TEST_SETTINGS_SET,
+    /** 반 만들기(ADR 0056, 대상 = 반, detail에 담당 교사 teacherIds — 자동 포함 뒤 최종 값, 오름차순 — 와 role). 반 관리·명단 가져오기 모두 */
+    CLASS_CREATE,
+    /** 반 담당 교사 변경(ADR 0056, 대상 = 반, detail에 교사 id added·removed 오름차순과 role). 바뀐 반마다 한 건, 바뀐 것이 없으면 기록 안 함 */
+    CLASS_TEACHERS_CHANGE,
+    /** 반 상태 변경(ADR 0056, 대상 = 반, detail에 from·to(active·finished·archived)와 role). 같은 값이면 기록 안 함 */
+    CLASS_STATUS_CHANGE
 }

@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.clazz.api;
 
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import java.util.List;
 import java.util.Set;
 
@@ -15,16 +16,16 @@ public interface ClassTeachers {
 
     /**
      * 그 학원 안에서 이 교사의 담당 반을 classIds로 바꾼다. 하나라도 그 학원 반이 아니면 404 NOT_FOUND(아무것도 바꾸지 않음). 다른 학원의 배정은 건드리지
-     * 않는다
+     * 않는다. 담당이 바뀐 반마다 감사 CLASS_TEACHERS_CHANGE 한 건(ADR 0056)
      */
-    void replace(long academyId, long teacherId, Set<Long> classIds);
+    void replace(long academyId, long teacherId, Set<Long> classIds, AuditActor actor);
 
     /** 이 반을 맡은 교사 id(오름차순). 다른 학원·없는 반은 404 NOT_FOUND */
     List<Long> teacherIdsOf(long academyId, long classId);
 
     /**
      * 이 반의 담당 교사를 teacherIds로 바꾼다. 반 행을 잠그고(같은 반 동시 변경을 줄 세움) 바뀐 것만 반영한다(빠진 교사만 지우고 새 교사만 넣음 — 범위
-     * delete 없음). 다른 학원·없는 반은 404 NOT_FOUND
+     * delete 없음). 바뀐 것이 있으면 감사 CLASS_TEACHERS_CHANGE 한 건(ADR 0056). 다른 학원·없는 반은 404 NOT_FOUND
      */
-    void replaceTeachersOf(long academyId, long classId, Set<Long> teacherIds);
+    void replaceTeachersOf(long academyId, long classId, Set<Long> teacherIds, AuditActor actor);
 }

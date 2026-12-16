@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.admin;
 
 import com.jglearning.jg4seasons.clazz.api.ClassDetail;
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import java.util.List;
@@ -20,6 +21,11 @@ public sealed interface ManageScope permits ManageScope.WholeAcademy, ManageScop
 
     /** 감사 detail의 role 값: admin·teacher(요청 때 DB의 지금 역할) */
     String role();
+
+    /** 감사 행위자(actorId·role) — 역할 문자열을 박지 않고 범위에서 꺼낸다 */
+    default AuditActor auditActor() {
+        return new AuditActor(actorId(), role());
+    }
 
     /** 반을 다룰 수 있는가. 아니면 404 */
     void requireClass(long classId);

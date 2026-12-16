@@ -29,6 +29,7 @@ import com.jglearning.jg4seasons.content.api.BookDirectory;
 import com.jglearning.jg4seasons.content.api.BookLessons;
 import com.jglearning.jg4seasons.content.api.BookSummary;
 import com.jglearning.jg4seasons.infra.audit.AuditAction;
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import com.jglearning.jg4seasons.infra.audit.AuditLogger;
 import com.jglearning.jg4seasons.infra.audit.AuditTarget;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
@@ -131,7 +132,9 @@ public class RosterImportService {
                                 Objects.requireNonNull(resolved.lessons()),
                                 newClass.startDate(),
                                 newClass.weekdays(),
-                                new TreeSet<>(newClass.teacherIds())));
+                                new TreeSet<>(newClass.teacherIds())),
+                        // 관리자 전용 경로(requireActiveAdmin을 거침)
+                        AuditActor.admin(actorId));
                 createdClassIds.add(target.id());
             } else {
                 target = Objects.requireNonNull(resolved.existing());

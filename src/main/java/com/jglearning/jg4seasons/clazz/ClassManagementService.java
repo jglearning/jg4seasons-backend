@@ -9,6 +9,10 @@ import com.jglearning.jg4seasons.clazz.api.NewClass;
 import com.jglearning.jg4seasons.clazz.persistence.AccessCodeLookup;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore.NewSessionRow;
+import com.jglearning.jg4seasons.infra.audit.AuditAction;
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
+import com.jglearning.jg4seasons.infra.audit.AuditLogger;
+import com.jglearning.jg4seasons.infra.audit.AuditTarget;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import java.time.Clock;
@@ -17,6 +21,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +38,7 @@ class ClassManagementService implements ClassManagement {
     private final AcademyDirectory academies;
     private final LicenseGuard license;
     private final ClassTeachersService teachers;
+    private final AuditLogger auditLogger;
     private final Clock clock;
 
     ClassManagementService(
@@ -44,8 +50,10 @@ class ClassManagementService implements ClassManagement {
             AcademyDirectory academies,
             LicenseGuard license,
             ClassTeachersService teachers,
+            AuditLogger auditLogger,
             Clock clock) {
         this.teachers = teachers;
+        this.auditLogger = auditLogger;
         this.classes = classes;
         this.enrollments = enrollments;
         this.sessions = sessions;
@@ -57,7 +65,7 @@ class ClassManagementService implements ClassManagement {
     }
 
     @Override
-    public ClassDetail create(long academyId, NewClass newClass) {
+    public ClassDetail create(long academyId, NewClass newClass, AuditActor actor) {
         String name = cleanName(newClass.name());
         Weekdays weekdays = Weekdays.fromNumbers(newClass.weekdays());
         // 진도표 행 수 = 권의 회차 수(블랙 28, 그 밖 24 — ADR-27). BookDirectory가 1~회차 수를 검사해 넘긴다
@@ -83,8 +91,15 @@ class ClassManagementService implements ClassManagement {
             rows.add(new NewSessionRow(i + 1, lessonIds.get(i), dates.get(i)));
         }
         sessions.insertScheduled(clazz.getId(), rows);
-        // 담당 교사는 변경과 같은 내부 메서드로 넣는다(반영 한 벌). 생성 뒤 따로 부르던 두 단계를 한 번으로
+        // 담당 교사는 변경과 같은 내부 메서드로 넣는다(검증·반영 한 벌). 새 반이라 감사는 CLASS_CREATE 한 건 — 담당 변경 기록은 따로 없음(ADR 0056)
         teachers.applyTeachersOf(clazz.getId(), newClass.teacherIds());
+        auditLogger.record(
+                academyId,
+                actor.userId(),
+                AuditAction.CLASS_CREATE,
+                AuditTarget.CLASS,
+                clazz.getId(),
+                Map.of("teacherIds", List.copyOf(newClass.teacherIds()), "role", actor.role()));
         return toDetail(clazz);
     }
 
@@ -103,8 +118,9 @@ class ClassManagementService implements ClassManagement {
     }
 
     @Override
-    public ClassDetail change(long academyId, long classId, ClassChange change) {
+    public ClassDetail change(long academyId, long classId, ClassChange change, AuditActor actor) {
         Clazz clazz = lockClass(academyId, classId);
+        ClassStatus before = clazz.getStatus();
         boolean reactivating =
                 change.status().filter(s -> s == ClassStatus.ACTIVE).isPresent()
                         && clazz.getStatus() != ClassStatus.ACTIVE;
@@ -121,6 +137,15 @@ class ClassManagementService implements ClassManagement {
         change.name().map(ClassManagementService::cleanName).ifPresent(clazz::rename);
         change.status().ifPresent(clazz::changeStatus);
         change.allowFutureLessons().ifPresent(clazz::allowFutureLessons);
+        if (clazz.getStatus() != before) {
+            auditLogger.record(
+                    academyId,
+                    actor.userId(),
+                    AuditAction.CLASS_STATUS_CHANGE,
+                    AuditTarget.CLASS,
+                    classId,
+                    Map.of("from", before.value(), "to", clazz.getStatus().value(), "role", actor.role()));
+        }
         return toDetail(clazz);
     }
 
