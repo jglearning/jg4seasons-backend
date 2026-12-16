@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.admin.web;
 
 import com.jglearning.jg4seasons.admin.StudentAdminService;
+import com.jglearning.jg4seasons.admin.WithdrawnStudentService;
 import com.jglearning.jg4seasons.admin.web.dto.PersonalCodeCardsResponse;
 import com.jglearning.jg4seasons.admin.web.dto.PersonalCodesRegenerateRequest;
 import com.jglearning.jg4seasons.admin.web.dto.PersonalCodesResponse;
@@ -12,11 +13,15 @@ import com.jglearning.jg4seasons.admin.web.dto.StudentResponse;
 import com.jglearning.jg4seasons.admin.web.dto.StudentSearchRequest;
 import com.jglearning.jg4seasons.admin.web.dto.StudentSearchResponse;
 import com.jglearning.jg4seasons.admin.web.dto.StudentUpdateRequest;
+import com.jglearning.jg4seasons.admin.web.dto.WithdrawnStudentsResponse;
 import com.jglearning.jg4seasons.infra.security.Principals;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +33,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -41,9 +47,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudentAdminController {
 
     private final StudentAdminService service;
+    private final WithdrawnStudentService withdrawn;
 
-    StudentAdminController(StudentAdminService service) {
+    StudentAdminController(StudentAdminService service, WithdrawnStudentService withdrawn) {
         this.service = service;
+        this.withdrawn = withdrawn;
     }
 
     @Operation(
@@ -105,8 +113,10 @@ public class StudentAdminController {
     @Operation(
             summary = "학생 변경",
             description = "빠진 칸은 그대로, 이름은 앞뒤 공백을 지움, 학교·학년은 빈 문자열이면 지움. 바꿀 값이 없으면 400."
-                    + " status inactive = 퇴원: 로그인 불가·로그인 유지(refresh) 끊김·반 소속 모두 끝남(기록 보존, 코드는 그대로), 감사 로그."
-                    + " 이미 퇴원이면 아무것도 늘지 않음. active = 되살리기(상태만 — 반은 이동으로). 다른 학원 학생은 404. 교사는 지금 소속 반 중 담당 반이 있는 학생만(그 밖 404) — 퇴원생은"
+                    + " status inactive = 퇴원: 로그인 불가·로그인 유지(refresh) 끊김·반 소속 모두 끝남(기록 보존, 코드는 그대로), 퇴원 시각(초 단위)과"
+                    + " 퇴원시킨 사람 저장(퇴원생 목록에 표시), 감사 로그. 이미 퇴원이면 아무것도 바뀌거나 늘지 않음(처음 퇴원 시각·사람 유지)."
+                    + " active = 되살리기: 상태와 퇴원 시각·퇴원시킨 사람 비움, 감사 로그(반은 이동으로). 이미 활성이면 아무것도 늘지 않음."
+                    + " 다른 학원 학생은 404. 교사는 지금 소속 반 중 담당 반이 있는 학생만(그 밖 404) — 퇴원생은"
                     + " 소속이 없어 교사가 되살릴 수 없다(관리자만). X-CSRF 필요")
     @PatchMapping("/students/{id}")
     @RolesAllowed("TEACHER")
@@ -116,6 +126,20 @@ public class StudentAdminController {
             throw ApiException.validation("body", "바꿀 값이 없어요");
         }
         return service.update(Principals.academyId(jwt), Principals.userId(jwt), id, request);
+    }
+
+    @Operation(
+            summary = "퇴원생 목록",
+            description = "그 학원 퇴원 학생(ADR 0057). 퇴원 최근 순, 같은 시각은 id 역순, 퇴원 시각을 모르는 학생(감사 기록 없던 옛 퇴원생)은 맨 뒤."
+                    + " withdrawnBy는 퇴원시킨 사람의 지금 이름, 모르면 null. 되살린 학생은 빠진다. 관리자만(교사 403)."
+                    + " page 0~100000, size 1~100(기본 50), 밖이면 400 VALIDATION")
+    @GetMapping("/students/withdrawn")
+    public WithdrawnStudentsResponse listWithdrawn(
+            @AuthenticationPrincipal Jwt jwt,
+            @Parameter(description = "쪽 번호(0부터) 0~100000") @RequestParam(defaultValue = "0") @Min(0) @Max(100000)
+                    int page,
+            @Parameter(description = "쪽 크기 1~100") @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
+        return withdrawn.list(Principals.academyId(jwt), Principals.userId(jwt), page, size);
     }
 
     @Operation(

@@ -595,9 +595,64 @@
         "tags" : [ "student-admin-controller" ]
       }
     },
+    "/api/v1/admin/students/withdrawn" : {
+      "get" : {
+        "description" : "그 학원 퇴원 학생(ADR 0057). 퇴원 최근 순, 같은 시각은 id 역순, 퇴원 시각을 모르는 학생(감사 기록 없던 옛 퇴원생)은 맨 뒤. withdrawnBy는 퇴원시킨 사람의 지금 이름, 모르면 null. 되살린 학생은 빠진다. 관리자만(교사 403). page 0~100000, size 1~100(기본 50), 밖이면 400 VALIDATION",
+        "operationId" : "listWithdrawn",
+        "parameters" : [ {
+          "description" : "쪽 번호(0부터) 0~100000",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 100000,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "쪽 크기 1~100",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawnStudentsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "퇴원생 목록",
+        "tags" : [ "student-admin-controller" ]
+      }
+    },
     "/api/v1/admin/students/{id}" : {
       "patch" : {
-        "description" : "빠진 칸은 그대로, 이름은 앞뒤 공백을 지움, 학교·학년은 빈 문자열이면 지움. 바꿀 값이 없으면 400. status inactive = 퇴원: 로그인 불가·로그인 유지(refresh) 끊김·반 소속 모두 끝남(기록 보존, 코드는 그대로), 감사 로그. 이미 퇴원이면 아무것도 늘지 않음. active = 되살리기(상태만 — 반은 이동으로). 다른 학원 학생은 404. 교사는 지금 소속 반 중 담당 반이 있는 학생만(그 밖 404) — 퇴원생은 소속이 없어 교사가 되살릴 수 없다(관리자만). X-CSRF 필요",
+        "description" : "빠진 칸은 그대로, 이름은 앞뒤 공백을 지움, 학교·학년은 빈 문자열이면 지움. 바꿀 값이 없으면 400. status inactive = 퇴원: 로그인 불가·로그인 유지(refresh) 끊김·반 소속 모두 끝남(기록 보존, 코드는 그대로), 퇴원 시각(초 단위)과 퇴원시킨 사람 저장(퇴원생 목록에 표시), 감사 로그. 이미 퇴원이면 아무것도 바뀌거나 늘지 않음(처음 퇴원 시각·사람 유지). active = 되살리기: 상태와 퇴원 시각·퇴원시킨 사람 비움, 감사 로그(반은 이동으로). 이미 활성이면 아무것도 늘지 않음. 다른 학원 학생은 404. 교사는 지금 소속 반 중 담당 반이 있는 학생만(그 밖 404) — 퇴원생은 소속이 없어 교사가 되살릴 수 없다(관리자만). X-CSRF 필요",
         "operationId" : "updateStudent",
         "parameters" : [ {
           "in" : "path",
@@ -6718,6 +6773,68 @@
           }
         },
         "required" : [ "id", "name", "role" ]
+      },
+      "WithdrawnStudentActor" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
+      },
+      "WithdrawnStudentItem" : {
+        "type" : "object",
+        "properties" : {
+          "grade" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "school" : {
+            "type" : [ "string", "null" ]
+          },
+          "withdrawnAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time",
+            "description" : "퇴원 시각(초 단위). 감사 기록 없던 옛 퇴원생은 null"
+          },
+          "withdrawnBy" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/WithdrawnStudentActor"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "퇴원시킨 사람(지금 이름). 모르거나 계정이 지워졌으면 null"
+          }
+        },
+        "required" : [ "grade", "id", "name", "school", "withdrawnAt", "withdrawnBy" ]
+      },
+      "WithdrawnStudentsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WithdrawnStudentItem"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "그 학원 퇴원생 전체 수"
+          }
+        },
+        "required" : [ "items", "total" ]
       },
       "WordAudio" : {
         "type" : "object",

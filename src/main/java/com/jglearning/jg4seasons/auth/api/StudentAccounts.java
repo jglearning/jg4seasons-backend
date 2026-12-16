@@ -48,8 +48,14 @@ public interface StudentAccounts {
      */
     StudentRoster roster(long academyId, Collection<Long> candidateIds);
 
-    /** inactive로 바뀌면 그 학생의 refresh를 모두 끊는다(코드는 그대로 — 결정 B) */
-    StudentChangeResult change(long academyId, long studentId, StudentChange change);
+    /**
+     * inactive로 바뀌면 그 학생의 refresh를 모두 끊는다(코드는 그대로 — 결정 B). 퇴원이면 퇴원 시각과 퇴원시킨 사람(actorId)을, 되살리기면 그 칸을
+     * 비운다(ADR 0057). actorId는 같은 학원의 실제 user id
+     */
+    StudentChangeResult change(long academyId, long studentId, long actorId, StudentChange change);
+
+    /** 그 학원 퇴원생 한 쪽(ADR 0057): 퇴원 최근 순, 같은 시각 id 역순, 시각 없음은 맨 뒤. 행위자 확인은 부르는 쪽 */
+    WithdrawnPage withdrawn(long academyId, int page, int size);
 
     /** 이름 부분 일치(앞뒤 공백 제거, %·_는 글자 그대로), 퇴원 포함, 이름 순, 최대 SEARCH_LIMIT명 */
     List<StudentAccount> searchByName(long academyId, String namePart);

@@ -67,11 +67,13 @@ class StudentAccountsTest {
 
     TestData data;
     long academyId;
+    long actorId;
 
     @BeforeEach
     void setUp() {
         data = new TestData(jdbc);
         academyId = data.academy("학생 계정 학원");
+        actorId = data.staff(academyId, "가관리자", "admin"); // 퇴원 칸 deactivated_by FK 대상
     }
 
     @AfterEach
@@ -294,6 +296,7 @@ class StudentAccountsTest {
         accounts.change(
                 academyId,
                 left.studentId(),
+                actorId,
                 new StudentChange(
                         Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(AccountStatus.INACTIVE)));
 
@@ -545,6 +548,7 @@ class StudentAccountsTest {
         StudentChangeResult result = accounts.change(
                 academyId,
                 id,
+                actorId,
                 new StudentChange(Optional.of(" 김민수 "), Optional.of(""), Optional.empty(), Optional.empty()));
 
         assertThat(result.deactivated()).isFalse();
@@ -565,8 +569,8 @@ class StudentAccountsTest {
         StudentChange inactive = new StudentChange(
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(AccountStatus.INACTIVE));
 
-        StudentChangeResult first = accounts.change(academyId, id, inactive);
-        StudentChangeResult again = accounts.change(academyId, id, inactive);
+        StudentChangeResult first = accounts.change(academyId, id, actorId, inactive);
+        StudentChangeResult again = accounts.change(academyId, id, actorId, inactive);
 
         assertThat(first.deactivated()).isTrue();
         assertThat(first.account().status()).isEqualTo(AccountStatus.INACTIVE);
@@ -585,12 +589,14 @@ class StudentAccountsTest {
         accounts.change(
                 academyId,
                 id,
+                actorId,
                 new StudentChange(
                         Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(AccountStatus.INACTIVE)));
 
         StudentChangeResult result = accounts.change(
                 academyId,
                 id,
+                actorId,
                 new StudentChange(
                         Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(AccountStatus.ACTIVE)));
 
@@ -606,6 +612,7 @@ class StudentAccountsTest {
                 () -> accounts.change(
                         academyId,
                         other,
+                        actorId,
                         new StudentChange(Optional.of("x"), Optional.empty(), Optional.empty(), Optional.empty())),
                 CommonErrorCode.NOT_FOUND);
     }
@@ -618,6 +625,7 @@ class StudentAccountsTest {
         accounts.change(
                 academyId,
                 b,
+                actorId,
                 new StudentChange(
                         Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(AccountStatus.INACTIVE)));
         data.student(data.academy("다른 학원"), "김다른");
