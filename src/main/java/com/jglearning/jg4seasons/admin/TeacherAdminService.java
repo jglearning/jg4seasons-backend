@@ -3,6 +3,8 @@ package com.jglearning.jg4seasons.admin;
 import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
 import com.jglearning.jg4seasons.admin.web.dto.TeacherCreateRequest;
 import com.jglearning.jg4seasons.admin.web.dto.TeacherListResponse;
+import com.jglearning.jg4seasons.admin.web.dto.TeacherOptionsResponse;
+import com.jglearning.jg4seasons.admin.web.dto.TeacherOptionsResponse.TeacherOption;
 import com.jglearning.jg4seasons.admin.web.dto.TeacherResponse;
 import com.jglearning.jg4seasons.admin.web.dto.TeacherUpdateRequest;
 import com.jglearning.jg4seasons.auth.api.AccountStatus;
@@ -45,6 +47,16 @@ public class TeacherAdminService {
                 .map(account -> toResponse(academyId, account))
                 .toList();
         return new TeacherListResponse(items, items.size());
+    }
+
+    /** 담당 교사 고르기: 학원의 활성 교사·관리자, id 순. 교사도 본다(ADR 0056). 활성 교사·관리자만(아니면 401) */
+    @Transactional(readOnly = true)
+    public TeacherOptionsResponse options(long academyId, long actorId) {
+        accounts.requireActiveStaff(academyId, actorId);
+        return new TeacherOptionsResponse(accounts.list(academyId).stream()
+                .filter(account -> account.status() == AccountStatus.ACTIVE)
+                .map(account -> new TeacherOption(account.id(), account.name()))
+                .toList());
     }
 
     public TeacherResponse create(long academyId, long actorId, TeacherCreateRequest request) {

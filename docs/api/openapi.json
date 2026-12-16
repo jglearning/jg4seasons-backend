@@ -86,6 +86,36 @@
         "tags" : [ "class-admin-controller" ]
       }
     },
+    "/api/v1/admin/classes/options" : {
+      "get" : {
+        "description" : "학원의 진행 중 반 전부(id 순). 교사에게도 담당과 무관하게 학원 전체 — 학생 이동 대상 고르기용. 학생·가입 코드 칸 없음",
+        "operationId" : "classOptions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClassOptionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "반 고르기",
+        "tags" : [ "class-admin-controller" ]
+      }
+    },
     "/api/v1/admin/classes/{id}" : {
       "get" : {
         "description" : "다른 학원 반은 404",
@@ -728,6 +758,36 @@
           }
         },
         "summary" : "교사 생성",
+        "tags" : [ "teacher-admin-controller" ]
+      }
+    },
+    "/api/v1/admin/teachers/options" : {
+      "get" : {
+        "description" : "학원의 활성 교사·관리자(id 순) — 담당 교사 고르기용. 교사도 본다. 아이디·역할 칸 없음",
+        "operationId" : "teacherOptions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeacherOptionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "교사 고르기",
         "tags" : [ "teacher-admin-controller" ]
       }
     },
@@ -3333,6 +3393,38 @@
           }
         },
         "required" : [ "items", "total" ]
+      },
+      "ClassOption" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/ClassLevel"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "season" : {
+            "type" : "string",
+            "enum" : [ "겨울", "봄", "여름", "가을", "새봄" ]
+          }
+        },
+        "required" : [ "id", "level", "name", "season" ]
+      },
+      "ClassOptionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ClassOption"
+            }
+          }
+        },
+        "required" : [ "items" ]
       },
       "ClassRef" : {
         "type" : "object",
@@ -6226,6 +6318,31 @@
           }
         },
         "required" : [ "items", "total" ]
+      },
+      "TeacherOption" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
+      },
+      "TeacherOptionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TeacherOption"
+            }
+          }
+        },
+        "required" : [ "items" ]
       },
       "TeacherPassageSummary" : {
         "type" : "object",

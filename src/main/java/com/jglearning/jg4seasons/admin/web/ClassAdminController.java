@@ -4,6 +4,7 @@ import com.jglearning.jg4seasons.admin.ClassAdminService;
 import com.jglearning.jg4seasons.admin.web.dto.AccessCodeResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassCreateRequest;
 import com.jglearning.jg4seasons.admin.web.dto.ClassListResponse;
+import com.jglearning.jg4seasons.admin.web.dto.ClassOptionsResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassUpdateRequest;
 import com.jglearning.jg4seasons.infra.security.Principals;
@@ -60,6 +61,15 @@ public class ClassAdminController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClassResponse createClass(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ClassCreateRequest request) {
         return service.create(Principals.academyId(jwt), Principals.userId(jwt), request);
+    }
+
+    @Operation(
+            summary = "반 고르기",
+            description = "학원의 진행 중 반 전부(id 순). 교사에게도 담당과 무관하게 학원 전체 — 학생 이동 대상 고르기용. 학생·가입 코드 칸 없음")
+    @GetMapping("/options")
+    @RolesAllowed("TEACHER")
+    public ClassOptionsResponse classOptions(@AuthenticationPrincipal Jwt jwt) {
+        return service.options(Principals.academyId(jwt), Principals.userId(jwt));
     }
 
     @Operation(summary = "반 상세", description = "다른 학원 반은 404")

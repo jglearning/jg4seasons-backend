@@ -4,6 +4,8 @@ import com.jglearning.jg4seasons.academy.api.AcademyDirectory;
 import com.jglearning.jg4seasons.admin.web.dto.AccessCodeResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassCreateRequest;
 import com.jglearning.jg4seasons.admin.web.dto.ClassListResponse;
+import com.jglearning.jg4seasons.admin.web.dto.ClassOptionsResponse;
+import com.jglearning.jg4seasons.admin.web.dto.ClassOptionsResponse.ClassOption;
 import com.jglearning.jg4seasons.admin.web.dto.ClassResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassResponse.ClassLevel;
 import com.jglearning.jg4seasons.admin.web.dto.ClassResponse.ClassTeacher;
@@ -79,6 +81,25 @@ public class ClassAdminService {
                         .map(detail -> toResponse(academyId, detail, staffNames))
                         .toList();
         return new ClassListResponse(items, items.size());
+    }
+
+    /**
+     * 반 고르기: 학원의 진행 중 반 전부, id 순. 교사에게도 담당과 무관하게 학원 전체(이동 대상은 학원 안 아무 반 — ADR 0056). 범위로 거르지 않는 대신 학생·가입
+     * 코드 칸이 없다. 활성 교사·관리자만(아니면 401)
+     */
+    @Transactional(readOnly = true)
+    public ClassOptionsResponse options(long academyId, long actorId) {
+        scopes.of(academyId, actorId); // 활성 확인만(401)
+        return new ClassOptionsResponse(classes.list(academyId, Optional.of(ClassStatus.ACTIVE)).stream()
+                .map(detail -> {
+                    BookSummary book = books.summaryOf(detail.bookId());
+                    return new ClassOption(
+                            detail.id(),
+                            detail.name(),
+                            new ClassLevel(book.levelCode(), book.levelNameKo(), book.levelColorHex()),
+                            book.season());
+                })
+                .toList());
     }
 
     @Transactional(readOnly = true)
