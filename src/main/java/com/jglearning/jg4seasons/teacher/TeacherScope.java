@@ -73,11 +73,18 @@ class TeacherScope {
         private final long academyId;
         private final TeacherClass clazz;
         private final LocalDate today;
+        private final StaffRole role;
 
-        private ScopedClass(long academyId, TeacherClass clazz, LocalDate today) {
+        private ScopedClass(long academyId, TeacherClass clazz, LocalDate today, StaffRole role) {
             this.academyId = academyId;
             this.clazz = clazz;
             this.today = today;
+            this.role = role;
+        }
+
+        /** 범위를 정한 DB의 지금 역할(감사 detail role — ADR 0056) */
+        StaffRole role() {
+            return role;
         }
 
         long academyId() {
@@ -95,19 +102,22 @@ class TeacherScope {
 
     /** 진행 중 반, id 순(4.1). 순서: 활성 교사·관리자 확인(아니면 401) → 오늘(학원 타임존) → 범위(관리자 학원 전체, 교사 담당 반) */
     List<ScopedClass> activeClasses(long academyId, long actorId) {
-        boolean wholeAcademy = wholeAcademy(academyId, actorId);
+        StaffRole role = staff.requireActiveStaff(academyId, actorId);
         LocalDate today = today(academyId);
-        return teacherClasses.activeClasses(academyId, actorId, wholeAcademy, today).stream()
-                .map(clazz -> new ScopedClass(academyId, clazz, today))
+        return teacherClasses.activeClasses(academyId, actorId, role == StaffRole.ADMIN, today).stream()
+                .map(clazz -> new ScopedClass(academyId, clazz, today, role))
                 .toList();
     }
 
     /** 반 하나. 순서는 activeClasses와 같고, 범위 밖·없는 반은 404 */
     ScopedClass classOf(long academyId, long actorId, long classId) {
-        boolean wholeAcademy = wholeAcademy(academyId, actorId);
+        StaffRole role = staff.requireActiveStaff(academyId, actorId);
         LocalDate today = today(academyId);
         return new ScopedClass(
-                academyId, teacherClasses.classOf(academyId, actorId, wholeAcademy, classId, today), today);
+                academyId,
+                teacherClasses.classOf(academyId, actorId, role == StaffRole.ADMIN, classId, today),
+                today,
+                role);
     }
 
     /**
@@ -115,13 +125,14 @@ class TeacherScope {
      * 목록과 상세가 같은 반을 보게
      */
     ScopedClass activeClassOf(long academyId, long actorId, long classId) {
-        boolean wholeAcademy = wholeAcademy(academyId, actorId);
+        StaffRole role = staff.requireActiveStaff(academyId, actorId);
+        boolean wholeAcademy = role == StaffRole.ADMIN;
         LocalDate today = today(academyId);
         TeacherClass clazz = teacherClasses.classOf(academyId, actorId, wholeAcademy, classId, today);
         if (!wholeAcademy && clazz.status() != ClassStatus.ACTIVE) {
             throw new ApiException(CommonErrorCode.NOT_FOUND, "반을 찾을 수 없어요");
         }
-        return new ScopedClass(academyId, clazz, today);
+        return new ScopedClass(academyId, clazz, today, role);
     }
 
     /**

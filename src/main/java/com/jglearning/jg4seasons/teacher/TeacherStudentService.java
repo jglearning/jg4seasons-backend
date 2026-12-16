@@ -54,11 +54,11 @@ public class TeacherStudentService {
 
     /**
      * 반 카드 다시 보기(ADR 0054). 교사는 진행 중 담당 반, 관리자는 학원 안 반(상태 무관) — 그 밖 404(TeacherScope.activeClassOf, 비활성 교사 401). 그
-     * 반 지금 소속 학생만, 이름 순. 조회 1회에 감사 1건(대상 반, detail에 학생 수와 via — 번호 없음). 감사 INSERT 때문에 쓰기 트랜잭션
+     * 반 지금 소속 학생만, 이름 순. 조회 1회에 감사 1건(대상 반, detail에 학생 수·via·role — 번호 없음). 감사 INSERT 때문에 쓰기 트랜잭션
      */
     public TeacherPersonalCodeCardsResponse personalCodes(long academyId, long actorId, long classId) {
-        long scopedClassId =
-                scope.activeClassOf(academyId, actorId, classId).clazz().classId();
+        TeacherScope.ScopedClass scoped = scope.activeClassOf(academyId, actorId, classId);
+        long scopedClassId = scoped.clazz().classId();
         List<PersonalCodeCard> cards =
                 students.personalCodes(academyId, roster.currentStudentIds(academyId, scopedClassId));
         auditLogger.record(
@@ -67,7 +67,13 @@ public class TeacherStudentService {
                 AuditAction.PERSONAL_CODE_VIEW,
                 AuditTarget.CLASS,
                 scopedClassId,
-                Map.of("count", cards.size(), "via", "teacher"));
+                Map.of(
+                        "count",
+                        cards.size(),
+                        "via",
+                        "teacher",
+                        "role",
+                        scoped.role().value()));
         return new TeacherPersonalCodeCardsResponse(cards.stream()
                 .map(c -> new TeacherPersonalCodeCardItem(c.studentId(), c.name(), c.personalCode()))
                 .toList());
@@ -97,7 +103,9 @@ public class TeacherStudentService {
                 AuditAction.PERSONAL_CODE_REGENERATE,
                 AuditTarget.STUDENT,
                 studentId,
-                chosenCode == null ? Map.of("via", "teacher") : Map.of("via", "teacher", "chosen", true));
+                chosenCode == null
+                        ? Map.of("via", "teacher", "role", role.value())
+                        : Map.of("via", "teacher", "role", role.value(), "chosen", true));
         return new PersonalCodeResponse(issued.studentId(), issued.name(), issued.personalCode());
     }
 }

@@ -387,8 +387,10 @@ class ClassAdminTest {
                 .containsEntry("actor_id", adminId)
                 .containsEntry("action", "CODE_REGENERATE")
                 .containsEntry("target_type", "class")
-                .containsEntry("target_id", classId)
-                .containsEntry("detail", null);
+                .containsEntry("target_id", classId);
+        // 행위자 역할(ADR 0056) — 전에는 detail 없음
+        assertThat(JsonPath.<String>read((String) audit.get("detail"), "$.role"))
+                .isEqualTo("admin");
     }
 
     @Test

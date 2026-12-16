@@ -124,9 +124,16 @@ public class ClassAdminService {
     /** 이미 입장한 학생의 로그인은 그대로. 감사 detail에는 코드를 남기지 않는다 */
     public AccessCodeResponse regenerateAccessCode(long academyId, long actorId, long classId) {
         academies.lockForAdminWrite(academyId);
-        scopes.of(academyId, actorId).requireClass(classId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireClass(classId);
         ClassDetail reissued = classes.regenerateAccessCode(academyId, classId);
-        auditLogger.record(academyId, actorId, AuditAction.CODE_REGENERATE, AuditTarget.CLASS, classId, null);
+        auditLogger.record(
+                academyId,
+                actorId,
+                AuditAction.CODE_REGENERATE,
+                AuditTarget.CLASS,
+                classId,
+                Map.of("role", scope.role()));
         return new AccessCodeResponse(reissued.accessCode(), reissued.codeIssuedAt());
     }
 

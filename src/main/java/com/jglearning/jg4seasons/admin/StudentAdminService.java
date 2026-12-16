@@ -107,10 +107,11 @@ public class StudentAdminService {
 
     /**
      * 반 카드 다시 보기(ADR 0054): 그 반 지금 소속 학생(퇴원·이동한 학생 빠짐), 이름 순. 다른 학원 반 404, 반 상태 무관. 조회 1회에 감사 1건(대상 반,
-     * detail에 학생 수와 via — 번호 없음). 감사 INSERT 때문에 쓰기 트랜잭션
+     * detail에 학생 수·via·role — 번호 없음). 감사 INSERT 때문에 쓰기 트랜잭션
      */
     public PersonalCodeCardsResponse personalCodes(long academyId, long actorId, long classId) {
-        scopes.of(academyId, actorId).requireCodeClass(classId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireCodeClass(classId);
         List<PersonalCodeCard> cards = students.personalCodes(academyId, roster.currentStudentIds(academyId, classId));
         auditLogger.record(
                 academyId,
@@ -118,7 +119,7 @@ public class StudentAdminService {
                 AuditAction.PERSONAL_CODE_VIEW,
                 AuditTarget.CLASS,
                 classId,
-                Map.of("count", cards.size(), "via", "admin"));
+                Map.of("count", cards.size(), "via", "admin", "role", scope.role()));
         return new PersonalCodeCardsResponse(cards.stream()
                 .map(c -> new PersonalCodeCardItem(c.studentId(), c.name(), c.personalCode()))
                 .toList());
@@ -128,7 +129,8 @@ public class StudentAdminService {
     public PersonalCodesResponse regenerate(
             long academyId, long actorId, long classId, PersonalCodesRegenerateRequest request) {
         academies.lockForAdminWrite(academyId);
-        scopes.of(academyId, actorId).requireCodeClass(classId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireCodeClass(classId);
         List<Long> ids = List.copyOf(new LinkedHashSet<>(request.studentIds()));
         if (!new HashSet<>(roster.currentStudentIds(academyId, classId)).containsAll(ids)) {
             throw new ApiException(CommonErrorCode.NOT_FOUND, "그 반 학생이 아니에요");
@@ -141,7 +143,7 @@ public class StudentAdminService {
                     AuditAction.PERSONAL_CODE_REGENERATE,
                     AuditTarget.STUDENT,
                     code.studentId(),
-                    Map.of("classId", classId));
+                    Map.of("classId", classId, "role", scope.role()));
         }
         return new PersonalCodesResponse(
                 issued.stream().map(StudentAdminService::toItem).toList());
@@ -153,7 +155,8 @@ public class StudentAdminService {
      */
     public StudentResponse update(long academyId, long actorId, long studentId, StudentUpdateRequest request) {
         academies.lockForAdminWrite(academyId);
-        scopes.of(academyId, actorId).requireStudent(studentId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireStudent(studentId);
         StudentChangeResult result = students.change(
                 academyId,
                 studentId,
@@ -170,7 +173,7 @@ public class StudentAdminService {
                     AuditAction.STUDENT_DEACTIVATE,
                     AuditTarget.STUDENT,
                     studentId,
-                    Map.of("leftClassIds", left));
+                    Map.of("leftClassIds", left, "role", scope.role()));
         }
         return toResponse(result.account());
     }
@@ -181,7 +184,8 @@ public class StudentAdminService {
      */
     public StudentResponse move(long academyId, long actorId, long studentId, StudentMoveRequest request) {
         academies.lockForAdminWrite(academyId);
-        scopes.of(academyId, actorId).requireStudent(studentId); // 퇴원 409보다 먼저 — 담당 아닌 학생의 상태를 드러내지 않음
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireStudent(studentId); // 퇴원 409보다 먼저 — 담당 아닌 학생의 상태를 드러내지 않음
         StudentAccount account = students.find(academyId, studentId);
         if (account.status() != AccountStatus.ACTIVE) {
             throw new ApiException(AdminErrorCode.STUDENT_INACTIVE, "퇴원한 학생은 먼저 되살려 주세요");
@@ -193,7 +197,7 @@ public class StudentAdminService {
                 AuditAction.STUDENT_MOVE,
                 AuditTarget.STUDENT,
                 studentId,
-                Map.of("fromClassIds", moved.fromClassIds(), "toClassId", moved.toClassId()));
+                Map.of("fromClassIds", moved.fromClassIds(), "toClassId", moved.toClassId(), "role", scope.role()));
         return toResponse(account);
     }
 
