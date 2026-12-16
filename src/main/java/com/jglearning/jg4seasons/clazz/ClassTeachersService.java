@@ -47,21 +47,27 @@ class ClassTeachersService implements ClassTeachers {
 
     @Override
     public void replaceTeachersOf(long academyId, long classId, Set<Long> teacherIds) {
-        // 반 행 잠금 → 같은 반 동시 변경을 줄 세운다. 범위 delete 대신 차이만 PK로 반영해 gap lock 교착을 피한다
+        // 반 행 잠금 → 같은 반 동시 변경을 줄 세운다
         classes.findByAcademyIdAndIdForUpdate(academyId, classId).orElseThrow(ClassTeachersService::notFound);
-        Set<Long> current = new TreeSet<>(store.teacherIdsOfForUpdate(classId));
-        Set<Long> wanted = new TreeSet<>(teacherIds);
-        for (Long removed : current) {
-            if (!wanted.contains(removed)) {
-                store.delete(classId, removed);
-            }
-        }
-        for (Long added : wanted) {
-            if (!current.contains(added)) {
-                store.insert(classId, added);
-            }
-        }
+        applyTeachersOf(classId, teacherIds);
     }
+
+    /**
+     * 반의 담당 교사를 wanted로 맞춘다. 범위 delete 대신 차이만 PK로 반영해 gap lock 교착을 피한다. 반 행은 호출자가 잠그거나(변경) 같은 트랜잭션에서 막 만든
+     * 것(생성 — ClassManagementService.create)
+     */
+    Change applyTeachersOf(long classId, Set<Long> wanted) {
+        Set<Long> current = new TreeSet<>(store.teacherIdsOfForUpdate(classId));
+        Set<Long> target = new TreeSet<>(wanted);
+        List<Long> removed = current.stream().filter(id -> !target.contains(id)).toList();
+        List<Long> added = target.stream().filter(id -> !current.contains(id)).toList();
+        removed.forEach(id -> store.delete(classId, id));
+        added.forEach(id -> store.insert(classId, id));
+        return new Change(added, removed);
+    }
+
+    /** 담당 교사 차이(오름차순) */
+    record Change(List<Long> added, List<Long> removed) {}
 
     private static ApiException notFound() {
         // 다른 학원 반·없는 반 — 존재를 드러내지 않게 404(API 명세 §0.3)

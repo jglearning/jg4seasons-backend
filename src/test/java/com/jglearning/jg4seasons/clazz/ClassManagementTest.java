@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,14 +77,15 @@ class ClassManagementTest {
 
     private NewClass newClass(String name, List<Integer> weekdays) {
         var lessons = books.findLessons("L2-B1").orElseThrow();
-        return new NewClass(name, lessons, MONDAY, weekdays);
+        return new NewClass(name, lessons, MONDAY, weekdays, Set.of());
     }
 
     @Test
     void 블랙_반은_보충_회차를_포함한_진도표_28행() {
         var lessons = books.findLessons("K-B1").orElseThrow();
 
-        ClassDetail created = classes.create(academyId, new NewClass("블랙 A반", lessons, MONDAY, List.of(1, 3)));
+        ClassDetail created =
+                classes.create(academyId, new NewClass("블랙 A반", lessons, MONDAY, List.of(1, 3), Set.of()));
 
         List<SessionRow> rows = sessions.findByClass(created.id());
         assertThat(rows).hasSize(28);

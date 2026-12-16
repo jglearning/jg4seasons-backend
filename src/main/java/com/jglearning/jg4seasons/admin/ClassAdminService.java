@@ -93,9 +93,9 @@ public class ClassAdminService {
         BookLessons lessons =
                 books.findLessons(request.bookCode()).orElseThrow(() -> ApiException.validation("bookCode", "없는 권이에요"));
         Set<Long> teacherIds = requireActiveStaff(academyId, request.teacherIds(), Set.of());
+        // 반과 담당 교사를 한 번에(같은 트랜잭션)
         ClassDetail created = classes.create(
-                academyId, new NewClass(request.name(), lessons, request.startDate(), request.weekdays()));
-        classTeachers.replaceTeachersOf(academyId, created.id(), teacherIds);
+                academyId, new NewClass(request.name(), lessons, request.startDate(), request.weekdays(), teacherIds));
         return toResponse(academyId, created, staffNames(academyId));
     }
 

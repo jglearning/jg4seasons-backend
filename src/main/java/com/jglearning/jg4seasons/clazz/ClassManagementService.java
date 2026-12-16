@@ -32,6 +32,7 @@ class ClassManagementService implements ClassManagement {
     private final AccessCodeGenerator codeGenerator;
     private final AcademyDirectory academies;
     private final LicenseGuard license;
+    private final ClassTeachersService teachers;
     private final Clock clock;
 
     ClassManagementService(
@@ -42,7 +43,9 @@ class ClassManagementService implements ClassManagement {
             AccessCodeGenerator codeGenerator,
             AcademyDirectory academies,
             LicenseGuard license,
+            ClassTeachersService teachers,
             Clock clock) {
+        this.teachers = teachers;
         this.classes = classes;
         this.enrollments = enrollments;
         this.sessions = sessions;
@@ -80,6 +83,8 @@ class ClassManagementService implements ClassManagement {
             rows.add(new NewSessionRow(i + 1, lessonIds.get(i), dates.get(i)));
         }
         sessions.insertScheduled(clazz.getId(), rows);
+        // 담당 교사는 변경과 같은 내부 메서드로 넣는다(반영 한 벌). 생성 뒤 따로 부르던 두 단계를 한 번으로
+        teachers.applyTeachersOf(clazz.getId(), newClass.teacherIds());
         return toDetail(clazz);
     }
 
