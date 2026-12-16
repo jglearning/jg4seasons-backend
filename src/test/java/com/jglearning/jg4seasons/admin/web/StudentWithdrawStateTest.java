@@ -190,6 +190,25 @@ class StudentWithdrawStateTest {
     }
 
     @Test
+    void 퇴원_되살리기_다시_퇴원하면_새_시각과_새_행위자_감사는_퇴원_2행_되살리기_1행() {
+        assertThat(patch(adminId, UserRole.ADMIN, "{\"status\":\"inactive\"}")).hasStatusOk();
+        assertThat(patch(adminId, UserRole.ADMIN, "{\"status\":\"active\"}")).hasStatusOk();
+        clock.set(AT.plusSeconds(3600));
+
+        assertThat(patch(otherAdminId, UserRole.ADMIN, "{\"status\":\"inactive\"}"))
+                .hasStatusOk();
+
+        Map<String, Object> row = row();
+        assertThat(row).containsEntry("status", "inactive").containsEntry("deactivated_by", otherAdminId);
+        assertThat(jdbc.queryForObject("select deactivated_at from `user` where id = ?", Timestamp.class, studentId)
+                        .toLocalDateTime())
+                .as("DB에는 UTC 그대로, 초 내림")
+                .isEqualTo(LocalDateTime.of(2026, 3, 2, 2, 0, 0));
+        assertThat(audits("STUDENT_DEACTIVATE")).isEqualTo(2);
+        assertThat(audits("STUDENT_REACTIVATE")).isEqualTo(1);
+    }
+
+    @Test
     void 이미_활성인_학생에게_되살리기는_감사_없음() {
         assertThat(patch(adminId, UserRole.ADMIN, "{\"status\":\"active\"}")).hasStatusOk();
 

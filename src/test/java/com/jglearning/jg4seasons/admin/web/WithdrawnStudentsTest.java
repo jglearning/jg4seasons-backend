@@ -3,16 +3,20 @@ package com.jglearning.jg4seasons.admin.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jglearning.jg4seasons.IntegrationTest;
+import com.jglearning.jg4seasons.MutableClock;
 import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.auth.AuthCookieSupport;
 import com.jglearning.jg4seasons.auth.UserRole;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -36,10 +40,18 @@ class WithdrawnStudentsTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    MutableClock clock;
+
     TestData data;
     long academyId;
     long adminId;
     long teacherId;
+
+    @AfterEach
+    void resetClock() {
+        clock.reset();
+    }
 
     @BeforeEach
     void setUp() {
@@ -152,6 +164,57 @@ class WithdrawnStudentsTest {
 
         assertThat(result).hasStatusOk();
         assertThat(result).bodyJson().extractingPath("$.total").isEqualTo(0);
+        assertThat(result).bodyJson().extractingPath("$.items").asArray().isEmpty();
+    }
+
+    @Test
+    void 퇴원_API로_퇴원시킨_학생이_초_내림_시각과_퇴원시킨_사람으로_보인다() {
+        long student = data.student(academyId, "가학생");
+        clock.set(Instant.parse("2026-03-02T01:00:00.700Z"));
+        assertThat(mvc.patch()
+                        .uri("/api/v1/admin/students/" + student)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"inactive\"}")
+                        .cookie(cookies.access(adminId, UserRole.ADMIN, academyId), AuthCookieSupport.csrf())
+                        .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                        .exchange())
+                .hasStatusOk();
+
+        MvcTestResult result = list("");
+
+        assertThat(result).bodyJson().extractingPath("$.items[0].id").isEqualTo((int) student);
+        assertThat(result).bodyJson().extractingPath("$.items[0].withdrawnAt").isEqualTo("2026-03-02T01:00:00Z");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[0].withdrawnBy.id")
+                .isEqualTo((int) adminId);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[0].withdrawnBy.name")
+                .isEqualTo("가관리자");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"?size=1", "?size=100", "?page=100000", "?page=100000&size=100"})
+    void 범위_끝_page_size는_200(String query) {
+        withdrawn("가", T1, adminId);
+
+        MvcTestResult result = list(query);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.total").isEqualTo(1);
+    }
+
+    @Test
+    void 마지막_쪽을_넘긴_page는_빈_목록이고_total은_그대로() {
+        withdrawn("가", T1, adminId);
+        withdrawn("나", T1.plusDays(1), adminId);
+        withdrawn("다", T1.plusDays(2), adminId);
+
+        MvcTestResult result = list("?page=5&size=2");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.total").isEqualTo(3);
         assertThat(result).bodyJson().extractingPath("$.items").asArray().isEmpty();
     }
 
