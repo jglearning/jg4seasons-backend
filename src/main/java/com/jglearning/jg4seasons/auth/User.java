@@ -44,6 +44,16 @@ public class User implements AcademyScoped {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    /**
+     * 학생 퇴원 시각·퇴원시킨 사람(ADR 0057). 쓰기는 UserRepository의 조건부 UPDATE만 — 엔티티에는 쓰기 메서드를 두지 않는다. 일반 매핑이어야 한다: 전체 칸
+     * flush 때 status와 함께 옛 값을 같이 써서 CHECK(deactivated_at IS NULL OR status = 'inactive')가 어긋나지 않게
+     */
+    @Column(name = "deactivated_at")
+    private Instant deactivatedAt;
+
+    @Column(name = "deactivated_by")
+    private Long deactivatedBy;
+
     protected User() {}
 
     /** 교사·관리자(관리자 API가 만든다) */
@@ -148,5 +158,13 @@ public class User implements AcademyScoped {
 
     public Instant getLastLoginAt() {
         return lastLoginAt;
+    }
+
+    public Instant getDeactivatedAt() {
+        return deactivatedAt;
+    }
+
+    public Long getDeactivatedBy() {
+        return deactivatedBy;
     }
 }
