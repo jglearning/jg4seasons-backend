@@ -59,7 +59,12 @@ enum HubState {
     static boolean expected(WordTestGrading mode, SubmissionStatus status) {
         return switch (mode) {
             case SELF -> status == SubmissionStatus.CONFIRMING || status == SubmissionStatus.GRADED;
-            case AI -> status != SubmissionStatus.CONFIRMING && status != SubmissionStatus.SUBMITTED;
+            // 부정형(!=)으로 쓰면 새 상태가 조용히 "정상"이 된다 — 빠짐없는 switch로
+            case AI ->
+                switch (status) {
+                    case PENDING, GRADING, GRADED, FAILED, REJECTED -> true;
+                    case CONFIRMING, SUBMITTED -> false;
+                };
             case VIEW -> status == SubmissionStatus.SUBMITTED;
         };
     }
