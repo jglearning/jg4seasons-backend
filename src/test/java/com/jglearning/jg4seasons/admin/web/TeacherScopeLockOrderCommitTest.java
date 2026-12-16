@@ -83,6 +83,15 @@ class TeacherScopeLockOrderCommitTest {
             assertThat(jdbc.queryForObject("select name from `class` where id = ?", String.class, classId))
                     .isEqualTo("잠금 반");
         } finally {
+            // 실패해도 두 번째 요청이 끝난 뒤 정리(@AfterEach)가 돌게 기다린다
+            Future<Integer> pending = second.get();
+            if (pending != null) {
+                try {
+                    pending.get(10, TimeUnit.SECONDS);
+                } catch (Exception ignored) {
+                    // 결과는 위 단언이 본다. 여기서는 끝나기만 기다린다
+                }
+            }
             pool.shutdownNow();
         }
     }

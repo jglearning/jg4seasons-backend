@@ -136,6 +136,39 @@ class TeacherClassManageTest {
         assertThat(audits(otherClass, "CODE_REGENERATE")).isEmpty();
     }
 
+    @Test
+    void 다른_학원_반_가입_코드_재발급은_404_코드와_감사가_그대로() {
+        long elsewhere = data.academy("다른 학원");
+        String code = TestData.uniqueAccessCode();
+        long foreign = data.clazz(elsewhere, "L2-B1", "다른 학원 반", code, "active");
+
+        assertThat(post(URL + "/" + foreign + "/access-code/regenerate", null)).hasStatus(404);
+
+        assertThat(jdbc.queryForObject("select access_code from `class` where id = ?", String.class, foreign))
+                .isEqualTo(code);
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from audit_log where academy_id in (?, ?)",
+                        Integer.class,
+                        academyId,
+                        elsewhere))
+                .isZero();
+    }
+
+    @Test
+    void 담당_반_미래_회차_허용은_200_감사_없음() {
+        MvcTestResult result = patch(taughtClass, "{\"allowFutureLessons\":true}");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.allowFutureLessons").isEqualTo(true);
+        entityManager.flush();
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from audit_log where academy_id = ? and target_id = ?",
+                        Integer.class,
+                        academyId,
+                        taughtClass))
+                .isZero();
+    }
+
     // 생성
 
     @Test

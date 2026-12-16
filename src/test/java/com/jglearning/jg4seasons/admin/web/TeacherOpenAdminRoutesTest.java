@@ -55,7 +55,11 @@ class TeacherOpenAdminRoutesTest {
                 if (!path.startsWith("/api/v1/admin/")) {
                     continue;
                 }
-                info.getMethodsCondition().getMethods().forEach(method -> open.add(method.name() + " " + path));
+                var methods = info.getMethodsCondition().getMethods();
+                if (methods.isEmpty()) {
+                    open.add("ANY " + path); // HTTP 메서드를 정하지 않은 매핑 — 허용 목록에 없으니 실패
+                }
+                methods.forEach(method -> open.add(method.name() + " " + path));
             }
         });
 

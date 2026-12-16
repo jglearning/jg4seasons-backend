@@ -150,6 +150,32 @@ class TeacherStudentManageTest {
     }
 
     @Test
+    void 다른_학원_반의_등록_카드_여러_명_재발급은_404_학생과_감사가_생기지_않는다() {
+        long elsewhere = data.academy("다른 학원");
+        long foreignClass = data.clazz(elsewhere, "L2-B1", "다른 학원 반", TestData.uniqueAccessCode(), "active");
+        long foreignStudent = data.student(elsewhere, "다른학생");
+        data.enroll(foreignClass, foreignStudent);
+
+        assertThat(asA(post(classPath(foreignClass, "/students"), "{\"students\":[{\"name\":\"새학생\"}]}")))
+                .hasStatus(404);
+        assertThat(asA(get(classPath(foreignClass, "/students/personal-codes"))))
+                .hasStatus(404);
+        assertThat(asA(post(
+                        classPath(foreignClass, "/students/personal-codes/regenerate"),
+                        "{\"studentIds\":[" + foreignStudent + "]}")))
+                .hasStatus(404);
+
+        assertThat(studentCount(foreignClass)).isEqualTo(1);
+        entityManager.flush();
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from audit_log where academy_id in (?, ?)",
+                        Integer.class,
+                        academyId,
+                        elsewhere))
+                .isZero();
+    }
+
+    @Test
     void 비활성_교사의_남은_access는_401() {
         jdbc.update("update `user` set status = 'inactive' where id = ?", teacherA);
 
@@ -216,6 +242,26 @@ class TeacherStudentManageTest {
                 .doesNotContain((int) taughtStudent);
         assertThat(asB(patch("/api/v1/admin/students/" + taughtStudent, "{\"name\":\"바꿈\"}")))
                 .hasStatus(404);
+    }
+
+    @Test
+    void 두_반에_다니는_학생을_한_교사가_이동시키면_다른_교사의_반에서도_빠진다() {
+        data.enroll(otherClass, taughtStudent);
+        long thirdClass = data.clazz(academyId, "L2-B1", "다 반", TestData.uniqueAccessCode(), "active");
+
+        assertThat(asA(post("/api/v1/admin/students/" + taughtStudent + "/move", toClass(thirdClass))))
+                .hasStatusOk();
+
+        assertThat(JsonPath.<List<Integer>>read(body(asB(get(classPath(otherClass, "/students")))), "$.items[*].id"))
+                .doesNotContain((int) taughtStudent);
+        assertRoleTeacher("STUDENT_MOVE", teacherA);
+        String detail = jdbc.queryForObject(
+                "select detail from audit_log where academy_id = ? and action = 'STUDENT_MOVE'",
+                String.class,
+                academyId);
+        assertThat(JsonPath.<List<Integer>>read(detail, "$.fromClassIds"))
+                .containsExactlyInAnyOrder((int) taughtClass, (int) otherClass);
+        assertThat(JsonPath.<Integer>read(detail, "$.toClassId")).isEqualTo((int) thirdClass);
     }
 
     @Test
