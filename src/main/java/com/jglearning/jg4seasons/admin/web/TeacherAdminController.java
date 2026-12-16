@@ -3,6 +3,7 @@ package com.jglearning.jg4seasons.admin.web;
 import com.jglearning.jg4seasons.admin.TeacherAdminService;
 import com.jglearning.jg4seasons.admin.web.dto.TeacherCreateRequest;
 import com.jglearning.jg4seasons.admin.web.dto.TeacherListResponse;
+import com.jglearning.jg4seasons.admin.web.dto.TeacherOptionsResponse;
 import com.jglearning.jg4seasons.admin.web.dto.TeacherResponse;
 import com.jglearning.jg4seasons.admin.web.dto.TeacherUpdateRequest;
 import com.jglearning.jg4seasons.infra.security.Principals;
@@ -40,6 +41,13 @@ public class TeacherAdminController {
     @GetMapping
     public TeacherListResponse listTeachers(@AuthenticationPrincipal Jwt jwt) {
         return service.list(Principals.academyId(jwt), Principals.userId(jwt));
+    }
+
+    @Operation(summary = "교사 고르기", description = "학원의 활성 교사·관리자(id 순) — 담당 교사 고르기용. 교사도 본다. 아이디·역할 칸 없음")
+    @GetMapping("/options")
+    @RolesAllowed("TEACHER")
+    public TeacherOptionsResponse teacherOptions(@AuthenticationPrincipal Jwt jwt) {
+        return service.options(Principals.academyId(jwt), Principals.userId(jwt));
     }
 
     @Operation(

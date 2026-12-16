@@ -20,7 +20,6 @@ import com.jglearning.jg4seasons.auth.api.AccountStatus;
 import com.jglearning.jg4seasons.auth.api.IssuedCode;
 import com.jglearning.jg4seasons.auth.api.NewStudent;
 import com.jglearning.jg4seasons.auth.api.PersonalCodeCard;
-import com.jglearning.jg4seasons.auth.api.StaffAccounts;
 import com.jglearning.jg4seasons.auth.api.StudentAccount;
 import com.jglearning.jg4seasons.auth.api.StudentAccounts;
 import com.jglearning.jg4seasons.auth.api.StudentChange;
@@ -46,8 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 5.2 관리자 학생 API(ADM-02·05·06·AUTH-05). 계정·개인 코드는 auth, 반 소속은 clazz, 감사는 infra.audit — 한 트랜잭션에서 조립한다(소속이 409면
- * 학생도 코드도 남지 않음). academyId·actorId는 컨트롤러가 인증 주체(JWT)에서 넘긴다. 모든 메서드는 먼저 요청한 사람이 지금도 활성 관리자인지 확인하고, 쓰기는
- * 그보다 먼저 학원 잠금으로 같은 학원 관리 쓰기를 줄 세운다 — 개인 코드 발급의 "겹치는지 확인 → 저장"이 동시에 돌지 않게. 날짜(가입·퇴원·이동)는 학원 타임존.
+ * 학생도 코드도 남지 않음). academyId·actorId는 컨트롤러가 인증 주체(JWT)에서 넘긴다. 모든 메서드는 먼저 관리 범위(ManageScopes.of — DB의 지금
+ * 역할, 관리자 학원 전체·교사 담당 반, ADR 0056)로 반·학생을 확인하고(범위 밖 404), 쓰기는 그보다 먼저 학원 잠금으로 같은 학원 관리 쓰기를 줄 세운다 — 개인 코드 발급의 "겹치는지 확인 → 저장"이 동시에 돌지 않게. 날짜(가입·퇴원·이동)는 학원 타임존.
  * 개인 코드 평문은 응답에만 싣고 감사 detail·로그에 남기지 않는다.
  */
 @Service
@@ -55,7 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class StudentAdminService {
 
     private final AcademyDirectory academies;
-    private final StaffAccounts staff;
+    private final ManageScopes scopes;
     private final StudentAccounts students;
     private final ClassRoster roster;
     private final AuditLogger auditLogger;
@@ -63,13 +62,13 @@ public class StudentAdminService {
 
     StudentAdminService(
             AcademyDirectory academies,
-            StaffAccounts staff,
+            ManageScopes scopes,
             StudentAccounts students,
             ClassRoster roster,
             AuditLogger auditLogger,
             Clock clock) {
         this.academies = academies;
-        this.staff = staff;
+        this.scopes = scopes;
         this.students = students;
         this.roster = roster;
         this.auditLogger = auditLogger;
@@ -78,7 +77,7 @@ public class StudentAdminService {
 
     @Transactional(readOnly = true)
     public StudentListResponse list(long academyId, long actorId, long classId) {
-        staff.requireActiveAdmin(academyId, actorId);
+        scopes.of(academyId, actorId).requireClass(classId);
         List<StudentResponse> items = students.findAll(academyId, roster.currentStudentIds(academyId, classId)).stream()
                 .map(StudentAdminService::toResponse)
                 .toList();
@@ -96,7 +95,7 @@ public class StudentAdminService {
                 .map(s -> new NewStudent(s.name(), s.school(), s.grade(), s.personalCode()))
                 .toList();
         academies.lockForAdminWrite(academyId);
-        staff.requireActiveAdmin(academyId, actorId);
+        scopes.of(academyId, actorId).requireCodeClass(classId); // 응답에 개인 코드 평문 — 교사는 진행 중 담당 반만
         roster.currentStudentIds(academyId, classId); // 다른 학원 반이면 학생을 만들기 전에 404
         requireDistinctCodes(newStudents);
         List<IssuedCode> issued = students.create(academyId, newStudents);
@@ -108,10 +107,11 @@ public class StudentAdminService {
 
     /**
      * 반 카드 다시 보기(ADR 0054): 그 반 지금 소속 학생(퇴원·이동한 학생 빠짐), 이름 순. 다른 학원 반 404, 반 상태 무관. 조회 1회에 감사 1건(대상 반,
-     * detail에 학생 수와 via — 번호 없음). 감사 INSERT 때문에 쓰기 트랜잭션
+     * detail에 학생 수·via·role — 번호 없음). 감사 INSERT 때문에 쓰기 트랜잭션
      */
     public PersonalCodeCardsResponse personalCodes(long academyId, long actorId, long classId) {
-        staff.requireActiveAdmin(academyId, actorId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireCodeClass(classId);
         List<PersonalCodeCard> cards = students.personalCodes(academyId, roster.currentStudentIds(academyId, classId));
         auditLogger.record(
                 academyId,
@@ -119,7 +119,7 @@ public class StudentAdminService {
                 AuditAction.PERSONAL_CODE_VIEW,
                 AuditTarget.CLASS,
                 classId,
-                Map.of("count", cards.size(), "via", "admin"));
+                Map.of("count", cards.size(), "via", "admin", "role", scope.role()));
         return new PersonalCodeCardsResponse(cards.stream()
                 .map(c -> new PersonalCodeCardItem(c.studentId(), c.name(), c.personalCode()))
                 .toList());
@@ -129,7 +129,8 @@ public class StudentAdminService {
     public PersonalCodesResponse regenerate(
             long academyId, long actorId, long classId, PersonalCodesRegenerateRequest request) {
         academies.lockForAdminWrite(academyId);
-        staff.requireActiveAdmin(academyId, actorId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireCodeClass(classId);
         List<Long> ids = List.copyOf(new LinkedHashSet<>(request.studentIds()));
         if (!new HashSet<>(roster.currentStudentIds(academyId, classId)).containsAll(ids)) {
             throw new ApiException(CommonErrorCode.NOT_FOUND, "그 반 학생이 아니에요");
@@ -142,7 +143,7 @@ public class StudentAdminService {
                     AuditAction.PERSONAL_CODE_REGENERATE,
                     AuditTarget.STUDENT,
                     code.studentId(),
-                    Map.of("classId", classId));
+                    Map.of("classId", classId, "role", scope.role()));
         }
         return new PersonalCodesResponse(
                 issued.stream().map(StudentAdminService::toItem).toList());
@@ -154,7 +155,8 @@ public class StudentAdminService {
      */
     public StudentResponse update(long academyId, long actorId, long studentId, StudentUpdateRequest request) {
         academies.lockForAdminWrite(academyId);
-        staff.requireActiveAdmin(academyId, actorId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireStudent(studentId);
         StudentChangeResult result = students.change(
                 academyId,
                 studentId,
@@ -171,7 +173,7 @@ public class StudentAdminService {
                     AuditAction.STUDENT_DEACTIVATE,
                     AuditTarget.STUDENT,
                     studentId,
-                    Map.of("leftClassIds", left));
+                    Map.of("leftClassIds", left, "role", scope.role()));
         }
         return toResponse(result.account());
     }
@@ -182,7 +184,8 @@ public class StudentAdminService {
      */
     public StudentResponse move(long academyId, long actorId, long studentId, StudentMoveRequest request) {
         academies.lockForAdminWrite(academyId);
-        staff.requireActiveAdmin(academyId, actorId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireStudent(studentId); // 퇴원 409보다 먼저 — 담당 아닌 학생의 상태를 드러내지 않음
         StudentAccount account = students.find(academyId, studentId);
         if (account.status() != AccountStatus.ACTIVE) {
             throw new ApiException(AdminErrorCode.STUDENT_INACTIVE, "퇴원한 학생은 먼저 되살려 주세요");
@@ -194,15 +197,18 @@ public class StudentAdminService {
                 AuditAction.STUDENT_MOVE,
                 AuditTarget.STUDENT,
                 studentId,
-                Map.of("fromClassIds", moved.fromClassIds(), "toClassId", moved.toClassId()));
+                Map.of("fromClassIds", moved.fromClassIds(), "toClassId", moved.toClassId(), "role", scope.role()));
         return toResponse(account);
     }
 
     /** 학원 전체(퇴원 포함) 이름 부분 일치, 이름 순, 최대 50명(결정 E). class = 지금 반(여럿이면 id가 가장 작은 반), 없으면 null */
     @Transactional(readOnly = true)
     public StudentSearchResponse search(long academyId, long actorId, StudentSearchRequest request) {
-        staff.requireActiveAdmin(academyId, actorId);
-        List<StudentAccount> found = students.searchByName(academyId, request.name());
+        // 관리자는 학원 전체(퇴원 포함), 교사는 담당 반의 지금 소속만(퇴원·다른 반 학생은 안 보임, ADR 0056)
+        List<StudentAccount> found = scopes.of(academyId, actorId)
+                .classIdsInScope()
+                .map(classIds -> students.searchByName(academyId, request.name(), studentsOf(academyId, classIds)))
+                .orElseGet(() -> students.searchByName(academyId, request.name()));
         Map<Long, ClassRef> classes = roster.currentClassOf(
                 academyId, found.stream().map(StudentAccount::id).toList());
         return new StudentSearchResponse(found.stream()
@@ -228,6 +234,13 @@ public class StudentAdminService {
                 throw ApiException.validation("students[" + i + "].personalCode", "같은 개인 코드를 두 학생에게 줄 수 없어요");
             }
         }
+    }
+
+    /** 반들의 지금 소속 학생(겹치면 한 번) */
+    private Set<Long> studentsOf(long academyId, Set<Long> classIds) {
+        Set<Long> ids = new HashSet<>();
+        classIds.forEach(classId -> ids.addAll(roster.currentStudentIds(academyId, classId)));
+        return ids;
     }
 
     private LocalDate today(long academyId) {

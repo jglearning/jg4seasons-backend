@@ -44,6 +44,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -446,6 +447,100 @@ final class ArchitectureRules {
     /** 미리보기 세션 api(PreviewSessions — 교사 세션을 끊고 학생 쿠키를 만든다)는 auth 밖에서 {base}.teacher.PreviewStudentService만 참조한다(ADR 0047·0048) */
     static ArchRule previewSessionsOnlyThroughPreviewStudentService(String basePackage) {
         return onlyPreviewStudentService(basePackage, ".auth..", PreviewSessions.class);
+    }
+
+    /**
+     * 관리자 반·학생 서비스({base}.admin.ClassAdminService·StudentAdminService — 교사에게도 열림, ADR 0056)는 관리자 확인(StaffAccounts.
+     * requireActiveAdmin)을 부르지 않고, 공개 메서드마다 관리 범위를 계산(ManageScopes.of)하고 범위 확인 메서드(ManageScope의 require·filter 계열) 중
+     * 하나를 부른다. 학원 잠금(AcademyDirectory.lockForAdminWrite)을 부르는 메서드는 잠금을 범위 계산보다 앞 줄에서 부른다(잠금 전에 계산하면 그사이 빠진
+     * 담당으로 통과 — TeacherScopeLockOrderCommitTest가 한 경로로 실제 재현). 범위는 서비스 안에서 계산하므로 인자로 강제할 수 없어 이 규칙으로 막는다. 확인 없이
+     * 열린 메서드는 unchecked에 시그니처로 적는다(새 반 만들기·학원 전체 고르기 목록 — 같은 이름의 다른 메서드는 면제 안 됨). 대상이 0개면 실패(서비스 이름이
+     * 바뀌면 규칙이 꺼지지 않게). 값의 흐름(확인한 id와 쓰는 id가 같은지)은 못 보므로 경로별 "담당 아닌 반 404" 테스트와 함께 쓴다
+     */
+    static ArchRule adminManageServicesComputeAndCheckScope(String basePackage) {
+        String admin = basePackage + ".admin.";
+        Set<String> services = Set.of(admin + "ClassAdminService", admin + "StudentAdminService");
+        Set<String> unchecked = Set.of(
+                admin + "ClassAdminService.create(long, long, " + admin + "web.dto.ClassCreateRequest)",
+                admin + "ClassAdminService.options(long, long)");
+        String academyLock = basePackage + ".academy.api.AcademyDirectory";
+        String scopes = admin + "ManageScopes";
+        String scope = admin + "ManageScope";
+        Set<String> checks =
+                Set.of("requireClass", "requireCodeClass", "requireStudent", "filterClasses", "classIdsInScope");
+        String staffAccounts = basePackage + ".auth.api.StaffAccounts";
+        return methods()
+                .that()
+                .arePublic()
+                .and()
+                .areDeclaredInClassesThat(new com.tngtech.archunit.base.DescribedPredicate<JavaClass>("관리자 반·학생 서비스") {
+                    @Override
+                    public boolean test(JavaClass c) {
+                        return services.contains(c.getName());
+                    }
+                })
+                .should(new ArchCondition<JavaMethod>("관리 범위를 계산하고 확인한다") {
+                    @Override
+                    public void check(JavaMethod method, ConditionEvents events) {
+                        boolean adminCheck = false;
+                        boolean checked = false;
+                        int firstScopeLine = Integer.MAX_VALUE;
+                        int firstLockLine = Integer.MAX_VALUE;
+                        for (var call : method.getMethodCallsFromSelf()) {
+                            String owner = call.getTargetOwner().getName();
+                            String name = call.getName();
+                            adminCheck |= owner.equals(staffAccounts) && name.equals("requireActiveAdmin");
+                            if (owner.equals(scopes) && name.equals("of")) {
+                                firstScopeLine = Math.min(firstScopeLine, call.getLineNumber());
+                            }
+                            if (owner.equals(academyLock) && name.equals("lockForAdminWrite")) {
+                                firstLockLine = Math.min(firstLockLine, call.getLineNumber());
+                            }
+                            checked |= owner.startsWith(scope) && !owner.equals(scopes) && checks.contains(name);
+                        }
+                        boolean computed = firstScopeLine != Integer.MAX_VALUE;
+                        String where = method.getOwner().getName() + "." + method.getName();
+                        if (computed && firstLockLine != Integer.MAX_VALUE && firstLockLine > firstScopeLine) {
+                            events.add(SimpleConditionEvent.violated(
+                                    method, where + "가 학원 잠금 전에 범위를 계산한다(잠금 뒤에 ManageScopes.of)"));
+                        }
+                        if (adminCheck) {
+                            events.add(SimpleConditionEvent.violated(
+                                    method, where + "가 requireActiveAdmin을 부른다(교사에게 401 — 관리 범위로)"));
+                        }
+                        if (!computed) {
+                            events.add(
+                                    SimpleConditionEvent.violated(method, where + "가 ManageScopes.of로 범위를 계산하지 않는다"));
+                        }
+                        if (!checked && !unchecked.contains(method.getFullName())) {
+                            events.add(SimpleConditionEvent.violated(
+                                    method,
+                                    where + "가 범위 확인(" + String.join("·", new TreeSet<>(checks)) + ")을 부르지 않는다 ["
+                                            + method.getFullName() + "]"));
+                        }
+                    }
+                })
+                .because("교사에게 열린 관리자 서비스는 담당 반 범위로 거른다(ADR 0056)");
+    }
+
+    /**
+     * 관리 범위 값(ManageScope.WholeAcademy·OwnClasses)은 ManageScopes만 만든다(DB의 지금 역할로 고름). ManageScopes 밖에서 WholeAcademy를 직접 만들면 교사
+     * 요청이 학원 전체로 통과한다(ADR 0056)
+     */
+    static ArchRule manageScopesAreCreatedOnlyByManageScopes(String basePackage) {
+        String scope = basePackage + ".admin.ManageScope$";
+        return noClasses()
+                .that()
+                .doNotHaveFullyQualifiedName(basePackage + ".admin.ManageScopes")
+                .should()
+                .callConstructorWhere(new com.tngtech.archunit.base.DescribedPredicate<>("관리 범위 값의 생성자") {
+                    @Override
+                    public boolean test(com.tngtech.archunit.core.domain.JavaConstructorCall call) {
+                        String owner = call.getTargetOwner().getName();
+                        return owner.equals(scope + "WholeAcademy") || owner.equals(scope + "OwnClasses");
+                    }
+                })
+                .because("관리 범위는 DB의 지금 역할로 ManageScopes.of가 고른다(ADR 0056)");
     }
 
     private static ArchRule onlyPreviewStudentService(String basePackage, String homePackage, Class<?> api) {

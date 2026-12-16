@@ -198,14 +198,6 @@ class ClassAdminTest {
     }
 
     @Test
-    void 교사는_403() {
-        Cookie[] teacher = {cookies.access(teacherId, UserRole.TEACHER, academyId), AuthCookieSupport.csrf()};
-
-        assertThat(mvc.get().uri(URL).cookie(teacher).exchange()).hasStatus(403);
-        assertThat(post(teacher, URL, newClass("A반", "L2-B1", "[1]", "[]"))).hasStatus(403);
-    }
-
-    @Test
     void X_CSRF가_없으면_403() {
         MvcTestResult result = mvc.post()
                 .uri(URL)
@@ -361,7 +353,9 @@ class ClassAdminTest {
 
     @Test
     void 재발급하면_옛_코드는_막히고_새_코드는_되고_기존_로그인은_유지되고_감사_1행() {
-        long classId = createClass("A반");
+        // 반은 데이터로 준비(API로 만들면 CLASS_CREATE 감사가 함께 남아 "재발급 감사만 1행"을 볼 수 없음 — ADR 0056)
+        long classId = data.clazz(academyId, "L2-B1", "A반", TestData.uniqueAccessCode(), "active");
+        data.assignTeacher(classId, teacherId);
         String oldCode = accessCodeOf(classId);
         long student = data.student(academyId, "학생");
         data.enroll(classId, student);
@@ -385,8 +379,10 @@ class ClassAdminTest {
                 .containsEntry("actor_id", adminId)
                 .containsEntry("action", "CODE_REGENERATE")
                 .containsEntry("target_type", "class")
-                .containsEntry("target_id", classId)
-                .containsEntry("detail", null);
+                .containsEntry("target_id", classId);
+        // 행위자 역할(ADR 0056) — 전에는 detail 없음
+        assertThat(JsonPath.<String>read((String) audit.get("detail"), "$.role"))
+                .isEqualTo("admin");
     }
 
     @Test

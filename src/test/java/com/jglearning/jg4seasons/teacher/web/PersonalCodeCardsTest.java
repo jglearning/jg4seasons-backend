@@ -263,14 +263,15 @@ class PersonalCodeCardsTest {
     }
 
     @Test
-    void 교사가_관리자_경로를_부르면_403_학생은_둘_다_403() {
+    void 교사는_관리자_경로로_담당_진행_중_반_카드를_보고_학생은_둘_다_403() {
         long studentId = student(academyId, taughtClass, "가나", "0420").studentId();
 
+        // 교사에게 관리자 학생 경로를 열었다(ADR 0056) — 전에는 403
         assertThat(view(
                         "/api/v1/admin/classes/" + taughtClass + "/students/personal-codes",
                         teacherId,
                         UserRole.TEACHER))
-                .hasStatus(403);
+                .hasStatusOk();
         assertThat(view(
                         "/api/v1/admin/classes/" + taughtClass + "/students/personal-codes",
                         studentId,
@@ -281,6 +282,18 @@ class PersonalCodeCardsTest {
                         studentId,
                         UserRole.STUDENT))
                 .hasStatus(403);
+    }
+
+    @Test
+    void 교사는_관리자_경로로_담당_아닌_반_카드_404() {
+        student(academyId, otherClass, "다라", "1357");
+
+        assertThat(view(
+                        "/api/v1/admin/classes/" + otherClass + "/students/personal-codes",
+                        teacherId,
+                        UserRole.TEACHER))
+                .hasStatus(404);
+        assertThat(auditRows()).isEmpty();
     }
 
     @Test

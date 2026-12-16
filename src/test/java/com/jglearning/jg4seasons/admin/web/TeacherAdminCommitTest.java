@@ -72,6 +72,8 @@ class TeacherAdminCommitTest {
     void cleanUp() {
         for (long academy : new long[] {academyId, otherAcademy}) {
             String users = "(select id from (select id from `user` where academy_id = " + academy + ") u)";
+            // 담당 반 변경 감사(CLASS_TEACHERS_CHANGE, ADR 0056)가 행위자로 사용자를 참조하므로 먼저 지운다
+            jdbc.update("delete from audit_log where academy_id = ?", academy);
             jdbc.update("delete from class_teacher where user_id in " + users);
             jdbc.update("delete from refresh_token where user_id in " + users);
             jdbc.update("delete from auth_identity where user_id in " + users);

@@ -13,6 +13,7 @@ import com.jglearning.jg4seasons.auth.api.StaffAccounts;
 import com.jglearning.jg4seasons.auth.api.StaffRole;
 import com.jglearning.jg4seasons.clazz.api.ClassDirectory;
 import com.jglearning.jg4seasons.clazz.api.ClassTeachers;
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
@@ -89,8 +90,13 @@ public class StaffDevSeed {
         }
         StaffAccount teacher =
                 accounts.create(academyId, new NewStaff("교사01", TEACHER_LOGIN_ID, TEACHER_PASSWORD, StaffRole.TEACHER));
+        // 감사 행위자: 시드 관리자(없으면 그 교사 자신). local 전용 시드라 운영 감사에는 남지 않음
+        AuditActor actor = users.findByAcademyIdAndRoleOrderByIdAsc(academyId, UserRole.ADMIN).stream()
+                .findFirst()
+                .map(admin -> AuditActor.admin(admin.getId()))
+                .orElseGet(() -> new AuditActor(teacher.id(), "teacher"));
         classes.findActiveByAccessCode(DEMO_ACCESS_CODE)
-                .ifPresent(demoClass -> classTeachers.replace(academyId, teacher.id(), Set.of(demoClass.id())));
+                .ifPresent(demoClass -> classTeachers.replace(academyId, teacher.id(), Set.of(demoClass.id()), actor));
         return 1;
     }
 }

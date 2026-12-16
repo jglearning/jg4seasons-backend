@@ -22,7 +22,6 @@ import com.jglearning.jg4seasons.clazz.api.ClassManagement;
 import com.jglearning.jg4seasons.clazz.api.ClassRef;
 import com.jglearning.jg4seasons.clazz.api.ClassRoster;
 import com.jglearning.jg4seasons.clazz.api.ClassStatus;
-import com.jglearning.jg4seasons.clazz.api.ClassTeachers;
 import com.jglearning.jg4seasons.clazz.api.LicenseUsage;
 import com.jglearning.jg4seasons.clazz.api.LicenseUsages;
 import com.jglearning.jg4seasons.clazz.api.NewClass;
@@ -30,6 +29,7 @@ import com.jglearning.jg4seasons.content.api.BookDirectory;
 import com.jglearning.jg4seasons.content.api.BookLessons;
 import com.jglearning.jg4seasons.content.api.BookSummary;
 import com.jglearning.jg4seasons.infra.audit.AuditAction;
+import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import com.jglearning.jg4seasons.infra.audit.AuditLogger;
 import com.jglearning.jg4seasons.infra.audit.AuditTarget;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
@@ -73,7 +73,6 @@ public class RosterImportService {
     private final BookDirectory books;
     private final BookLicenses licenses;
     private final LicenseUsages usages;
-    private final ClassTeachers classTeachers;
     private final AuditLogger auditLogger;
     private final Clock clock;
 
@@ -86,7 +85,6 @@ public class RosterImportService {
             BookDirectory books,
             BookLicenses licenses,
             LicenseUsages usages,
-            ClassTeachers classTeachers,
             AuditLogger auditLogger,
             Clock clock) {
         this.academies = academies;
@@ -97,7 +95,6 @@ public class RosterImportService {
         this.books = books;
         this.licenses = licenses;
         this.usages = usages;
-        this.classTeachers = classTeachers;
         this.auditLogger = auditLogger;
         this.clock = clock;
     }
@@ -134,8 +131,10 @@ public class RosterImportService {
                                 newClass.name(),
                                 Objects.requireNonNull(resolved.lessons()),
                                 newClass.startDate(),
-                                newClass.weekdays()));
-                classTeachers.replaceTeachersOf(academyId, target.id(), new TreeSet<>(newClass.teacherIds()));
+                                newClass.weekdays(),
+                                new TreeSet<>(newClass.teacherIds())),
+                        // 관리자 전용 경로(requireActiveAdmin을 거침)
+                        AuditActor.admin(actorId));
                 createdClassIds.add(target.id());
             } else {
                 target = Objects.requireNonNull(resolved.existing());

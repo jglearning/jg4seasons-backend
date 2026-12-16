@@ -64,4 +64,10 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule 미리보기_세션_쿠키는_PreviewStudentService만_부른다 =
             ArchitectureRules.previewSessionsOnlyThroughPreviewStudentService(BASE);
+
+    @ArchTest
+    static final ArchRule 관리자_반_학생_서비스는_범위를_계산하고_확인한다 = ArchitectureRules.adminManageServicesComputeAndCheckScope(BASE);
+
+    @ArchTest
+    static final ArchRule 관리_범위_값은_ManageScopes만_만든다 = ArchitectureRules.manageScopesAreCreatedOnlyByManageScopes(BASE);
 }

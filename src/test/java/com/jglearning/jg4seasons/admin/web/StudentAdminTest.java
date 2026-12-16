@@ -384,13 +384,42 @@ class StudentAdminTest {
     }
 
     @Test
-    void 교사로_바뀐_관리자의_남은_access는_401() {
+    void 교사로_바뀐_관리자의_남은_ADMIN_access는_담당_반만() {
+        // 범위는 토큰이 아닌 DB의 지금 역할로 정한다(ADR 0056). 담당 반이 없는 교사가 되었으니 학생이 범위 밖
         long student = data.student(academyId, "김민준");
         data.enroll(classId, student);
         jdbc.update("update `user` set role = 'teacher' where id = ?", adminId);
 
-        assertThat(patch(student, "{\"status\":\"inactive\"}")).hasStatus(401);
-        assertThat(search("김")).hasStatus(401);
+        assertThat(patch(student, "{\"status\":\"inactive\"}")).hasStatus(404);
+        assertThat(search("김"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.items")
+                .asArray()
+                .isEmpty();
+        assertThat(jdbc.queryForObject("select status from `user` where id = ?", String.class, student))
+                .isEqualTo("active");
+    }
+
+    @Test
+    void 교사_범위의_찾기는_담당_반의_지금_소속만() {
+        long mine = data.student(academyId, "김가람");
+        data.enroll(classId, mine);
+        long otherClass = data.clazz(academyId, "L2-B1", "겨울 그린 B반", "QRST6789", "active");
+        long others = data.student(academyId, "김나래");
+        data.enroll(otherClass, others);
+        long withdrawn = data.student(academyId, "김다온");
+        data.enroll(classId, withdrawn);
+        data.leave(classId, withdrawn);
+        jdbc.update("update `user` set status = 'inactive' where id = ?", withdrawn);
+        jdbc.update("update `user` set role = 'teacher' where id = ?", adminId);
+        data.assignTeacher(classId, adminId);
+
+        assertThat(search("김"))
+                .bodyJson()
+                .extractingPath("$.items[*].id")
+                .asArray()
+                .containsExactly((int) mine);
     }
 
     @Test
