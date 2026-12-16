@@ -70,10 +70,11 @@ public class WordTestController {
 
     @Operation(
             summary = "회차의 단어시험 영역별 상태(허브)",
-            description = "영역 A~D 고정 순서. 영역마다 그 학생의 가장 최근 제출 하나로 state를 정한다(채점 방식이 섞여도). score·total은 done일 때만."
-                    + " 문항이 없는 영역은 제출이 남아 있어도 unavailable이고 나머지 칸은 null. 회차 검사는 최근 제출 조회와 같음:"
-                    + " 없는 회차·소속 반 진도표에 없음 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED."
-                    + " 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED")
+            description =
+                    "영역 A~D 고정 순서. 영역마다 그 학생의 가장 최근 제출 하나로 state를 정한다(채점 방식이 섞여도). score·total은 done일 때만(정답만 보기 submitted는 null)."
+                            + " 문항이 없는 영역은 제출이 남아 있어도 unavailable이고 나머지 칸은 null. 회차 검사는 최근 제출 조회와 같음:"
+                            + " 없는 회차·소속 반 진도표에 없음 404 NOT_FOUND, 사용 기간 아님 403 LICENSE_INACTIVE, 수업일 전 423 LESSON_LOCKED."
+                            + " 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED")
     @GetMapping("/api/v1/word-tests/lessons/{lessonCode}/hub")
     public WordTestHubResponse getWordTestHub(
             @AuthenticationPrincipal Jwt jwt,
@@ -121,7 +122,7 @@ public class WordTestController {
                             + " 남의 imageKey·올라가지 않은 사진·5MB 초과·JPEG·PNG 아님 400 INVALID_IMAGE, 그 회차·영역 시험지가 없으면 404 NOT_FOUND,"
                             + " 학생·회차·영역별 하루(학원 날짜) 3회 넘으면 429 DAILY_LIMIT. 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED, 회차 검사는 업로드 주소와 같다")
     @ApiResponses({
-        @ApiResponse(responseCode = "202", description = "새 제출(AI 채점 pending, 스스로 채점 confirming)"),
+        @ApiResponse(responseCode = "202", description = "새 제출(AI 채점 pending, 스스로 채점 confirming, 정답만 보기 submitted)"),
         @ApiResponse(responseCode = "200", description = "같은 clientSubmissionId의 기존 제출")
     })
     @PostMapping("/api/v1/word-tests/submissions")
@@ -171,9 +172,10 @@ public class WordTestController {
     }
 
     @Operation(
-            summary = "스스로 채점 제출의 정답",
-            description = "사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순, 제출 때 있던 문항만(뒤에 추가된 문항은 없음)."
-                    + " 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단),"
+            summary = "스스로 채점·정답만 보기 제출의 정답",
+            description = "사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순. 스스로 채점(self)은 제출 때 있던 문항만(뒤에 추가된 문항은 없음),"
+                    + " 정답만 보기(view)는 그 회차·영역의 지금 문항(제출 뒤 시험지가 바뀌면 개수가 total과 다를 수 있고, 문항이 모두 없어지면 빈 items)."
+                    + " 본인 제출이 아니면 404 NOT_FOUND, AI 채점(ai) 제출이면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단),"
                     + " 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다")
     @GetMapping("/api/v1/word-tests/submissions/{id}/answer-key")
     public AnswerKeyResponse getWordTestAnswerKey(

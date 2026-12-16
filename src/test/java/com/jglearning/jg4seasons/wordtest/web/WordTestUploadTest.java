@@ -391,6 +391,14 @@ class WordTestUploadTest {
                 academyId);
     }
 
+    /** 단어시험 켜기, 정답만 보기(view, ADR 0055) */
+    static void enableAnswerView(JdbcTemplate jdbc, long academyId) {
+        jdbc.update(
+                "update academy set settings = '{\"timezone\":\"Asia/Seoul\",\"features\":{\"wordTest\":true},"
+                        + "\"wordTest\":{\"grading\":\"view\"}}' where id = ?",
+                academyId);
+    }
+
     private void enableWordTest(long academyId) {
         enableWordTest(jdbc, academyId);
     }

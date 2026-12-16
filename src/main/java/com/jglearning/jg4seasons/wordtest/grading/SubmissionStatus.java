@@ -17,7 +17,9 @@ public enum SubmissionStatus {
     CONFIRMING,
     GRADED,
     REJECTED,
-    FAILED;
+    FAILED,
+    /** 정답만 보기(ADR 0055): 채점 없이 끝난 제출. 처음부터 이 상태이고 전이 없음. 점수 없음(pending = 채점 대기와 다름) */
+    SUBMITTED;
 
     private static final Map<SubmissionStatus, Set<SubmissionStatus>> NEXT =
             Map.of(PENDING, Set.of(GRADING), GRADING, Set.of(GRADED, FAILED), CONFIRMING, Set.of(GRADED));
@@ -34,6 +36,16 @@ public enum SubmissionStatus {
             }
         }
         throw new IllegalArgumentException("모르는 제출 상태: " + value);
+    }
+
+    /**
+     * 채점이 끝나 점수·칸별 결과를 보여 줄 상태인가. 조회(학생·교사)가 이 한 곳으로 판단한다 — 값을 더하면 여기서 컴파일 오류가 나 점수를 줄지 정하게 된다
+     */
+    public boolean isGraded() {
+        return switch (this) {
+            case GRADED -> true;
+            case PENDING, GRADING, CONFIRMING, REJECTED, FAILED, SUBMITTED -> false;
+        };
     }
 
     public boolean canMoveTo(SubmissionStatus next) {

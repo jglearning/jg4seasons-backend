@@ -4,7 +4,7 @@ import com.jglearning.jg4seasons.wordtest.grading.Section;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-/** 스스로 채점 제출의 정답(ADR 0052). 제출 때 있던 문항만, 번호 순 */
+/** 스스로 채점(ADR 0052)·정답만 보기(0055) 제출의 정답, 번호 순. self는 제출 때 있던 문항만, view는 그 회차·영역의 지금 문항 */
 public record AnswerKeyResponse(
         @Schema(description = "제출 id", requiredMode = Schema.RequiredMode.REQUIRED)
         long submissionId,

@@ -11,8 +11,8 @@ public record WordTestSettingsResponse(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                allowableValues = {"self", "ai"},
-                description = "채점 방식. 설정이 없으면 self")
+                allowableValues = {"self", "ai", "view"},
+                description = "채점 방식 self·ai·view(정답만 보기). 설정이 없으면 self")
         String grading,
 
         @Schema(

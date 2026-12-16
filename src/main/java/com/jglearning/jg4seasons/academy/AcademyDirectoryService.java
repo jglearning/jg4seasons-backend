@@ -96,7 +96,7 @@ class AcademyDirectoryService implements AcademyDirectory {
         try {
             return WordTestGrading.fromValue(grading.asString());
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("학원 settings.wordTest.grading이 self·ai가 아니다: " + academyId, e);
+            throw new IllegalStateException("학원 settings.wordTest.grading이 self·ai·view가 아니다: " + academyId, e);
         }
     }
 

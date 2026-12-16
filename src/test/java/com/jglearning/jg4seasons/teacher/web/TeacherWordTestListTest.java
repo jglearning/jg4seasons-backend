@@ -127,6 +127,33 @@ class TeacherWordTestListTest {
     }
 
     @Test
+    void 정답만_보기_제출은_submitted이고_점수와_칸별_결과가_없다() {
+        long id = submission("view", kim, 1, "submitted", null);
+
+        var json = assertThat(list(teacherId, UserRole.TEACHER, academyId, "lessonCode=" + CODE + "&section=B"))
+                .bodyJson();
+        json.extractingPath("$.students[0].submission.status").isEqualTo("submitted");
+        json.extractingPath("$.students[0].submission.gradingMode").isEqualTo("view");
+        json.hasPathSatisfying(
+                "$.students[0].submission.score", v -> assertThat(v).isNull());
+        json.extractingPath("$.students[0].submission.total").isEqualTo(4);
+
+        MvcTestResult detail = mvc.get()
+                .uri("/api/v1/teacher/word-tests/" + id)
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
+                .exchange();
+        assertThat(detail).hasStatusOk();
+        var detailJson = assertThat(detail).bodyJson();
+        detailJson.extractingPath("$.status").isEqualTo("submitted");
+        detailJson.extractingPath("$.gradingMode").isEqualTo("view");
+        detailJson.hasPathSatisfying("$.score", v -> assertThat(v).isNull());
+        detailJson.hasPathSatisfying("$.gradedAt", v -> assertThat(v).isNull());
+        detailJson.hasPathSatisfying("$.markEditCount", v -> assertThat(v).isNull());
+        detailJson.doesNotHavePath("$.items");
+        detailJson.extractingPath("$.imageUrl").isNotNull();
+    }
+
+    @Test
     void 학원이_ai여도_self로_낸_제출은_self() {
         // 기본(grading 없음)은 self — 반대 방향(self 학원 + ai 제출)은 앞 테스트가 덮는다
         jdbc.update(

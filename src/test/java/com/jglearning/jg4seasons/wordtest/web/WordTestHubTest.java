@@ -143,6 +143,46 @@ class WordTestHubTest {
     }
 
     @Test
+    void 정답만_보기_제출은_submitted이고_점수_없음(CapturedOutput output) {
+        long id = submission("B", 1, "view", "submitted", null);
+
+        MvcTestResult result = hub(CODE);
+
+        assertStates(result, "not_started", "submitted", "unavailable", "unavailable");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.sections[1].gradingMode")
+                .isEqualTo("view");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.sections[1].submissionId")
+                .isEqualTo((int) id);
+        assertThat(result).bodyJson().extractingPath("$.sections[1].score").isNull();
+        assertThat(result).bodyJson().extractingPath("$.sections[1].total").isNull();
+        assertThat(output.getOut()).doesNotContain("허브 상태 표에 없는 조합");
+    }
+
+    @Test
+    void 정답만_보기가_섞여도_가장_최근_제출로() {
+        submission("A", 1, "ai", "graded", 3);
+        submission("A", 2, "view", "submitted", null);
+        submission("B", 1, "view", "submitted", null);
+        submission("B", 2, "self", "confirming", null);
+
+        assertStates(hub(CODE), "submitted", "awaiting_mark", "unavailable", "unavailable");
+    }
+
+    @Test
+    void 정답만_보기_뒤에_다른_방식으로_내면_그_방식의_상태로() {
+        submission("A", 1, "view", "submitted", null);
+        submission("A", 2, "ai", "pending", null);
+        submission("B", 1, "view", "submitted", null);
+        submission("B", 2, "self", "graded", 2);
+
+        assertStates(hub(CODE), "grading", "done", "unavailable", "unavailable");
+    }
+
+    @Test
     void 표에_없는_조합은_그_영역만_대체_상태와_ERROR_로그(CapturedOutput output) {
         submission("A", 1, "ai", "confirming", null);
 

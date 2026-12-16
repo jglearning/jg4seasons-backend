@@ -102,6 +102,30 @@ class WordTestQueryTest {
     }
 
     @Test
+    void 정답만_보기_제출은_submitted이고_점수_채점_시각_items_없음() {
+        jdbc.update(
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section,"
+                        + " attempt_no, image_key, status, total) values ('view', ?, ?, ?, 'B', 1, 'homework/k.jpg', 'submitted', 4)",
+                UUID.randomUUID().toString(),
+                studentId,
+                lessonId);
+        long id = jdbc.queryForObject("select last_insert_id()", Long.class);
+
+        for (String uri : List.of("/api/v1/word-tests/submissions/" + id, latest(TODAY, "B"))) {
+            MvcTestResult result = get(student(), uri);
+
+            assertThat(result).hasStatusOk();
+            var json = assertThat(result).bodyJson();
+            json.extractingPath("$.id").isEqualTo((int) id);
+            json.extractingPath("$.status").isEqualTo("submitted");
+            json.extractingPath("$.total").isEqualTo(4);
+            json.hasPathSatisfying("$.score", value -> assertThat(value).isNull());
+            json.hasPathSatisfying("$.gradedAt", value -> assertThat(value).isNull());
+            json.doesNotHavePath("$.items");
+        }
+    }
+
+    @Test
     void 채점되면_문항별_뜻_쓴_글자_결과_정답을_번호_순으로() {
         long id = submission(studentId, 1, "graded", 1, "2026-11-26T03:00:00");
         jdbc.update("update word_test_submission set graded_at = '2026-11-26 03:00:09' where id = ?", id);

@@ -1,6 +1,5 @@
 package com.jglearning.jg4seasons.wordtest;
 
-import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import com.jglearning.jg4seasons.content.api.LessonCatalog;
 import com.jglearning.jg4seasons.content.api.WordTestItem;
 import com.jglearning.jg4seasons.content.api.WordTestItems;
@@ -8,7 +7,6 @@ import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import com.jglearning.jg4seasons.wordtest.grading.AnswerResult;
 import com.jglearning.jg4seasons.wordtest.grading.Section;
-import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
 import com.jglearning.jg4seasons.wordtest.persistence.AnswerStore;
 import com.jglearning.jg4seasons.wordtest.persistence.AnswerStore.AnswerRow;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore;
@@ -72,7 +70,7 @@ public class SubmissionQueryService {
     }
 
     private SubmissionResponse view(SubmissionRow row, String lessonCode) {
-        boolean graded = row.status() == SubmissionStatus.GRADED;
+        boolean graded = row.status().isGraded();
         return new SubmissionResponse(
                 row.id(),
                 lessonCode,
@@ -91,16 +89,26 @@ public class SubmissionQueryService {
      * 문항에 답안을 만든다)
      */
     private List<SubmissionResponse.Item> itemsOf(SubmissionRow row) {
-        if (row.gradingMode() == WordTestGrading.SELF) {
-            return selfMarks.results(row).stream()
-                    .map(cell -> new SubmissionResponse.Item(
-                            cell.no(),
-                            cell.prompt(),
-                            ResultView.written(null),
-                            ResultView.self(cell.wrong()),
-                            cell.answer()))
-                    .toList();
-        }
+        return switch (row.gradingMode()) {
+            case SELF -> selfItemsOf(row);
+            case AI -> aiItemsOf(row);
+            // 정답만 보기는 graded가 되지 않아 여기 오지 않는다(DB CHECK view_status)
+            case VIEW -> throw new IllegalStateException("정답만 보기 제출에는 칸별 결과가 없다: 제출 " + row.id());
+        };
+    }
+
+    private List<SubmissionResponse.Item> selfItemsOf(SubmissionRow row) {
+        return selfMarks.results(row).stream()
+                .map(cell -> new SubmissionResponse.Item(
+                        cell.no(),
+                        cell.prompt(),
+                        ResultView.written(null),
+                        ResultView.self(cell.wrong()),
+                        cell.answer()))
+                .toList();
+    }
+
+    private List<SubmissionResponse.Item> aiItemsOf(SubmissionRow row) {
         Map<Long, AnswerRow> byItem =
                 answers.answers(row.id()).stream().collect(Collectors.toMap(AnswerRow::itemId, Function.identity()));
         List<SubmissionResponse.Item> result = new ArrayList<>();

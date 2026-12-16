@@ -208,6 +208,24 @@ class WordTestImportTest {
     }
 
     @Test
+    void 정답만_보기_제출만_있는_문항은_정답을_고치고_지울_수_있다() {
+        // view 제출은 칸·답안이 없어 import를 막지 않는다(ADR 0055). 정답은 조회 때 지금 문항으로
+        importer.importLesson(with(KITE, ALL_DAY));
+        long submission = viewSubmitted("B");
+
+        ImportResult changed =
+                importer.importLesson(with(new WordTestItem("B", 1, "연", "kites", null, List.of()), ALL_DAY));
+        ImportResult removed = importer.importLesson(with(new WordTestItem("B", 1, "연", "kites", null, List.of())));
+
+        assertThat(changed.status()).isEqualTo(Status.IMPORTED);
+        assertThat(removed.status()).isEqualTo(Status.IMPORTED);
+        assertThat(items()).containsExactly("B 1 연 kites - -");
+        assertThat(jdbc.queryForObject(
+                        "select status from word_test_submission where id = ?", String.class, submission))
+                .isEqualTo("submitted");
+    }
+
+    @Test
     void 표시도_답안도_없는_문항은_지운다() {
         importer.importLesson(with(KITE, ALL_DAY));
         selfMarked("B", 1, false);
@@ -381,6 +399,19 @@ class WordTestImportTest {
                 section,
                 no);
         return submission;
+    }
+
+    /** 학생 한 명이 그 영역에 정답만 보기 제출을 냈다(칸·답안 없음) */
+    private long viewSubmitted(String section) {
+        long student = data.student(data.academy("정답 보기 학원"), "학생");
+        jdbc.update(
+                "insert into word_test_submission (grading_mode, client_submission_id, student_id, lesson_id, section, attempt_no,"
+                        + " status, total) values ('view', ?, ?, ?, ?, 1, 'submitted', 2)",
+                UUID.randomUUID().toString(),
+                student,
+                lessonId(),
+                section);
+        return jdbc.queryForObject("select last_insert_id()", Long.class);
     }
 
     /** 학생 한 명이 그 문항에 답안을 냈다 */
