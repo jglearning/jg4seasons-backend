@@ -2738,7 +2738,7 @@
     },
     "/api/v1/word-tests/submissions/{id}/answer-key" : {
       "get" : {
-        "description" : "사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순, 제출 때 있던 문항만(뒤에 추가된 문항은 없음). 본인 제출이 아니면 404 NOT_FOUND, 스스로 채점(self) 제출이 아니면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단), 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다",
+        "description" : "사진을 제출한 뒤에만 그 영역 정답이 열린다. 번호 순. 스스로 채점(self)은 제출 때 있던 문항만(뒤에 추가된 문항은 없음), 정답만 보기(view)는 그 회차·영역의 지금 문항(제출 뒤 시험지가 바뀌면 개수가 total과 다를 수 있고, 문항이 모두 없어지면 빈 items). 본인 제출이 아니면 404 NOT_FOUND, AI 채점(ai) 제출이면 409 NOT_SELF_GRADING(학원 설정이 바뀌어도 제출 때 방식으로 판단), 기능 꺼짐·허용 반 밖 404 FEATURE_DISABLED. 정답을 본 기록은 남기지 않는다",
         "operationId" : "getWordTestAnswerKey",
         "parameters" : [ {
           "description" : "제출 id",
@@ -2773,7 +2773,7 @@
             "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
           }
         },
-        "summary" : "스스로 채점 제출의 정답",
+        "summary" : "스스로 채점·정답만 보기 제출의 정답",
         "tags" : [ "word-test-controller" ]
       }
     },

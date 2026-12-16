@@ -188,6 +188,25 @@ class WordTestSelfMarkTest {
     }
 
     @Test
+    void 정답만_보기_제출은_표시를_저장하지_않고_409() {
+        long id = submissionRow(studentId, "view");
+
+        assertProblem(save(studentId, academyId, id, "[]"), HttpStatus.CONFLICT, "NOT_SELF_GRADING");
+        assertThat(status(id)).isEqualTo("submitted");
+        assertThat(score(id)).isNull();
+        assertThat(history(id)).isEmpty();
+    }
+
+    @Test
+    void self_제출은_학원이_view로_바뀌어도_표시가_저장된다() {
+        long id = submissionRow(studentId, "self");
+        WordTestUploadTest.enableAnswerView(jdbc, academyId);
+
+        assertThat(save(studentId, academyId, id, "[1]")).hasStatusOk();
+        assertThat(status(id)).isEqualTo("graded");
+    }
+
+    @Test
     void 다른_학생_다른_학원_없는_제출은_404() {
         long id = submissionRow(studentId, "self");
         long classmate = data.student(academyId, "같은 반 학생");
@@ -248,7 +267,11 @@ class WordTestSelfMarkTest {
                 UUID.randomUUID().toString(),
                 student,
                 lessonId,
-                gradingMode.equals("self") ? "confirming" : "pending",
+                switch (gradingMode) {
+                    case "self" -> "confirming";
+                    case "view" -> "submitted";
+                    default -> "pending";
+                },
                 gradingMode);
         long id = jdbc.queryForObject("select last_insert_id()", Long.class);
         if (gradingMode.equals("self")) {

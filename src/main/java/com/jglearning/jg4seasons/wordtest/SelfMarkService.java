@@ -1,8 +1,10 @@
 package com.jglearning.jg4seasons.wordtest;
 
 import com.jglearning.jg4seasons.content.api.WordTestItem;
+import com.jglearning.jg4seasons.content.api.WordTestItems;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
+import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
 import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore.MarkRow;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore;
@@ -22,8 +24,9 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 스스로 채점(ADR 0052): 정답 조회와 틀린 번호 저장. 본인 제출만(아니면 404), 채점 방식은 학원의 지금 설정이 아니라 제출 행으로 판단(self가 아니면 409). 문항은 제출 때
- * 만든 칸 행의 것만 — 제출 뒤 import로 추가된 문항은 이 제출에 없다
+ * 스스로 채점(ADR 0052)·정답만 보기(0055): 정답 조회와 틀린 번호 저장. 본인 제출만(아니면 404), 채점 방식은 학원의 지금 설정이 아니라 제출 행으로 판단. 정답은 self·view
+ * 제출에서 열리고(ai면 409), 표시 저장은 self만(그 밖 409). self의 문항은 제출 때 만든 칸 행의 것만 — 제출 뒤 import로 추가된 문항은 이 제출에 없다. view는 칸이 없어
+ * 지금 문항
  */
 @Service
 public class SelfMarkService {
@@ -32,6 +35,7 @@ public class SelfMarkService {
     private final SubmissionStore submissions;
     private final SelfMarkStore marks;
     private final SelfMarkResults results;
+    private final WordTestItems items;
     private final SubmissionPhotos photos;
     private final Clock clock;
 
@@ -40,12 +44,14 @@ public class SelfMarkService {
             SubmissionStore submissions,
             SelfMarkStore marks,
             SelfMarkResults results,
+            WordTestItems items,
             SubmissionPhotos photos,
             Clock clock) {
         this.access = access;
         this.submissions = submissions;
         this.marks = marks;
         this.results = results;
+        this.items = items;
         this.photos = photos;
         this.clock = clock;
     }
@@ -53,14 +59,14 @@ public class SelfMarkService {
     @Transactional(readOnly = true)
     public AnswerKeyResponse answerKey(long academyId, long studentId, long submissionId) {
         access.requireStudentEnabled(academyId, studentId);
-        SubmissionRow row = requireSelf(submissions
+        SubmissionRow row = requireAnswerOpen(submissions
                 .findOwned(submissionId, studentId)
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "제출을 찾을 수 없어요")));
-        List<AnswerKeyResponse.Item> key = results.items(results.cells(row)).stream()
+        List<AnswerKeyResponse.Item> key = answerItems(row).stream()
                 .map(item -> new AnswerKeyResponse.Item(
                         item.no(), item.prompt(), item.answer(), item.accepted(), item.hint()))
                 .toList();
-        // 서명은 본인·self 확인을 지난 행에만 — 남의 제출 id로 사진 주소가 만들어지지 않는다
+        // 서명은 본인·방식 확인을 지난 행에만 — 남의 제출 id로 사진 주소가 만들어지지 않는다
         return new AnswerKeyResponse(row.id(), row.section(), key, photos.viewUrlOf(row));
     }
 
@@ -107,6 +113,18 @@ public class SelfMarkService {
         return response;
     }
 
+    /**
+     * self는 제출 때 만든 칸의 문항(뒤에 추가된 문항 없음). view는 칸이 없어 그 회차·영역의 지금 문항 — 제출 뒤 import로 바뀌면 total과 개수가 다를 수 있고, 모두
+     * 지워졌으면 빈 목록(ADR 0055)
+     */
+    private List<WordTestItem> answerItems(SubmissionRow row) {
+        return switch (row.gradingMode()) {
+            case SELF -> results.items(results.cells(row));
+            case VIEW -> items.of(row.lessonId(), row.section().dbValue());
+            case AI -> throw new IllegalStateException("AI 채점 제출은 정답 조회에 오지 않는다: 제출 " + row.id());
+        };
+    }
+
     /** 표시 전(NULL) 칸이 하나라도 있으면 첫 저장이라 다르다고 본다 */
     private static boolean sameAsSaved(List<MarkRow> cells, Set<Long> wrong) {
         return cells.stream().allMatch(cell -> cell.wrong() != null && cell.wrong() == wrong.contains(cell.itemId()));
@@ -115,6 +133,24 @@ public class SelfMarkService {
     /** 표시를 고칠 수 있는가. 고칠 기한은 아직 정하지 않아 늘 통과 — 기한이 정해지면 여기만 고친다(ADR 0052) */
     private static void requireEditable(SubmissionRow row) {
         Objects.requireNonNull(row);
+    }
+
+    /**
+     * 정답이 열리는 제출인가(ADR 0055): self는 {@link #requireSelf}와 같고, view는 submitted만(어긋나면 IllegalStateException — DB CHECK도 막는다),
+     * ai는 409. 표시 저장은 이 검사가 아니라 requireSelf만 — view 제출은 표시를 저장하지 않는다
+     */
+    static SubmissionRow requireAnswerOpen(SubmissionRow row) {
+        return switch (row.gradingMode()) {
+            case SELF -> requireSelf(row);
+            case VIEW -> {
+                if (row.status() != SubmissionStatus.SUBMITTED) {
+                    throw new IllegalStateException(
+                            "정답만 보기 제출의 상태가 submitted가 아니다: 제출 " + row.id() + " " + row.status());
+                }
+                yield row;
+            }
+            case AI -> throw new ApiException(WordTestErrorCode.NOT_SELF_GRADING, "스스로 채점하는 제출이 아니에요");
+        };
     }
 
     /**
