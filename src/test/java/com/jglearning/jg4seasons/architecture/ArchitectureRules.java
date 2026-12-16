@@ -524,7 +524,7 @@ final class ArchitectureRules {
     }
 
     /**
-     * 관리 범위 값(ManageScope.WholeAcademy·OwnClasses)은 ManageScopes만 만든다(DB의 지금 역할로 고름). 다른 곳에서 WholeAcademy를 직접 만들면 교사
+     * 관리 범위 값(ManageScope.WholeAcademy·OwnClasses)은 ManageScopes만 만든다(DB의 지금 역할로 고름). ManageScopes 밖에서 WholeAcademy를 직접 만들면 교사
      * 요청이 학원 전체로 통과한다(ADR 0056)
      */
     static ArchRule manageScopesAreCreatedOnlyByManageScopes(String basePackage) {
