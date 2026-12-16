@@ -22,6 +22,20 @@ class ManageScopeTest {
     static final long ACTOR = 7;
 
     @Test
+    void 새_반_담당은_관리자면_그대로_교사면_자기를_더해_둘_다_오름차순_변경_불가() {
+        Set<Long> input = new java.util.LinkedHashSet<>(List.of(9L, 3L));
+        Set<Long> admin = new WholeAcademy(ACADEMY, ACTOR).withCreator(input);
+        Set<Long> teacher = new OwnClasses(ACADEMY, ACTOR, Set.of(), Set.of(), id -> false).withCreator(input);
+
+        assertThat(admin).containsExactly(3L, 9L);
+        assertThat(teacher).containsExactly(3L, ACTOR, 9L);
+        assertThatThrownBy(() -> admin.add(1L)).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> teacher.add(1L)).isInstanceOf(UnsupportedOperationException.class);
+        input.add(1L);
+        assertThat(admin).doesNotContain(1L);
+    }
+
+    @Test
     void 학원_전체는_모든_반과_학생을_통과시키고_역할은_admin() {
         ManageScope scope = new WholeAcademy(ACADEMY, ACTOR);
 

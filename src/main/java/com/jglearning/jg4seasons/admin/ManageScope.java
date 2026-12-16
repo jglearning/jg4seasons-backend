@@ -43,8 +43,12 @@ public sealed interface ManageScope permits ManageScope.WholeAcademy, ManageScop
     /** 학원 전체 대상 조회(학생 찾기)를 좁힐 반: 관리자는 empty(좁히지 않음), 교사는 담당 반 */
     Optional<Set<Long>> classIdsInScope();
 
-    /** 새 반의 담당 교사: 관리자는 그대로, 교사는 자기를 더한다(오름차순) */
+    /** 새 반의 담당 교사: 관리자는 그대로, 교사는 자기를 더한다. 둘 다 오름차순·변경 불가 복사본 */
     Set<Long> withCreator(Set<Long> teacherIds);
+
+    private static Set<Long> sortedCopy(Set<Long> ids) {
+        return java.util.Collections.unmodifiableSet(new TreeSet<>(ids));
+    }
 
     /** 활성 관리자: 학원 전체 */
     record WholeAcademy(long academyId, long actorId) implements ManageScope {
@@ -74,13 +78,13 @@ public sealed interface ManageScope permits ManageScope.WholeAcademy, ManageScop
 
         @Override
         public Set<Long> withCreator(Set<Long> teacherIds) {
-            return teacherIds;
+            return sortedCopy(teacherIds);
         }
     }
 
     /**
      * 활성 교사: 담당 반. activeClassIds는 그중 진행 중 반(평문 응답 범위). taughtStudent는 학생의 지금 소속 중 담당 반이 있는가(clazz.api.ClassRoster.
-     * isTaughtBy)
+     * isTaughtBy). classIds는 만든 시점의 값이고 taughtStudent는 부를 때마다 지금 DB를 읽는다 — 학원 잠금 뒤에 만든 범위(쓰기 경로)에서만 둘이 같은 시점
      */
     record OwnClasses(
             long academyId, long actorId, Set<Long> classIds, Set<Long> activeClassIds, LongPredicate taughtStudent)
@@ -134,7 +138,7 @@ public sealed interface ManageScope permits ManageScope.WholeAcademy, ManageScop
         public Set<Long> withCreator(Set<Long> teacherIds) {
             Set<Long> withSelf = new TreeSet<>(teacherIds);
             withSelf.add(actorId);
-            return withSelf;
+            return sortedCopy(withSelf);
         }
 
         private static ApiException notFound() {
