@@ -63,14 +63,18 @@ class WordTestSchemaTest {
     }
 
     @Test
-    void 제출_상태는_여섯_값만_받는다() {
+    void 제출_상태는_일곱_값만_받는다() {
         int attempt = 1;
         for (String status : new String[] {"pending", "grading", "confirming", "graded", "rejected", "failed"}) {
             submission("B", attempt++, status);
         }
+        // submitted는 정답만 보기(view)와만 짝(V24)
+        submission("B", attempt++, "submitted", "view");
 
-        violates(() -> submission("B", 7, "done"), "ck_word_test_submission_status");
-        violates(() -> submission("B", 8, "GRADED"), "ck_word_test_submission_status");
+        violates(() -> submission("B", 8, "done"), "ck_word_test_submission_status");
+        violates(() -> submission("B", 9, "GRADED"), "ck_word_test_submission_status");
+        // 대문자는 상태 CHECK 하나에만 걸리게 ai로(view면 짝 CHECK에도 걸려 어느 이름이 나올지 정해지지 않음)
+        violates(() -> submission("B", 10, "SUBMITTED", "ai"), "ck_word_test_submission_status");
     }
 
     @Test
@@ -203,13 +207,15 @@ class WordTestSchemaTest {
     }
 
     @Test
-    void 채점_방식은_self와_ai만_받고_빠뜨리면_거부한다() {
+    void 채점_방식은_self_ai_view만_받고_빠뜨리면_거부한다() {
         submission("B", 1, "confirming", "self");
         submission("B", 2, "pending", "ai");
+        submission("B", 6, "submitted", "view");
 
         // 칸 길이(4) 안의 모르는 값 — 더 길면 CHECK 전에 길이 초과로 거부된다
         violates(() -> submission("B", 3, "pending", "none"), "ck_word_test_submission_grading_mode");
         violates(() -> submission("B", 4, "pending", "AI"), "ck_word_test_submission_grading_mode");
+        violates(() -> submission("B", 7, "pending", "VIEW"), "ck_word_test_submission_grading_mode");
         // 기본값이 없다: 값을 빠뜨린 INSERT가 조용히 ai가 되지 않는다(ADR 0052)
         assertThatThrownBy(() -> jdbc.update(
                         "insert into word_test_submission (client_submission_id, student_id, lesson_id, section,"
@@ -229,6 +235,21 @@ class WordTestSchemaTest {
         for (String status : List.of("pending", "grading", "failed", "rejected")) {
             violates(() -> submission("C", 1, status, "self"), "ck_word_test_submission_self_status");
         }
+    }
+
+    @Test
+    void 정답만_보기_제출은_submitted만() {
+        submission("B", 1, "submitted", "view");
+        for (String status : List.of("pending", "grading", "confirming", "graded", "rejected", "failed")) {
+            violates(() -> submission("C", 1, status, "view"), "ck_word_test_submission_view_status");
+        }
+    }
+
+    @Test
+    void submitted는_정답만_보기에서만() {
+        // self는 V21 제약(confirming·graded만)이 먼저 막는다 — 새 짝 제약은 ai 쪽을 막는 것이 핵심
+        violates(() -> submission("B", 1, "submitted", "self"), "ck_word_test_submission_self_status");
+        violates(() -> submission("B", 2, "submitted", "ai"), "ck_word_test_submission_submitted_mode");
     }
 
     @Test
