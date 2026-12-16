@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -66,6 +67,23 @@ public interface UserRepository extends AcademyScopedRepository<User, Long> {
             + " and u.role = com.jglearning.jg4seasons.auth.UserRole.STUDENT"
             + " and u.status = com.jglearning.jg4seasons.auth.UserStatus.INACTIVE")
     int reinstateStudent(@Param("academyId") Long academyId, @Param("id") Long id);
+
+    /**
+     * 퇴원생 목록(ADR 0057): 그 학원 퇴원 학생(미리보기 학생·직원 제외). 퇴원 최근 순, 같은 시각은 id 역순, 시각 없음(감사 기록 없던 옛 퇴원생)은 맨 뒤
+     */
+    @Query("select u from User u where u.academyId = :academyId"
+            + " and u.role = com.jglearning.jg4seasons.auth.UserRole.STUDENT"
+            + " and u.status = com.jglearning.jg4seasons.auth.UserStatus.INACTIVE"
+            + " order by case when u.deactivatedAt is null then 1 else 0 end, u.deactivatedAt desc, u.id desc")
+    List<User> findWithdrawnStudents(@Param("academyId") Long academyId, Pageable pageable);
+
+    @Query("select count(u) from User u where u.academyId = :academyId"
+            + " and u.role = com.jglearning.jg4seasons.auth.UserRole.STUDENT"
+            + " and u.status = com.jglearning.jg4seasons.auth.UserStatus.INACTIVE")
+    long countWithdrawnStudents(@Param("academyId") Long academyId);
+
+    /** 학원 안 사용자 묶음(순서 없음). 학원 밖 id는 빠진다 */
+    List<User> findByAcademyIdAndIdIn(Long academyId, Collection<Long> ids);
 
     User save(User user);
 }

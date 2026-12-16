@@ -40,6 +40,7 @@ class AdminOnlyRoutesTest {
                                 + "\"classIds\":[]}"),
                 new Call(HttpMethod.PATCH, "/api/v1/admin/teachers/" + teacherId, "{\"name\":\"바뀐교사\"}"),
                 new Call(HttpMethod.GET, "/api/v1/admin/dashboard", null),
+                new Call(HttpMethod.GET, "/api/v1/admin/students/withdrawn", null),
                 new Call(HttpMethod.GET, "/api/v1/admin/licenses", null),
                 new Call(HttpMethod.POST, "/api/v1/admin/roster-imports/check", roster),
                 new Call(HttpMethod.POST, "/api/v1/admin/roster-imports", roster));

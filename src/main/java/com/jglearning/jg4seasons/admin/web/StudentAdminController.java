@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.admin.web;
 
 import com.jglearning.jg4seasons.admin.StudentAdminService;
+import com.jglearning.jg4seasons.admin.WithdrawnStudentService;
 import com.jglearning.jg4seasons.admin.web.dto.PersonalCodeCardsResponse;
 import com.jglearning.jg4seasons.admin.web.dto.PersonalCodesRegenerateRequest;
 import com.jglearning.jg4seasons.admin.web.dto.PersonalCodesResponse;
@@ -12,11 +13,15 @@ import com.jglearning.jg4seasons.admin.web.dto.StudentResponse;
 import com.jglearning.jg4seasons.admin.web.dto.StudentSearchRequest;
 import com.jglearning.jg4seasons.admin.web.dto.StudentSearchResponse;
 import com.jglearning.jg4seasons.admin.web.dto.StudentUpdateRequest;
+import com.jglearning.jg4seasons.admin.web.dto.WithdrawnStudentsResponse;
 import com.jglearning.jg4seasons.infra.security.Principals;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +33,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -41,9 +47,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudentAdminController {
 
     private final StudentAdminService service;
+    private final WithdrawnStudentService withdrawn;
 
-    StudentAdminController(StudentAdminService service) {
+    StudentAdminController(StudentAdminService service, WithdrawnStudentService withdrawn) {
         this.service = service;
+        this.withdrawn = withdrawn;
     }
 
     @Operation(
@@ -116,6 +124,20 @@ public class StudentAdminController {
             throw ApiException.validation("body", "바꿀 값이 없어요");
         }
         return service.update(Principals.academyId(jwt), Principals.userId(jwt), id, request);
+    }
+
+    @Operation(
+            summary = "퇴원생 목록",
+            description = "그 학원 퇴원 학생(ADR 0057). 퇴원 최근 순, 같은 시각은 id 역순, 퇴원 시각을 모르는 학생(감사 기록 없던 옛 퇴원생)은 맨 뒤."
+                    + " withdrawnBy는 퇴원시킨 사람의 지금 이름, 모르면 null. 되살린 학생은 빠진다. 관리자만(교사 403)."
+                    + " page 0~100000, size 1~100(기본 50), 밖이면 400 VALIDATION")
+    @GetMapping("/students/withdrawn")
+    public WithdrawnStudentsResponse listWithdrawn(
+            @AuthenticationPrincipal Jwt jwt,
+            @Parameter(description = "쪽 번호(0부터) 0~100000") @RequestParam(defaultValue = "0") @Min(0) @Max(100000)
+                    int page,
+            @Parameter(description = "쪽 크기 1~100") @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
+        return withdrawn.list(Principals.academyId(jwt), Principals.userId(jwt), page, size);
     }
 
     @Operation(

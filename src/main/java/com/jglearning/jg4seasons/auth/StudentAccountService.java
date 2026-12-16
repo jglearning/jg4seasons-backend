@@ -11,6 +11,8 @@ import com.jglearning.jg4seasons.auth.api.StudentAccounts;
 import com.jglearning.jg4seasons.auth.api.StudentChange;
 import com.jglearning.jg4seasons.auth.api.StudentChangeResult;
 import com.jglearning.jg4seasons.auth.api.StudentRoster;
+import com.jglearning.jg4seasons.auth.api.WithdrawnPage;
+import com.jglearning.jg4seasons.auth.api.WithdrawnStudent;
 import com.jglearning.jg4seasons.auth.token.RefreshTokenService;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
@@ -29,6 +31,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -229,6 +232,32 @@ class StudentAccountService implements StudentAccounts {
             refreshTokens.killAllOf(studentId); // 마지막에(영속성 컨텍스트를 비운다)
         }
         return new StudentChangeResult(account, deactivated, reactivated);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WithdrawnPage withdrawn(long academyId, int page, int size) {
+        List<User> rows = users.findWithdrawnStudents(academyId, PageRequest.of(page, size));
+        Set<Long> actorIds = rows.stream()
+                .map(User::getDeactivatedBy)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, String> actorNames = actorIds.isEmpty()
+                ? Map.of()
+                : users.findByAcademyIdAndIdIn(academyId, actorIds).stream()
+                        .collect(Collectors.toMap(User::getId, User::getName));
+        List<WithdrawnStudent> items = rows.stream()
+                .map(u -> new WithdrawnStudent(
+                        u.getId(),
+                        u.getName(),
+                        Optional.ofNullable(u.getSchool()),
+                        Optional.ofNullable(u.getGrade()),
+                        Optional.ofNullable(u.getDeactivatedAt()),
+                        Optional.ofNullable(u.getDeactivatedBy())
+                                .filter(actorNames::containsKey)
+                                .map(id -> new WithdrawnStudent.Actor(id, actorNames.get(id)))))
+                .toList();
+        return new WithdrawnPage(users.countWithdrawnStudents(academyId), items);
     }
 
     @Override
