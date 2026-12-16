@@ -313,11 +313,33 @@ class SystemWordTestSettingsTest {
     }
 
     @Test
+    void 채점_방식을_view로_저장하고_감사에_전후_값() {
+        MvcTestResult result =
+                put(operator(), academyId, "{\"enabled\":true,\"grading\":\"view\",\"classIds\":[" + classA + "]}");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.grading").isEqualTo("view");
+        assertThat(jdbc.queryForObject(
+                        "select json_unquote(json_extract(settings, '$.wordTest.grading')) from academy where id = ?",
+                        String.class,
+                        academyId))
+                .isEqualTo("view");
+        assertThat(get(operator(), academyId))
+                .bodyJson()
+                .extractingPath("$.grading")
+                .isEqualTo("view");
+        assertThat(audit("json_extract(detail, '$.before.grading')")).isEqualTo("\"self\"");
+        assertThat(audit("json_extract(detail, '$.after.grading')")).isEqualTo("\"view\"");
+    }
+
+    @Test
     void 형식이_틀리면_400() {
         String many = LongStream.rangeClosed(1, 201).mapToObj(Long::toString).collect(Collectors.joining(","));
         for (String body : List.of(
                 "{\"enabled\":true,\"grading\":\"AI\",\"classIds\":[" + classA + "]}",
                 "{\"enabled\":true,\"grading\":\"x\",\"classIds\":[" + classA + "]}",
+                "{\"enabled\":true,\"grading\":\"View\",\"classIds\":[" + classA + "]}",
+                "{\"enabled\":true,\"grading\":\"none\",\"classIds\":[" + classA + "]}",
                 "{\"grading\":\"self\",\"classIds\":[" + classA + "]}",
                 "{\"enabled\":true,\"classIds\":[" + classA + "]}",
                 "{\"enabled\":true,\"grading\":\"self\",\"classIds\":[0]}",

@@ -14,10 +14,11 @@ public record WordTestSettingsRequest(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                allowableValues = {"self", "ai"},
-                description = "채점 방식. 바꾸면 새 제출부터 적용되고 이미 낸 제출은 그때 방식 그대로")
+                allowableValues = {"self", "ai", "view"},
+                description =
+                        "채점 방식. self 스스로 채점, ai 사진 채점, view 정답만 보기(점수 없음)." + " 바꾸면 새 제출부터 적용되고 이미 낸 제출은 그때 방식 그대로")
         @NotNull
-        @Pattern(regexp = "^(self|ai)$", message = "채점 방식은 self·ai 중 하나예요")
+        @Pattern(regexp = "^(self|ai|view)$", message = "채점 방식은 self·ai·view 중 하나예요")
         String grading,
 
         @Schema(
