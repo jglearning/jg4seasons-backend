@@ -12,6 +12,8 @@ public enum AuditAction {
     STUDENT_MOVE,
     /** 학생 퇴원(비활성화) */
     STUDENT_DEACTIVATE,
+    /** 학생 되살리기(ADR 0057, 대상 = 학생, detail에 role). 이번 요청으로 inactive → active가 됐을 때만 */
+    STUDENT_REACTIVATE,
     /** 운영자 학원 만들기(첫 관리자 포함, SYS-07) */
     ACADEMY_CREATE,
     /** 운영자 교재 사용권 지정·변경(SYS-07, detail에 전·후 값) */

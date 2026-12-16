@@ -151,7 +151,8 @@ public class StudentAdminService {
 
     /**
      * 빠진 칸은 그대로, 학교·학년 ""은 지움. 이번에 퇴원(active → inactive)이면 그 학원 반 소속을 모두 끝내고(결정 G) 감사 로그 — 다시 inactive를
-     * 보내면 아무것도 늘지 않는다. 되살리기(active)는 상태만(반은 이동으로 — 결정 L). 다른 학원 학생·교사 id는 404
+     * 보내면 아무것도 늘지 않는다. 되살리기(active)는 상태·퇴원 칸만(반은 이동으로 — 결정 L), 이번에 되살아났을 때만 감사 로그(ADR 0057). 다른 학원
+     * 학생·교사 id는 404
      */
     public StudentResponse update(long academyId, long actorId, long studentId, StudentUpdateRequest request) {
         academies.lockForAdminWrite(academyId);
@@ -175,6 +176,15 @@ public class StudentAdminService {
                     AuditTarget.STUDENT,
                     studentId,
                     Map.of("leftClassIds", left, "role", scope.role()));
+        }
+        if (result.reactivated()) {
+            auditLogger.record(
+                    academyId,
+                    actorId,
+                    AuditAction.STUDENT_REACTIVATE,
+                    AuditTarget.STUDENT,
+                    studentId,
+                    Map.of("role", scope.role()));
         }
         return toResponse(result.account());
     }

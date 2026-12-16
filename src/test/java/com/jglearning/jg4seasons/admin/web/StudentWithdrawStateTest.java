@@ -171,6 +171,29 @@ class StudentWithdrawStateTest {
         assertThat(patch(adminId, UserRole.ADMIN, "{\"status\":\"active\"}")).hasStatusOk();
 
         assertThat(row()).containsEntry("status", "active").containsEntry("deactivated_at", null);
+        assertThat(audits("STUDENT_REACTIVATE")).isEqualTo(1);
+    }
+
+    @Test
+    void 되살리면_STUDENT_REACTIVATE_감사_1행() {
+        assertThat(patch(adminId, UserRole.ADMIN, "{\"status\":\"inactive\"}")).hasStatusOk();
+
+        assertThat(patch(otherAdminId, UserRole.ADMIN, "{\"status\":\"active\"}"))
+                .hasStatusOk();
+
+        assertThat(audits("STUDENT_REACTIVATE")).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "select actor_id from audit_log where action = 'STUDENT_REACTIVATE' and target_id = ?",
+                        Long.class,
+                        studentId))
+                .isEqualTo(otherAdminId);
+    }
+
+    @Test
+    void 이미_활성인_학생에게_되살리기는_감사_없음() {
+        assertThat(patch(adminId, UserRole.ADMIN, "{\"status\":\"active\"}")).hasStatusOk();
+
+        assertThat(audits("STUDENT_REACTIVATE")).isZero();
     }
 
     private MvcTestResult patch(long actorId, UserRole role, String body) {

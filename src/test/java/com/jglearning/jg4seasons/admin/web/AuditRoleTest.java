@@ -99,6 +99,17 @@ class AuditRoleTest {
     }
 
     @Test
+    void 관리자_되살리기는_role_admin() {
+        assertThat(send(mvc.patch().uri("/api/v1/admin/students/" + studentId), "{\"status\":\"inactive\"}"))
+                .hasStatusOk();
+        assertThat(send(mvc.patch().uri("/api/v1/admin/students/" + studentId), "{\"status\":\"active\"}"))
+                .hasStatusOk();
+
+        assertThat(JsonPath.<String>read(detailOf("STUDENT_REACTIVATE"), "$.role"))
+                .isEqualTo("admin");
+    }
+
+    @Test
     void 관리자_이동은_role_admin() {
         assertThat(send(
                         mvc.post().uri("/api/v1/admin/students/" + studentId + "/move"),
