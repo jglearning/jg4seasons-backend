@@ -45,15 +45,25 @@ public class SubmissionService {
     public record Result(long id, SubmissionStatus status, boolean created) {
 
         public Result {
-            if (created && status != SubmissionStatus.PENDING && status != SubmissionStatus.CONFIRMING) {
+            if (created && !canBeNew(status)) {
                 throw new IllegalArgumentException("새 제출은 pending·confirming이어야 한다: " + status);
             }
         }
 
+        /** 새로 만든 제출이 가질 수 있는 상태. 값을 더하면 컴파일 오류 — 새 값이 새 제출로 올 수 있는지 여기서 정한다 */
+        private static boolean canBeNew(SubmissionStatus status) {
+            return switch (status) {
+                case PENDING, CONFIRMING -> true;
+                case GRADING, GRADED, REJECTED, FAILED -> false;
+            };
+        }
+
         /** 새 제출의 상태는 방식이 정한다(AI pending, 스스로 채점 confirming) — 부르는 쪽이 상태를 고르지 않게 */
         static Result created(long id, WordTestGrading grading) {
-            SubmissionStatus status =
-                    grading == WordTestGrading.SELF ? SubmissionStatus.CONFIRMING : SubmissionStatus.PENDING;
+            SubmissionStatus status = switch (grading) {
+                case SELF -> SubmissionStatus.CONFIRMING;
+                case AI -> SubmissionStatus.PENDING;
+            };
             return new Result(id, status, true);
         }
 
@@ -98,8 +108,8 @@ public class SubmissionService {
         long lessonId =
                 access.requireOpenLesson(academyId, studentId, lessonCode).lessonId();
         WordTestGrading grading = academies.wordTestGrading(academyId);
-        int total = items.count(lessonId, section.dbValue());
-        if (total == 0) {
+        int counted = items.count(lessonId, section.dbValue());
+        if (counted == 0) {
             throw new ApiException(CommonErrorCode.NOT_FOUND, "이 회차에는 이 영역 시험지가 없어요");
         }
         requireOwnPhoto(academyId, studentId, imageKey);
@@ -109,19 +119,29 @@ public class SubmissionService {
         if (store.countSince(studentId, lessonId, section, startOfToday(academyId, now)) >= DAILY_LIMIT) {
             throw new ApiException(CommonErrorCode.DAILY_LIMIT, "이 영역은 하루에 " + DAILY_LIMIT + "번까지 낼 수 있어요");
         }
-        List<Long> itemIds = List.of();
-        if (grading == WordTestGrading.SELF) {
-            // 칸 행과 total은 잠금으로 읽은 목록 하나에서(위 count와 그 사이 import로 달라질 수 있다). 회차 → 문항 순 공유 잠금이라
-            // 커밋까지 import가 끼지 않고 교착도 없다. 사진 확인(S3) 뒤에 잡아 잠금 시간을 줄인다
-            itemIds = items.ofLocked(lessonId, section.dbValue()).stream()
-                    .map(WordTestItem::id)
-                    .toList();
-            total = itemIds.size();
-            if (total == 0) {
-                throw new ApiException(CommonErrorCode.NOT_FOUND, "이 회차에는 이 영역 시험지가 없어요");
-            }
-        }
+        List<Long> itemIds = switch (grading) {
+            case SELF -> lockedItemIds(lessonId, section);
+            case AI -> List.of();
+        };
+        int total = switch (grading) {
+            case SELF -> itemIds.size();
+            case AI -> counted;
+        };
         return insert(clientId, studentId, lessonId, section, imageKey, total, grading, itemIds, now);
+    }
+
+    /**
+     * 스스로 채점의 칸 행과 total은 잠금으로 읽은 목록 하나에서(위 count와 그 사이 import로 달라질 수 있다). 회차 → 문항 순 공유 잠금이라 커밋까지 import가 끼지 않고
+     * 교착도 없다. 사진 확인(S3) 뒤에 잡아 잠금 시간을 줄인다
+     */
+    private List<Long> lockedItemIds(long lessonId, Section section) {
+        List<Long> ids = items.ofLocked(lessonId, section.dbValue()).stream()
+                .map(WordTestItem::id)
+                .toList();
+        if (ids.isEmpty()) {
+            throw new ApiException(CommonErrorCode.NOT_FOUND, "이 회차에는 이 영역 시험지가 없어요");
+        }
+        return ids;
     }
 
     /**
@@ -142,13 +162,16 @@ public class SubmissionService {
             NewSubmission submission =
                     new NewSubmission(clientId, studentId, lessonId, section, attempt, imageKey, total);
             try {
-                if (grading == WordTestGrading.SELF) {
-                    // 같은 client id가 겹치면 INSERT에서 걸려 칸 행을 만들지 않는다(칸이 두 벌 생기지 않음)
-                    long id = store.insertSelf(submission, now);
-                    selfMarks.createBlank(id, itemIds, now);
-                    return Result.created(id, grading);
-                }
-                return Result.created(store.insertWithJob(submission, now), grading);
+                long id = switch (grading) {
+                    case SELF -> {
+                        // 같은 client id가 겹치면 INSERT에서 걸려 칸 행을 만들지 않는다(칸이 두 벌 생기지 않음)
+                        long self = store.insertSelf(submission, now);
+                        selfMarks.createBlank(self, itemIds, now);
+                        yield self;
+                    }
+                    case AI -> store.insertWithJob(submission, now);
+                };
+                return Result.created(id, grading);
             } catch (DuplicateKeyException e) {
                 if (SubmissionStore.isClientIdConflict(e)) {
                     return store.lockByClientId(clientId)

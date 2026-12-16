@@ -36,6 +36,16 @@ public enum SubmissionStatus {
         throw new IllegalArgumentException("모르는 제출 상태: " + value);
     }
 
+    /**
+     * 채점이 끝나 점수·칸별 결과를 보여 줄 상태인가. 조회(학생·교사)가 이 한 곳으로 판단한다 — 값을 더하면 여기서 컴파일 오류가 나 점수를 줄지 정하게 된다
+     */
+    public boolean isGraded() {
+        return switch (this) {
+            case GRADED -> true;
+            case PENDING, GRADING, CONFIRMING, REJECTED, FAILED -> false;
+        };
+    }
+
     public boolean canMoveTo(SubmissionStatus next) {
         return NEXT.getOrDefault(this, Set.of()).contains(next);
     }

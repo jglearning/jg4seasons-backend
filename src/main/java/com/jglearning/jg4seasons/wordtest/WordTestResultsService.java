@@ -1,6 +1,5 @@
 package com.jglearning.jg4seasons.wordtest;
 
-import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import com.jglearning.jg4seasons.auth.api.AcademyStudents;
 import com.jglearning.jg4seasons.content.api.LessonCatalog;
 import com.jglearning.jg4seasons.content.api.WordTestItem;
@@ -109,7 +108,7 @@ class WordTestResultsService implements WordTestResults {
     }
 
     private static Summary summary(SubmissionRow row) {
-        boolean graded = row.status() == SubmissionStatus.GRADED;
+        boolean graded = row.status().isGraded();
         return new Summary(
                 row.id(),
                 row.status().dbValue(),
@@ -122,7 +121,7 @@ class WordTestResultsService implements WordTestResults {
     }
 
     private Detail detail(SubmissionRow row) {
-        boolean graded = row.status() == SubmissionStatus.GRADED;
+        boolean graded = row.status().isGraded();
         String code = catalog.codeOf(row.lessonId())
                 .orElseThrow(() -> new IllegalStateException("제출의 회차를 찾을 수 없다: " + row.lessonId()));
         return new Detail(
@@ -147,7 +146,11 @@ class WordTestResultsService implements WordTestResults {
      * 쓴다는 규칙이 깨진 것 — "표시 전" null로 숨기지 않고 버그로(#127 리뷰 3)
      */
     private Integer markEditCount(SubmissionRow row) {
-        if (row.gradingMode() != WordTestGrading.SELF || row.status() != SubmissionStatus.GRADED) {
+        boolean marked = switch (row.gradingMode()) {
+            case SELF -> row.status().isGraded();
+            case AI -> false;
+        };
+        if (!marked) {
             return null;
         }
         int saves = selfMarkStore.historyCount(row.id());
@@ -161,16 +164,24 @@ class WordTestResultsService implements WordTestResults {
      * 번호 순. 스스로 채점 제출은 학생 표시에서(방식은 제출 행으로). AI 제출은 답안이 없는 문항은 뺀다(채점이 모든 문항에 답안을 만든다) — 답안 수 불일치 WARN은 AI 제출만
      */
     private List<Item> itemsOf(SubmissionRow row) {
-        if (row.gradingMode() == WordTestGrading.SELF) {
-            return selfMarks.results(row).stream()
-                    .map(cell -> new Item(
-                            cell.no(),
-                            cell.prompt(),
-                            ResultView.written(null),
-                            ResultView.self(cell.wrong()),
-                            cell.answer()))
-                    .toList();
-        }
+        return switch (row.gradingMode()) {
+            case SELF -> selfItemsOf(row);
+            case AI -> aiItemsOf(row);
+        };
+    }
+
+    private List<Item> selfItemsOf(SubmissionRow row) {
+        return selfMarks.results(row).stream()
+                .map(cell -> new Item(
+                        cell.no(),
+                        cell.prompt(),
+                        ResultView.written(null),
+                        ResultView.self(cell.wrong()),
+                        cell.answer()))
+                .toList();
+    }
+
+    private List<Item> aiItemsOf(SubmissionRow row) {
         Map<Long, AnswerRow> byItem =
                 answers.answers(row.id()).stream().collect(Collectors.toMap(AnswerRow::itemId, Function.identity()));
         List<Item> result = new ArrayList<>();

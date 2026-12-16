@@ -1,10 +1,8 @@
 package com.jglearning.jg4seasons.wordtest;
 
-import com.jglearning.jg4seasons.academy.api.WordTestGrading;
 import com.jglearning.jg4seasons.content.api.WordTestItem;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
-import com.jglearning.jg4seasons.wordtest.grading.SubmissionStatus;
 import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore;
 import com.jglearning.jg4seasons.wordtest.persistence.SelfMarkStore.MarkRow;
 import com.jglearning.jg4seasons.wordtest.persistence.SubmissionStore;
@@ -124,10 +122,19 @@ public class SelfMarkService {
      * 막는다
      */
     static SubmissionRow requireSelf(SubmissionRow row) {
-        if (row.gradingMode() != WordTestGrading.SELF) {
+        // switch 식(문이 아님)이라 방식 값을 더하면 컴파일 오류
+        boolean self = switch (row.gradingMode()) {
+            case SELF -> true;
+            case AI -> false;
+        };
+        if (!self) {
             throw new ApiException(WordTestErrorCode.NOT_SELF_GRADING, "스스로 채점하는 제출이 아니에요");
         }
-        if (row.status() != SubmissionStatus.CONFIRMING && row.status() != SubmissionStatus.GRADED) {
+        boolean expected = switch (row.status()) {
+            case CONFIRMING, GRADED -> true;
+            case PENDING, GRADING, REJECTED, FAILED -> false;
+        };
+        if (!expected) {
             throw new IllegalStateException(
                     "스스로 채점 제출의 상태가 confirming·graded가 아니다: 제출 " + row.id() + " " + row.status());
         }
