@@ -353,6 +353,33 @@ class ArchitectureRulesFixtureTest {
                 .isFalse();
     }
 
+    // 관리자 반·학생 서비스의 관리 범위(ADR 0056)
+
+    @Test
+    void 관리자_확인_범위_계산_없음_계산만_한_공개_메서드를_잡는다() {
+        assertThat(violationDetails(
+                        ArchitectureRules.adminManageServicesComputeAndCheckScope(FIXTURE_BASE),
+                        com.jglearning.archfixture.admin.ClassAdminService.class,
+                        com.jglearning.archfixture.admin.ManageScopes.class,
+                        com.jglearning.archfixture.admin.ManageScope.class,
+                        com.jglearning.archfixture.auth.api.StaffAccounts.class))
+                .hasSize(4) // adminCheck 1 · noScope 2 · computedOnly 1
+                .anyMatch(d -> d.contains("adminCheck가 requireActiveAdmin을 부른다"))
+                .anyMatch(d -> d.contains("noScope가 ManageScopes.of로 범위를 계산하지 않는다"))
+                .anyMatch(d -> d.contains("computedOnly가 범위 확인"))
+                .noneMatch(d -> d.contains(".create가") || d.contains(".options가") || d.contains(".find가"));
+    }
+
+    @Test
+    void 공개_메서드마다_계산하고_확인하면_통과한다() {
+        assertThat(violates(
+                        ArchitectureRules.adminManageServicesComputeAndCheckScope(FIXTURE_BASE),
+                        com.jglearning.archfixture.admin.StudentAdminService.class,
+                        com.jglearning.archfixture.admin.ManageScopes.class,
+                        com.jglearning.archfixture.admin.ManageScope.class))
+                .isFalse();
+    }
+
     // 미리보기 쓰기
 
     @Test
