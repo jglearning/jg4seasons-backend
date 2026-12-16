@@ -95,15 +95,6 @@ class StudentAdminContractTest {
     }
 
     @Test
-    void 교사는_403() {
-        for (Call c : CALLS) {
-            assertThat(call(c, as(teacherId, UserRole.TEACHER), true))
-                    .as(c.method() + " " + c.path())
-                    .hasStatus(403);
-        }
-    }
-
-    @Test
     void 쿠키가_없으면_401() {
         assertThat(call(CALLS.get(0), null, false)).hasStatus(401);
         assertThat(call(CALLS.get(6), null, false)).hasStatus(401);

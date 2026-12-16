@@ -31,7 +31,14 @@ class TeacherOpenAdminRoutesTest {
             "GET /api/v1/admin/classes/{id}",
             "PATCH /api/v1/admin/classes/{id}",
             "POST /api/v1/admin/classes/{id}/access-code/regenerate",
-            "GET /api/v1/admin/teachers/options");
+            "GET /api/v1/admin/teachers/options",
+            "GET /api/v1/admin/classes/{id}/students",
+            "POST /api/v1/admin/classes/{id}/students",
+            "GET /api/v1/admin/classes/{id}/students/personal-codes",
+            "POST /api/v1/admin/classes/{id}/students/personal-codes/regenerate",
+            "PATCH /api/v1/admin/students/{id}",
+            "POST /api/v1/admin/students/{id}/move",
+            "POST /api/v1/admin/students/search");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
