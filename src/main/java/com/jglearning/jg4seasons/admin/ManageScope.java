@@ -7,6 +7,7 @@ import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.LongPredicate;
 
 /**
@@ -42,6 +43,9 @@ public sealed interface ManageScope permits ManageScope.WholeAcademy, ManageScop
     /** 학원 전체 대상 조회(학생 찾기)를 좁힐 반: 관리자는 empty(좁히지 않음), 교사는 담당 반 */
     Optional<Set<Long>> classIdsInScope();
 
+    /** 새 반의 담당 교사: 관리자는 그대로, 교사는 자기를 더한다(오름차순) */
+    Set<Long> withCreator(Set<Long> teacherIds);
+
     /** 활성 관리자: 학원 전체 */
     record WholeAcademy(long academyId, long actorId) implements ManageScope {
         @Override
@@ -66,6 +70,11 @@ public sealed interface ManageScope permits ManageScope.WholeAcademy, ManageScop
         @Override
         public Optional<Set<Long>> classIdsInScope() {
             return Optional.empty();
+        }
+
+        @Override
+        public Set<Long> withCreator(Set<Long> teacherIds) {
+            return teacherIds;
         }
     }
 
@@ -119,6 +128,13 @@ public sealed interface ManageScope permits ManageScope.WholeAcademy, ManageScop
         @Override
         public Optional<Set<Long>> classIdsInScope() {
             return Optional.of(classIds);
+        }
+
+        @Override
+        public Set<Long> withCreator(Set<Long> teacherIds) {
+            Set<Long> withSelf = new TreeSet<>(teacherIds);
+            withSelf.add(actorId);
+            return withSelf;
         }
 
         private static ApiException notFound() {

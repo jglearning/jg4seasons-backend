@@ -113,7 +113,8 @@ public class ClassAdminService {
         ManageScope scope = scopes.of(academyId, actorId);
         BookLessons lessons =
                 books.findLessons(request.bookCode()).orElseThrow(() -> ApiException.validation("bookCode", "없는 권이에요"));
-        Set<Long> teacherIds = requireActiveStaff(academyId, request.teacherIds(), Set.of());
+        // 교사가 만들면 자기가 담당에 들어간다(만든 반을 바로 잃지 않게 — ADR 0056). 감사 teacherIds는 이 최종 값
+        Set<Long> teacherIds = scope.withCreator(requireActiveStaff(academyId, request.teacherIds(), Set.of()));
         // 반과 담당 교사를 한 번에(같은 트랜잭션, 감사 CLASS_CREATE 한 건 — ADR 0056)
         ClassDetail created = classes.create(
                 academyId,

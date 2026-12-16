@@ -198,14 +198,6 @@ class ClassAdminTest {
     }
 
     @Test
-    void 교사는_403() {
-        Cookie[] teacher = {cookies.access(teacherId, UserRole.TEACHER, academyId), AuthCookieSupport.csrf()};
-
-        assertThat(mvc.get().uri(URL).cookie(teacher).exchange()).hasStatus(403);
-        assertThat(post(teacher, URL, newClass("A반", "L2-B1", "[1]", "[]"))).hasStatus(403);
-    }
-
-    @Test
     void X_CSRF가_없으면_403() {
         MvcTestResult result = mvc.post()
                 .uri(URL)

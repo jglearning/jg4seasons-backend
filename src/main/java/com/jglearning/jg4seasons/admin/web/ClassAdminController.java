@@ -42,8 +42,9 @@ public class ClassAdminController {
         this.service = service;
     }
 
-    @Operation(summary = "반 목록", description = "id 순, 가입 코드 포함. status를 빼면 전부")
+    @Operation(summary = "반 목록", description = "id 순, 가입 코드 포함. status를 빼면 전부. 교사는 담당 반만(반 상태 무관)")
     @GetMapping
+    @RolesAllowed("TEACHER")
     public ClassListResponse listClasses(
             @AuthenticationPrincipal Jwt jwt,
             @Parameter(description = "active · finished · archived")
@@ -56,8 +57,10 @@ public class ClassAdminController {
     @Operation(
             summary = "반 생성",
             description = "진도표(권의 회차 수만큼 — 블랙 28, 그 밖 24회, 개강일 포함, 수업 요일마다, 공휴일 미반영)와 가입 코드를 함께 만든다."
-                    + " 없는 권·잘못된 요일·이름은 400(errors[].field), 다른 학원·비활성 교사는 404. X-CSRF 필요")
+                    + " 없는 권·잘못된 요일·이름은 400(errors[].field), 다른 학원·비활성 교사는 404. 교사가 만들면 담당 교사에 자기가 들어간다"
+                    + "(teacherIds에 없어도). X-CSRF 필요")
     @PostMapping
+    @RolesAllowed("TEACHER")
     @ResponseStatus(HttpStatus.CREATED)
     public ClassResponse createClass(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ClassCreateRequest request) {
         return service.create(Principals.academyId(jwt), Principals.userId(jwt), request);
@@ -72,8 +75,9 @@ public class ClassAdminController {
         return service.options(Principals.academyId(jwt), Principals.userId(jwt));
     }
 
-    @Operation(summary = "반 상세", description = "다른 학원 반은 404")
+    @Operation(summary = "반 상세", description = "다른 학원 반은 404. 교사는 담당 아닌 반도 404")
     @GetMapping("/{id}")
+    @RolesAllowed("TEACHER")
     public ClassResponse find(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         return service.find(Principals.academyId(jwt), Principals.userId(jwt), id);
     }
@@ -81,8 +85,9 @@ public class ClassAdminController {
     @Operation(
             summary = "반 변경",
             description = "빠진 칸은 그대로. 권·개강일·요일은 바꿀 수 없음(새 반으로). active가 아니면 그 반 가입 코드로 입장할 수 없음."
-                    + " teacherIds는 전체 교체. 다른 학원 반·교사는 404. X-CSRF 필요")
+                    + " teacherIds는 전체 교체. 다른 학원 반·교사는 404, 교사는 담당 아닌 반도 404. 교사가 자기를 빼면 그 뒤 그 반은 404. X-CSRF 필요")
     @PatchMapping("/{id}")
+    @RolesAllowed("TEACHER")
     public ClassResponse updateClass(
             @AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody ClassUpdateRequest request) {
         return service.update(Principals.academyId(jwt), Principals.userId(jwt), id, request);
@@ -90,8 +95,9 @@ public class ClassAdminController {
 
     @Operation(
             summary = "가입 코드 재발급",
-            description = "옛 코드로는 새로 입장할 수 없고, 이미 로그인한 학생은 그대로. 감사 로그에 남는다. 다른 학원 반은 404. X-CSRF 필요")
+            description = "옛 코드로는 새로 입장할 수 없고, 이미 로그인한 학생은 그대로. 감사 로그에 남는다. 다른 학원 반은 404, 교사는 담당 아닌 반도 404. X-CSRF 필요")
     @PostMapping("/{id}/access-code/regenerate")
+    @RolesAllowed("TEACHER")
     public AccessCodeResponse regenerateAccessCode(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         return service.regenerateAccessCode(Principals.academyId(jwt), Principals.userId(jwt), id);
     }
