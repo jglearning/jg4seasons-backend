@@ -226,12 +226,27 @@ class StudentAccountService implements StudentAccounts {
     @Override
     @Transactional(readOnly = true)
     public List<StudentAccount> searchByName(long academyId, String namePart) {
+        return toAccounts(users.findTop50ByAcademyIdAndRoleAndNameContainingOrderByNameAscIdAsc(
+                academyId, UserRole.STUDENT, searchPart(namePart)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StudentAccount> searchByName(long academyId, String namePart, Collection<Long> amongIds) {
+        String part = searchPart(namePart);
+        if (amongIds.isEmpty()) {
+            return List.of();
+        }
+        return toAccounts(users.findTop50ByAcademyIdAndRoleAndNameContainingAndIdInOrderByNameAscIdAsc(
+                academyId, UserRole.STUDENT, part, Set.copyOf(amongIds)));
+    }
+
+    private static String searchPart(String namePart) {
         String part = namePart == null ? "" : namePart.strip();
         if (part.isEmpty()) {
             throw ApiException.validation("name", "이름을 입력해 주세요");
         }
-        return toAccounts(users.findTop50ByAcademyIdAndRoleAndNameContainingOrderByNameAscIdAsc(
-                academyId, UserRole.STUDENT, part));
+        return part;
     }
 
     @Override

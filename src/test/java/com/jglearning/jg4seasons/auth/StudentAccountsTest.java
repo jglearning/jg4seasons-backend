@@ -639,6 +639,21 @@ class StudentAccountsTest {
     }
 
     @Test
+    void 좁힌_검색은_주어진_학생_안에서만() {
+        long a = createOne("김가람").studentId();
+        long b = createOne("김나래").studentId();
+        createOne("김다온");
+        long other = data.student(data.academy("다른 학원"), "김다른");
+
+        assertThat(accounts.searchByName(academyId, "김", List.of(b, a, other)))
+                .extracting(StudentAccount::id)
+                .containsExactly(a, b);
+        assertThat(accounts.searchByName(academyId, "김", List.of())).isEmpty();
+        assertThatThrownBy(() -> accounts.searchByName(academyId, " ", List.of(a)))
+                .isInstanceOf(ApiException.class);
+    }
+
+    @Test
     void 검색은_최대_50명() {
         accounts.create(
                 academyId,

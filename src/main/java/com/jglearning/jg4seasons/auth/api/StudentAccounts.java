@@ -54,6 +54,9 @@ public interface StudentAccounts {
     /** 이름 부분 일치(앞뒤 공백 제거, %·_는 글자 그대로), 퇴원 포함, 이름 순, 최대 SEARCH_LIMIT명 */
     List<StudentAccount> searchByName(long academyId, String namePart);
 
+    /** searchByName을 amongIds 안으로 좁힌 것(교사 찾기 — 담당 반 학생만, ADR 0056). 학원 밖 id는 빠진다. amongIds가 비면 빈 목록 */
+    List<StudentAccount> searchByName(long academyId, String namePart, Collection<Long> amongIds);
+
     /** 그 학원 학생 id 전부(퇴원 포함) */
     List<Long> studentIds(long academyId);
 

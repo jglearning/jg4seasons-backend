@@ -32,6 +32,10 @@ public interface UserRepository extends AcademyScopedRepository<User, Long> {
     List<User> findTop50ByAcademyIdAndRoleAndNameContainingOrderByNameAscIdAsc(
             Long academyId, UserRole role, String namePart);
 
+    /** 위 찾기를 ids 안으로 좁힌 것. 빈 ids는 부르는 쪽이 거른다 */
+    List<User> findTop50ByAcademyIdAndRoleAndNameContainingAndIdInOrderByNameAscIdAsc(
+            Long academyId, UserRole role, String namePart, Collection<Long> ids);
+
     @Query("select u.id from User u where u.academyId = :academyId and u.role = :role")
     List<Long> findIdsByAcademyIdAndRole(@Param("academyId") Long academyId, @Param("role") UserRole role);
 
