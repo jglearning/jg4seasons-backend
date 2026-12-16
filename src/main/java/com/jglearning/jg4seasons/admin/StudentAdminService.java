@@ -160,6 +160,7 @@ public class StudentAdminService {
         StudentChangeResult result = students.change(
                 academyId,
                 studentId,
+                actorId,
                 new StudentChange(
                         Optional.ofNullable(request.name()),
                         Optional.ofNullable(request.school()),

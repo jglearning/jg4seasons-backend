@@ -115,7 +115,11 @@ public class User implements AcademyScoped {
         this.name = name;
     }
 
+    /** 직원·미리보기 학생만. 학생 상태는 퇴원 칸과 함께 UserRepository.withdrawStudent·reinstateStudent로만(ADR 0057) */
     void changeStatus(UserStatus status) {
+        if (role == UserRole.STUDENT) {
+            throw new IllegalStateException("학생 상태는 withdrawStudent·reinstateStudent로 바꾼다");
+        }
         this.status = status;
     }
 

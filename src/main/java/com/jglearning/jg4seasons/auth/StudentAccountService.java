@@ -202,7 +202,7 @@ class StudentAccountService implements StudentAccounts {
     }
 
     @Override
-    public StudentChangeResult change(long academyId, long studentId, StudentChange change) {
+    public StudentChangeResult change(long academyId, long studentId, long actorId, StudentChange change) {
         User user = users.findByAcademyIdAndIdForUpdate(academyId, studentId)
                 .filter(StudentAccountService::isStudent)
                 .orElseThrow(StudentAccountService::notFound);
@@ -210,17 +210,25 @@ class StudentAccountService implements StudentAccounts {
         // optional()은 빈 문자열을 null로 — 지우기
         change.school().ifPresent(s -> user.changeSchool(optional(s, "school", SCHOOL_MAX)));
         change.grade().ifPresent(g -> user.changeGrade(optional(g, "grade", GRADE_MAX)));
-        boolean wasActive = user.isActive();
-        change.status()
-                .map(status -> status == AccountStatus.ACTIVE ? UserStatus.ACTIVE : UserStatus.INACTIVE)
-                .ifPresent(user::changeStatus);
-        boolean deactivated = wasActive && !user.isActive();
+        // 상태는 조건부 UPDATE로만(ADR 0057): 바뀐 행 수가 곧 "이번에 바뀌었나". UPDATE가 위 변경을 flush하고 영속성 컨텍스트를 비우므로
+        // 이 뒤로 user를 쓰지 않고 다시 읽는다
+        boolean deactivated = change.status()
+                .filter(status -> status == AccountStatus.INACTIVE)
+                .map(status -> users.withdrawStudent(academyId, studentId, issuedAt(), actorId) == 1)
+                .orElse(false);
+        boolean reactivated = change.status()
+                .filter(status -> status == AccountStatus.ACTIVE)
+                .map(status -> users.reinstateStudent(academyId, studentId) == 1)
+                .orElse(false);
+        User current = change.status().isPresent()
+                ? users.findByAcademyIdAndId(academyId, studentId).orElseThrow(StudentAccountService::notFound)
+                : user;
         StudentAccount account =
-                toAccount(user, identities.findByUserIdAndProvider(user.getId(), AuthProvider.PERSONAL_CODE));
+                toAccount(current, identities.findByUserIdAndProvider(studentId, AuthProvider.PERSONAL_CODE));
         if (deactivated) {
-            refreshTokens.killAllOf(user.getId()); // 마지막에(영속성 컨텍스트를 비운다)
+            refreshTokens.killAllOf(studentId); // 마지막에(영속성 컨텍스트를 비운다)
         }
-        return new StudentChangeResult(account, deactivated);
+        return new StudentChangeResult(account, deactivated, reactivated);
     }
 
     @Override
