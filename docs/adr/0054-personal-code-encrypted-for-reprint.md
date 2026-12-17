@@ -59,7 +59,7 @@ A.
   2. `fill`이 그 행에 암호문을 채우고 커밋
   3. 로그인이 `last_used_at`만 바꿨는데, JPA 기본 동작으로 행의 모든 칸을 UPDATE → `code_cipher`가 처음 읽은 빈 값으로 돌아감
   - `fill`의 조건부 UPDATE는 같은 칸을 쓰는 재발급만 막고, 조건 없이 행 전체를 쓰는 로그인은 못 막음
-- 결정: `auth_identity` 엔티티만 바뀐 칸만 UPDATE(Hibernate `@DynamicUpdate`). 다른 엔티티는 그대로
+- 결정: `auth_identity` 엔티티만 바뀐 칸만 UPDATE(Hibernate `@DynamicUpdate`). 다른 엔티티는 그대로(2026-12-17 변경: `user`도 바뀐 칸만 — 0057 보강)
 - 칸별로 쓰는 경로
 
 | 경로 | 쓰는 칸 |
