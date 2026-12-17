@@ -97,7 +97,7 @@ class ProblemEdgeCaseTest {
     }
 
     @Test
-    void 경로_변수_제약이_있어도_본문_검증_오류는_본문_칸_이름이다() {
+    void 경로_변수_제약이_있어도_본문_검증_오류는_본문_칸_이름이다(CapturedOutput output) {
         // 메서드 검증으로 처리되면 칸 이름 대신 파라미터 이름(request)이 나가던 문제
         MvcTestResult result = mvc.post()
                 .uri(BASE + "/typed/1/body")
@@ -108,6 +108,7 @@ class ProblemEdgeCaseTest {
                 .exchange();
 
         assertValidationField(result, "count");
+        assertThat(output.getOut()).containsPattern("VALIDATION .* fields=count\\R");
     }
 
     @Test
@@ -201,6 +202,14 @@ class ProblemEdgeCaseTest {
 
         assertValidationField(result, "typed-by-client-xyz");
         assertThat(output.getOut()).containsPattern("VALIDATION .* fields=-\\R").doesNotContain("typed-by-client-xyz");
+    }
+
+    @Test
+    void 형식이_틀린_칸은_응답에만_있고_로그에는_이름도_값도_없다(CapturedOutput output) {
+        MvcTestResult result = post("/json", "{\"count\":\"typed-value-xyz\",\"flag\":true,\"name\":\"a\"}");
+
+        assertValidationField(result, "count");
+        assertThat(output.getOut()).containsPattern("VALIDATION .* fields=-\\R").doesNotContain("typed-value-xyz");
     }
 
     private MvcTestResult post(String path, String json) {
