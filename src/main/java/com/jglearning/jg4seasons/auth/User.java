@@ -10,10 +10,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** 사용자(학생·교사·관리자). 개인정보는 이름·학교·학년만(학교·학년은 학생만 쓴다). */
 @Entity
 @Table(name = "`user`")
+@DynamicUpdate // 바뀐 칸만 UPDATE: 로그인(last_login_at)이 읽은 뒤 커밋된 퇴원·비활성화·이름 변경을 옛 값으로 되돌리지 않게(ADR 0057 보강)
 public class User implements AcademyScoped {
 
     @Id
@@ -45,8 +47,8 @@ public class User implements AcademyScoped {
     private Instant lastLoginAt;
 
     /**
-     * 학생 퇴원 시각·퇴원시킨 사람(ADR 0057). 쓰기는 UserRepository의 조건부 UPDATE만 — 엔티티에는 쓰기 메서드를 두지 않는다. 일반 매핑이어야 한다: 전체 칸
-     * flush 때 status와 함께 옛 값을 같이 써서 CHECK(deactivated_at IS NULL OR status = 'inactive')가 어긋나지 않게
+     * 학생 퇴원 시각·퇴원시킨 사람(ADR 0057). 쓰기는 UserRepository의 조건부 UPDATE만 — 엔티티에는 쓰기 메서드를 두지 않는다. 엔티티로 바꾸지 않으니
+     * 바뀐 칸만 쓰는 UPDATE(@DynamicUpdate)에 들어가지 않는다
      */
     @Column(name = "deactivated_at")
     private Instant deactivatedAt;
