@@ -5,7 +5,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
-import java.util.OptionalLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -59,7 +58,7 @@ class PhotoStorageConfig {
         INSTANCE;
 
         @Override
-        public UploadTicket presignPut(String key, String contentType, OptionalLong contentLength, Duration ttl) {
+        public UploadTicket presignPut(String key, String contentType, long contentLength, Duration ttl) {
             throw off();
         }
 
