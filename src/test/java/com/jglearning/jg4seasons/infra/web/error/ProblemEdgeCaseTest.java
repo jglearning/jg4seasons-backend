@@ -169,4 +169,47 @@ class ProblemEdgeCaseTest {
                 .containsPattern("WARN \\[" + id + "\\].*VALIDATION")
                 .doesNotContain("-777");
     }
+
+    @Test
+    void 입력_오류_로그에_실패한_칸_이름이_남는다(CapturedOutput output) {
+        assertThat(post("/validation", "{\"name\":\"\",\"count\":-777}")).hasStatus(400);
+
+        assertThat(output.getOut())
+                .containsPattern("VALIDATION POST " + BASE + "/validation .* fields=count,name\\R")
+                .doesNotContain("-777");
+    }
+
+    @Test
+    void 목록의_칸은_순번_없이_한_번만_남는다(CapturedOutput output) {
+        assertThat(post("/json-wide", "{\"items\":[{\"count\":0},{\"count\":1},{\"count\":-777}]}"))
+                .hasStatus(400);
+
+        assertThat(output.getOut()).containsPattern("VALIDATION .* fields=items\\[\\]\\.count\\R");
+    }
+
+    @Test
+    void 서비스가_던진_입력_오류도_칸_이름이_남는다(CapturedOutput output) {
+        assertThat(mvc.get().uri(BASE + "/service-validation").exchange()).hasStatus(400);
+
+        assertThat(output.getOut()).containsPattern("VALIDATION .* fields=password\\R");
+    }
+
+    /** 모르는 칸의 이름은 보낸 사람이 적은 글자라 입력값과 같다 */
+    @Test
+    void 명세에_없는_칸의_이름은_남지_않는다(CapturedOutput output) {
+        MvcTestResult result = post("/json", "{\"count\":1,\"flag\":true,\"name\":\"a\",\"typed-by-client-xyz\":1}");
+
+        assertValidationField(result, "typed-by-client-xyz");
+        assertThat(output.getOut()).containsPattern("VALIDATION .* fields=-\\R").doesNotContain("typed-by-client-xyz");
+    }
+
+    private MvcTestResult post(String path, String json) {
+        return mvc.post()
+                .uri(BASE + path)
+                .cookie(AuthCookieSupport.csrf())
+                .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json)
+                .exchange();
+    }
 }
