@@ -220,7 +220,7 @@ class WordTestClassScopeTest {
                 .cookie(access(student), AuthCookieSupport.csrf())
                 .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"lessonCode\":\"" + CODE + "\",\"contentType\":\"image/jpeg\"}")
+                .content("{\"lessonCode\":\"" + CODE + "\",\"contentType\":\"image/jpeg\",\"size\":1000}")
                 .exchange();
     }
 

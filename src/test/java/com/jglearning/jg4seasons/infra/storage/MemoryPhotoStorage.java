@@ -57,16 +57,16 @@ public class MemoryPhotoStorage implements PhotoStorage {
         lastPutLength = OptionalLong.empty();
     }
 
-    /** 마지막 업로드 주소 서명에 넣은 길이. 서명 요청이 없었거나 길이 없이 서명했으면 empty */
+    /** 마지막 업로드 주소 서명에 넣은 길이. 서명 요청이 없었으면 empty */
     public OptionalLong lastPutLength() {
         return lastPutLength;
     }
 
     @Override
-    public UploadTicket presignPut(String key, String contentType, OptionalLong contentLength, Duration ttl) {
-        lastPutLength = contentLength;
+    public UploadTicket presignPut(String key, String contentType, long contentLength, Duration ttl) {
+        lastPutLength = OptionalLong.of(contentLength);
         // S3 구현과 같은 전제: 0 이하 길이가 새어 들어오면 wordtest 테스트가 500으로 드러낸다
-        if (contentLength.isPresent() && contentLength.getAsLong() <= 0) {
+        if (contentLength <= 0) {
             throw new IllegalArgumentException("업로드 길이는 1 이상");
         }
         if (failNextPresignPut) {

@@ -33,7 +33,7 @@ import tools.jackson.databind.exc.UnrecognizedPropertyException;
  * 모든 오류를 Problem Details + code·requestId로 응답한다(ADR-17).
  *
  * <p>프레임워크 예외(검증·없는 경로·메서드·형식)는 HTTP 상태로 공통 code를 고른다. 기능 코드는 {@link ApiException}을 던진다. 5xx는 응답에 고정 문구만
- * 넣고 예외는 요청 ID와 함께 ERROR 로그로, 4xx는 {@link ErrorLogs#clientError}로 남긴다. 400 VALIDATION은 언제나 칸별 errors[]를 싣는다.
+ * 넣고 예외는 요청 ID와 함께 ERROR 로그로, 4xx는 {@link ErrorLogs#clientError}로 남긴다. 400 VALIDATION은 언제나 칸별 errors[]를 싣고 {@link ErrorLogs#validationError}로 남긴다.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -48,6 +48,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         // 구현 전 경로(501)는 고장이 아니라 예정된 응답이라 ERROR·스택 대신 WARN 한 줄
         if (ex.errorCode().status().is5xxServerError() && ex.errorCode() != CommonErrorCode.NOT_IMPLEMENTED) {
             ErrorLogs.serverError(ex.errorCode(), request, ex);
+        } else if (ex.errorCode() == CommonErrorCode.VALIDATION) {
+            ErrorLogs.validationError(request, ex, ex.field() != null ? List.of(ex.field()) : List.of());
         } else {
             ErrorLogs.clientError(ex.errorCode(), request, ex);
         }
@@ -120,7 +122,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         } else {
             message = "JSON 형식이 올바르지 않아요";
         }
-        return validation(List.of(fieldError(field, message)), headers, request, ex);
+        // 로그에는 칸 이름을 남기지 않는다: 명세에 없는 칸이면 이름이 보낸 사람이 적은 글자
+        return validation(List.of(fieldError(field, message)), List.of(), headers, request, ex);
     }
 
     /** 경로 변수·쿼리 값의 타입 불일치 */
@@ -187,8 +190,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private ResponseEntity<Object> validation(
             List<Map<String, String>> errors, HttpHeaders headers, WebRequest request, Exception ex) {
+        List<String> fields = errors.stream().map(error -> error.get("field")).toList();
+        return validation(errors, fields, headers, request, ex);
+    }
+
+    private ResponseEntity<Object> validation(
+            List<Map<String, String>> errors,
+            List<String> loggedFields,
+            HttpHeaders headers,
+            WebRequest request,
+            Exception ex) {
         HttpServletRequest servletRequest = servletRequest(request);
-        ErrorLogs.clientError(CommonErrorCode.VALIDATION, servletRequest, ex);
+        ErrorLogs.validationError(servletRequest, ex, loggedFields);
         String detail = errors.isEmpty() ? null : errors.get(0).get("message");
         ProblemDetail problem = Problems.of(CommonErrorCode.VALIDATION, detail, servletRequest);
         problem.setProperty(Problems.ERRORS, errors);

@@ -26,7 +26,7 @@ public class ReadFailure extends RuntimeException {
         ITEMS_CHANGED(false),
         /** 사진이 없음(올라가지 않음·지워짐·키 없음) */
         PHOTO_MISSING(false),
-        /** 사진이 상한보다 큼(제출 뒤 덮어씀) */
+        /** 사진이 상한보다 큼(저장된 크기 또는 API에 보내는 base64 크기) */
         PHOTO_TOO_LARGE(false);
 
         private final boolean retryable;

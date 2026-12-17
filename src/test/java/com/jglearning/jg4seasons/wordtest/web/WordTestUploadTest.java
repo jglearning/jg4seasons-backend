@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +28,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * D-1 POST /word-tests/uploads — 단어시험 사진 업로드 주소. 검사 순서: 로그인 → 학원 켜짐 → 회차 → 열림 → 형식 → 학생 하루 발급 한도. 오늘 = 서울 2026-11-26, 반은 L2-B1, 1회차 오늘·2회차
+ * D-1 POST /word-tests/uploads — 단어시험 사진 업로드 주소. 검사 순서: 로그인 → 본문 검증 → 학생 → 학원 켜짐 → 회차 → 열림 → 형식 → 크기 → 학생 하루 발급 한도. 오늘 = 서울 2026-11-26, 반은 L2-B1, 1회차 오늘·2회차
  * 내일. 사진 저장소는 테스트 메모리 구현
  */
 @IntegrationTest
@@ -263,36 +264,33 @@ class WordTestUploadTest {
     }
 
     @Test
-    void 크기가_없으면_크기_없이_서명한다() {
-        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
-        assertThat(photos.lastPutLength()).isEmpty();
+    void 크기가_없거나_null이면_400_VALIDATION() {
+        for (MvcTestResult result : List.of(uploadWithoutSize(student()), uploadSized(TODAY, "image/jpeg", "null"))) {
+            assertProblem(result, HttpStatus.BAD_REQUEST, "VALIDATION");
+            assertThat(result).bodyJson().extractingPath("$.errors[0].field").isEqualTo("size");
+        }
+        assertThat(photos.lastPutLength()).as("크기 없이는 서명하지 않음").isEmpty();
     }
 
     @Test
-    void 크기_없이_발급한_횟수를_센다() {
-        double before = unsized();
+    void 본문_검증은_역할과_기능_꺼짐보다_먼저() {
+        jdbc.update("update academy set settings = '{\"timezone\":\"Asia/Seoul\"}' where id = ?", academyId);
+        long teacher = data.staff(academyId, "교사", "teacher");
 
-        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
-        assertThat(uploadSized(TODAY, "image/jpeg", "null")).hasStatusOk();
-        assertThat(uploadSized(TODAY, "image/jpeg", "1")).hasStatusOk();
-        assertProblem(upload(student(), TODAY, "image/gif"), HttpStatus.BAD_REQUEST, "INVALID_IMAGE");
-
-        assertThat(unsized() - before).as("크기 있는 요청·검사에 걸린 요청은 세지 않음").isEqualTo(2.0);
+        assertProblem(
+                uploadWithoutSize(cookies.access(teacher, UserRole.TEACHER, academyId)),
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION");
+        assertProblem(uploadWithoutSize(student()), HttpStatus.BAD_REQUEST, "VALIDATION");
     }
 
     @Test
-    void 한도에_걸린_크기_없는_요청은_세지_않는다() {
-        uploadOk(50);
-        double before = unsized();
+    void 크기가_없는_요청은_발급_한도에_세지_않는다() {
+        uploadOk(49);
+        assertProblem(uploadWithoutSize(student()), HttpStatus.BAD_REQUEST, "VALIDATION");
 
+        assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
         assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
-        assertThat(unsized() - before).isZero();
-    }
-
-    @Test
-    void 크기에_null을_보내면_크기_없이_서명한다() {
-        assertThat(uploadSized(TODAY, "image/jpeg", "null")).hasStatusOk();
-        assertThat(photos.lastPutLength()).isEmpty();
     }
 
     @Test
@@ -414,12 +412,6 @@ class WordTestUploadTest {
         return counter == null ? 0 : counter.count();
     }
 
-    /** 크기 없이 발급한 누적 횟수(지표). 빈이 테스트 사이에 공유돼 차이로 본다 */
-    private double unsized() {
-        Counter counter = meters.find("jg4seasons.wordtest.upload.unsized").counter();
-        return counter == null ? 0 : counter.count();
-    }
-
     private void uploadOk(int times) {
         for (int i = 0; i < times; i++) {
             assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
@@ -428,6 +420,10 @@ class WordTestUploadTest {
 
     private MvcTestResult upload(Cookie access, String lessonCode, String contentType) {
         return post(access, body(lessonCode, contentType));
+    }
+
+    private MvcTestResult uploadWithoutSize(Cookie access) {
+        return post(access, "{\"lessonCode\":\"" + TODAY + "\",\"contentType\":\"image/jpeg\"}");
     }
 
     /** size를 그대로 JSON 값으로 넣는다(숫자 또는 문자열 리터럴 그대로) */
@@ -449,7 +445,7 @@ class WordTestUploadTest {
     }
 
     private static String body(String lessonCode, String contentType) {
-        return "{\"lessonCode\":\"" + lessonCode + "\",\"contentType\":\"" + contentType + "\"}";
+        return "{\"lessonCode\":\"" + lessonCode + "\",\"contentType\":\"" + contentType + "\",\"size\":1000}";
     }
 
     private static void assertProblem(MvcTestResult result, HttpStatus status, String code) {
