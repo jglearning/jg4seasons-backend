@@ -10,8 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 오류 응답 로그. 4xx는 code·메서드·경로·요청 ID·예외 종류만 남긴다 — 예외 메시지에는 입력값(개인 코드 등)이 섞일 수 있어 쓰지 않는다. VALIDATION은 실패한 칸
- * 이름도 남긴다. 401·404는 흔해서 INFO, 그 밖의 4xx는 WARN, 5xx는 ERROR + 스택.
+ * 오류 응답 로그. 4xx는 code·메서드·경로·요청 ID·예외 종류만 남긴다 — 예외 메시지에는 입력값(개인 코드 등)이 섞일 수 있어 쓰지 않는다. 칸을 아는
+ * VALIDATION은 칸 이름도 남긴다({@link #validationError}). 401·404는 흔해서 INFO, 그 밖의 4xx는 WARN, 5xx는 ERROR + 스택.
  */
 public final class ErrorLogs {
 

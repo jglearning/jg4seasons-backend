@@ -33,7 +33,7 @@ import tools.jackson.databind.exc.UnrecognizedPropertyException;
  * 모든 오류를 Problem Details + code·requestId로 응답한다(ADR-17).
  *
  * <p>프레임워크 예외(검증·없는 경로·메서드·형식)는 HTTP 상태로 공통 code를 고른다. 기능 코드는 {@link ApiException}을 던진다. 5xx는 응답에 고정 문구만
- * 넣고 예외는 요청 ID와 함께 ERROR 로그로, 4xx는 {@link ErrorLogs#clientError}로 남긴다. 400 VALIDATION은 언제나 칸별 errors[]를 싣는다.
+ * 넣고 예외는 요청 ID와 함께 ERROR 로그로, 4xx는 {@link ErrorLogs#clientError}로 남긴다. 400 VALIDATION은 언제나 칸별 errors[]를 싣고 {@link ErrorLogs#validationError}로 남긴다.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
