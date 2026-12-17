@@ -265,7 +265,7 @@ class WordTestUploadTest {
 
     @Test
     void 크기가_없거나_null이면_400_VALIDATION() {
-        for (MvcTestResult result : List.of(uploadWithoutSize(), uploadSized(TODAY, "image/jpeg", "null"))) {
+        for (MvcTestResult result : List.of(uploadWithoutSize(student()), uploadSized(TODAY, "image/jpeg", "null"))) {
             assertProblem(result, HttpStatus.BAD_REQUEST, "VALIDATION");
             assertThat(result).bodyJson().extractingPath("$.errors[0].field").isEqualTo("size");
         }
@@ -273,9 +273,21 @@ class WordTestUploadTest {
     }
 
     @Test
+    void 본문_검증은_역할과_기능_꺼짐보다_먼저() {
+        jdbc.update("update academy set settings = '{\"timezone\":\"Asia/Seoul\"}' where id = ?", academyId);
+        long teacher = data.staff(academyId, "교사", "teacher");
+
+        assertProblem(
+                uploadWithoutSize(cookies.access(teacher, UserRole.TEACHER, academyId)),
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION");
+        assertProblem(uploadWithoutSize(student()), HttpStatus.BAD_REQUEST, "VALIDATION");
+    }
+
+    @Test
     void 크기가_없는_요청은_발급_한도에_세지_않는다() {
         uploadOk(49);
-        assertProblem(uploadWithoutSize(), HttpStatus.BAD_REQUEST, "VALIDATION");
+        assertProblem(uploadWithoutSize(student()), HttpStatus.BAD_REQUEST, "VALIDATION");
 
         assertThat(upload(student(), TODAY, "image/jpeg")).hasStatusOk();
         assertProblem(upload(student(), TODAY, "image/jpeg"), HttpStatus.TOO_MANY_REQUESTS, "DAILY_LIMIT");
@@ -410,8 +422,8 @@ class WordTestUploadTest {
         return post(access, body(lessonCode, contentType));
     }
 
-    private MvcTestResult uploadWithoutSize() {
-        return post(student(), "{\"lessonCode\":\"" + TODAY + "\",\"contentType\":\"image/jpeg\"}");
+    private MvcTestResult uploadWithoutSize(Cookie access) {
+        return post(access, "{\"lessonCode\":\"" + TODAY + "\",\"contentType\":\"image/jpeg\"}");
     }
 
     /** size를 그대로 JSON 값으로 넣는다(숫자 또는 문자열 리터럴 그대로) */
