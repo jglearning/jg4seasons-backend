@@ -2,6 +2,9 @@ package com.jglearning.jg4seasons.infra.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import java.net.URI;
 import java.time.Clock;
@@ -12,11 +15,13 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 /** S3 presigned 주소(서명은 서버 안에서 계산 — 네트워크 없음). 자격은 가짜 고정값 */
 class S3PhotoStorageTest {
@@ -64,6 +69,20 @@ class S3PhotoStorageTest {
                 .contains("X-Amz-SignedHeaders=content-length;content-type;host");
         assertThat(ticket.headers()).isEqualTo(Map.of("Content-Type", "image/jpeg"));
         assertThat(ticket.expiresAt()).isEqualTo(NOW.plus(Duration.ofMinutes(5)));
+    }
+
+    /** 주소에는 서명한 헤더의 이름만 나온다. 값이 다르면 운영의 모든 PUT이 403이라 서명 요청에서 값을 본다 */
+    @Test
+    void 서명하는_길이와_형식은_받은_값_그대로다() {
+        S3Presigner spied = mock(S3Presigner.class, delegatesTo(presigner));
+        S3PhotoStorage spiedStorage = new S3PhotoStorage(client, spied, BUCKET, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        spiedStorage.presignPut(KEY, "image/png", 12345, Duration.ofMinutes(5));
+
+        ArgumentCaptor<PutObjectPresignRequest> signed = ArgumentCaptor.forClass(PutObjectPresignRequest.class);
+        verify(spied).presignPutObject(signed.capture());
+        assertThat(signed.getValue().putObjectRequest().contentLength()).isEqualTo(12345L);
+        assertThat(signed.getValue().putObjectRequest().contentType()).isEqualTo("image/png");
     }
 
     @Test
