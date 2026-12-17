@@ -20,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -173,7 +174,7 @@ class UserConcurrentWriteCommitTest {
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                 change.run();
                 started.set(pool.submit(login));
-                awaitBlockedOnRefreshInsert();
+                awaitBlockedOnRefreshInsert(started.get());
             });
             return started.get().get(10, TimeUnit.SECONDS);
         } finally {
@@ -191,9 +192,12 @@ class UserConcurrentWriteCommitTest {
     }
 
     /** 같은 계정의 연결은 processlist에 보인다 — 실행 중인 문장이 refresh_token INSERT로 남아 있으면 대기 중(TeacherScopeLockOrderCommitTest와 같은 방식) */
-    private void awaitBlockedOnRefreshInsert() {
+    private void awaitBlockedOnRefreshInsert(Future<String> login) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
+            if (login.isDone()) {
+                throw endedBeforeInsert(login);
+            }
             Integer waiting = jdbc.queryForObject(
                     "select count(*) from information_schema.processlist where id <> connection_id()"
                             + " and info like '%insert into refresh_token%'",
@@ -209,5 +213,18 @@ class UserConcurrentWriteCommitTest {
             }
         }
         throw new AssertionError("로그인이 refresh_token INSERT에서 기다리지 않았다");
+    }
+
+    /** 로그인이 거부되거나 예외로 먼저 끝났으면 그 예외를 원인으로 붙인다 */
+    private static AssertionError endedBeforeInsert(Future<String> login) {
+        try {
+            login.get();
+            return new AssertionError("로그인이 기다리지 않고 끝났다");
+        } catch (ExecutionException e) {
+            return new AssertionError("로그인이 refresh_token INSERT 전에 실패했다", e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 }
