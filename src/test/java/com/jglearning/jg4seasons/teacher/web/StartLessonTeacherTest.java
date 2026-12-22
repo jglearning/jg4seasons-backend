@@ -214,6 +214,54 @@ class StartLessonTeacherTest {
                 .containsExactly(1, 2, 2, 2, 2, 2, 2, 2);
     }
 
+    @Test
+    void 시작_회차_17_반의_진도표는_모든_행이_묶음_3() {
+        long from17 = newClass("사반", "L2-B1", 17);
+
+        MvcTestResult result = getOf(from17, "/sessions");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<Integer>>read(result, "$.items[*].lesson.module")).isEqualTo(times(3, 8));
+        assertThat(this.<List<String>>read(result, "$.items[*].lesson.groupLabel"))
+                .hasSize(8)
+                .containsOnly("겨울 3");
+    }
+
+    @Test
+    void 진도표_회차마다_교재_묶음_번호와_이름() {
+        long from1 = newClass("아반", "L2-B1", 1);
+
+        MvcTestResult result = getOf(from1, "/sessions");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<Integer>>read(result, "$.items[*].lesson.module"))
+                .isEqualTo(concat(times(1, 8), times(2, 8), times(3, 8)));
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[16].lesson.groupLabel")
+                .isEqualTo("겨울 3");
+    }
+
+    @Test
+    void 휴강_후_밀기로_생긴_행도_회차의_묶음() {
+        long from1 = newClass("자반", "L2-B1", 1);
+
+        MvcTestResult result = cancelAndShift(from1, 8);
+
+        assertThat(result).hasStatusOk();
+        List<String> codes = read(result, "$.items[*].lesson.code");
+        assertThat(codes)
+                .hasSize(25)
+                .contains("L2-B1-08", atIndex(7))
+                .contains("L2-B1-08", atIndex(8))
+                .contains("L2-B1-09", atIndex(9));
+        List<Integer> modules = read(result, "$.items[*].lesson.module");
+        // seq 8(휴강 행)·seq 9(같은 회차 새 행)는 묶음 1, seq 10(9회차)부터 2 — seq로 세면 seq 9가 2가 된다
+        assertThat(modules.subList(0, 9)).containsOnly(1);
+        assertThat(modules.subList(9, 17)).containsOnly(2);
+        assertThat(modules.subList(17, 25)).containsOnly(3);
+    }
+
     private static <T> T read(MvcTestResult result, String path) {
         try {
             return JsonPath.read(result.getResponse().getContentAsString(), path);

@@ -126,8 +126,11 @@ class TeacherScheduleTest {
     }
 
     private static Map<String, Object> item(int seq, String code, String date, String status, String note) {
+        int number = Integer.parseInt(code.substring(6));
+        // 교재 묶음(#177): 회차 번호에서 8회차씩
+        int module = (number - 1) / 8 + 1;
         Map<String, Object> lesson =
-                Map.of("code", code, "title", "Reading Day " + Integer.parseInt(code.substring(6)));
+                Map.of("code", code, "title", "Reading Day " + number, "module", module, "groupLabel", "겨울 " + module);
         Map<String, Object> item = new HashMap<>();
         item.put("seq", seq);
         item.put("lesson", lesson);

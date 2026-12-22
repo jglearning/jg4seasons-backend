@@ -143,7 +143,7 @@ public class TeacherClassService {
         BookSummary book = books.summaryOf(clazz.bookId());
         TeacherClassCurrent current = classBoard
                 .today()
-                .map(lesson -> current(scoped, lesson, statuses, studentIds))
+                .map(lesson -> current(scoped, book, lesson, statuses, studentIds))
                 .orElse(null);
         TeacherClassNext next = classBoard
                 .next()
@@ -168,6 +168,7 @@ public class TeacherClassService {
 
     private TeacherClassCurrent current(
             TeacherScope.ScopedClass scoped,
+            BookSummary book,
             ClassLesson lesson,
             Map<Long, Map<Long, LessonProgressStatus>> statuses,
             List<Long> studentIds) {
@@ -185,7 +186,7 @@ public class TeacherClassService {
         LessonSummary summary = TeacherScope.summaryOf(scope.lessonsOf(scoped), scoped.clazz(), lesson);
         return new TeacherClassCurrent(
                 lesson.seq(),
-                new TeacherLessonRef(summary.code(), summary.title()),
+                TeacherLessonRef.of(summary, book),
                 lesson.scheduledDate(),
                 completed,
                 inProgress,
