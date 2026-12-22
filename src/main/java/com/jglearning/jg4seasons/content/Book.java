@@ -25,7 +25,7 @@ public class Book {
     @Column(nullable = false)
     private String code;
 
-    /** 권의 회차 수 = 진도표 행 수(블랙 28, 그 밖 24 — ADR-27) */
+    /** 권의 회차 수(블랙 28, 그 밖 24 — ADR-27). 1회차부터 시작하는 반의 진도표 행 수. 시작 회차가 있으면 그만큼 적다(ADR 0058) */
     @Column(name = "lesson_count", nullable = false, columnDefinition = "tinyint")
     private Integer lessonCount;
 
