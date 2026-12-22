@@ -8,6 +8,9 @@ import com.jglearning.jg4seasons.TestData;
 import com.jglearning.jg4seasons.content.api.BookDirectory;
 import com.jglearning.jg4seasons.content.api.BookLessons;
 import com.jglearning.jg4seasons.content.api.BookSummary;
+import com.jglearning.jg4seasons.content.api.LessonSummary;
+import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -73,6 +76,54 @@ class BookDirectoryTest {
         assertThat(lessons.lessonIdsByNumber().get(6)).isEqualTo(lessonId("K-B1-S1"));
         assertThat(lessons.lessonIdsByNumber().get(7)).isEqualTo(lessonId("K-B1-07"));
         assertThat(lessons.lessonIdsByNumber().get(27)).isEqualTo(lessonId("K-B1-S4"));
+    }
+
+    @Test
+    void 권_코드로_회차_요약을_번호_순으로_찾는다() {
+        List<LessonSummary> lessons = books.findLessonSummaries("L2-B1").orElseThrow();
+
+        assertThat(lessons).hasSize(24);
+        assertThat(lessons)
+                .extracting(LessonSummary::number)
+                .containsExactlyElementsOf(IntStream.rangeClosed(1, 24).boxed().toList());
+        assertThat(lessons.get(0).code()).isEqualTo("L2-B1-01");
+        assertThat(lessons.get(23).code()).isEqualTo("L2-B1-24");
+    }
+
+    @Test
+    void 보충_회차가_있는_권은_보충이_번호_사이에_낀다() {
+        List<LessonSummary> lessons = books.findLessonSummaries("K-B1").orElseThrow();
+
+        assertThat(lessons).hasSize(28);
+        assertThat(lessons.get(6).number()).isEqualTo(7);
+        assertThat(lessons.get(6).code()).isEqualTo("K-B1-S1");
+        assertThat(lessons.get(6).type()).isEqualTo("supplement");
+        assertThat(lessons.get(7).code()).isEqualTo("K-B1-07");
+        assertThat(lessons.get(7).type()).isNotEqualTo("supplement");
+        assertThat(lessons.get(27).code()).isEqualTo("K-B1-S4");
+    }
+
+    @Test
+    void 회차_요약의_번호는_반_생성이_쓰는_회차_순서와_같다() {
+        for (String code : List.of("L2-B1", "K-B1")) {
+            assertThat(books.findLessonSummaries(code).orElseThrow())
+                    .as(code)
+                    .extracting(LessonSummary::lessonId)
+                    .containsExactlyElementsOf(
+                            books.findLessons(code).orElseThrow().lessonIdsByNumber());
+        }
+    }
+
+    @Test
+    void 없는_권이면_회차_요약도_empty() {
+        assertThat(books.findLessonSummaries("L9-B9")).isEmpty();
+    }
+
+    @Test
+    void 회차_수가_권의_회차_수와_다르면_회차_요약도_IllegalState() {
+        jdbc.update("update book set lesson_count = 25 where code = 'L2-B1'");
+
+        assertThatThrownBy(() -> books.findLessonSummaries("L2-B1")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

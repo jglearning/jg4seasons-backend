@@ -1,5 +1,6 @@
 package com.jglearning.jg4seasons.content.api;
 
+import java.util.List;
 import java.util.Optional;
 
 /** 다른 모듈이 쓰는 책 조회. */
@@ -14,4 +15,10 @@ public interface BookDirectory {
      * IllegalStateException
      */
     Optional<BookLessons> findLessons(String bookCode);
+
+    /**
+     * 권 코드로 그 권의 회차 요약 전부를 번호 순으로 찾는다(회차 목록 조회). 없는 권이면 empty. 권 코드 일치와 기준 데이터 오류(IllegalStateException)는 findLessons와
+     * 같고, 목록의 순서·회차는 findLessons의 lessonIdsByNumber와 같다 — 여기서 고른 number가 반 생성의 시작 회차 번호다
+     */
+    Optional<List<LessonSummary>> findLessonSummaries(String bookCode);
 }
