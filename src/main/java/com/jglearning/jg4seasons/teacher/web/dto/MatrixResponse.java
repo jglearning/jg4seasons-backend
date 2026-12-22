@@ -70,7 +70,20 @@ public record MatrixResponse(
             int number,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "Reading Day 5")
-            String title) {}
+            String title,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    example = "1",
+                    description = "교재 묶음 번호(8회차씩 1~3, 블랙 1~4). 회차에 붙은 값이라 seq·조회 범위와 무관 — 시작 회차 17인 반은 모든 열이 3."
+                            + " 학생 회차 목록의 groups[].module과 같은 값")
+            int module,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    example = "겨울 1",
+                    description = "교재 묶음 이름(시즌 이름 + 묶음 번호). 학생 회차 목록의 groups[].label·홈의 today.groupLabel과 같은 값")
+            String groupLabel) {}
 
     public record MatrixStudent(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)

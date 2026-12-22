@@ -3,8 +3,10 @@ package com.jglearning.jg4seasons.teacher;
 import com.jglearning.jg4seasons.clazz.api.ClassLesson;
 import com.jglearning.jg4seasons.clazz.api.SessionStatus;
 import com.jglearning.jg4seasons.clazz.api.TeacherClass;
+import com.jglearning.jg4seasons.content.api.BookSummary;
 import com.jglearning.jg4seasons.content.api.LessonSummary;
 import com.jglearning.jg4seasons.listening.api.LessonBoard;
+import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse.MatrixLesson;
 import java.util.List;
 import java.util.Map;
 
@@ -22,7 +24,18 @@ final class MatrixColumns {
      * @param current 오늘 회차인가
      * @param opened 회차가 열렸는가(학생 화면과 같은 규칙)
      */
-    record Column(ClassLesson lesson, LessonSummary summary, String status, boolean current, boolean opened) {}
+    record Column(ClassLesson lesson, LessonSummary summary, String status, boolean current, boolean opened) {
+
+        /** 열의 회차 항목(두 매트릭스 공용). 묶음은 seq가 아니라 회차의 교재 묶음 — 이름은 학생 화면과 같은 규칙(BookSummary.moduleLabel) */
+        MatrixLesson lessonRef(BookSummary book) {
+            return new MatrixLesson(
+                    summary.code(),
+                    summary.number(),
+                    summary.title(),
+                    summary.module(),
+                    book.moduleLabel(summary.module()));
+        }
+    }
 
     /** seq 범위(포함) */
     record Span(int from, int to) {}

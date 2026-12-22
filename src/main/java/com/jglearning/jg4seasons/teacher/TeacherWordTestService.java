@@ -11,7 +11,6 @@ import com.jglearning.jg4seasons.content.api.LessonSummary;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse.MatrixClass;
-import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse.MatrixLesson;
 import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse.MatrixStudent;
 import com.jglearning.jg4seasons.teacher.web.dto.TeacherClassLevel;
 import com.jglearning.jg4seasons.teacher.web.dto.TeacherWordTestDetail;
@@ -92,13 +91,11 @@ public class TeacherWordTestService {
         StudentRoster roster = scope.roster(scoped);
         Map<Long, Map<Long, Summary>> latest = results.latestOf(roster.students(), lessonIds, section);
 
+        BookSummary book = books.summaryOf(clazz.bookId());
         List<WordTestMatrixSession> sessions = columns.stream()
                 .map(column -> new WordTestMatrixSession(
                         column.lesson().seq(),
-                        new MatrixLesson(
-                                column.summary().code(),
-                                column.summary().number(),
-                                column.summary().title()),
+                        column.lessonRef(book),
                         column.lesson().scheduledDate(),
                         column.status(),
                         column.current(),
@@ -123,7 +120,6 @@ public class TeacherWordTestService {
                 .findFirst()
                 .map(column -> chips(roster.accounts(), latest, column.lesson().lessonId()))
                 .orElse(null);
-        BookSummary book = books.summaryOf(clazz.bookId());
         return new TeacherWordTestMatrix(
                 new MatrixClass(
                         clazz.classId(),

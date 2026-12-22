@@ -2038,7 +2038,7 @@
     },
     "/api/v1/teacher/classes/{classId}/matrix" : {
       "get" : {
-        "description" : "학생(현재 소속, 이름 순) × 회차(seq 순). fromSeq·toSeq는 둘 다 보내거나 둘 다 뺀다(빼면 오늘 회차가 든 8개 묶음 1~8·9~16…, 개강 전이면 1~8). 휴강 행은 열로 오지 않는다. 칸은 열린 회차만 학생마다 항상(진도 없으면 not_started, requiredTotal = 지문 수). 교사는 담당 반, 관리자는 학원 반 전부(끝난 반 포함) — 그 밖은 404",
+        "description" : "학생(현재 소속, 이름 순) × 회차(seq 순). fromSeq·toSeq는 둘 다 보내거나 둘 다 뺀다(빼면 오늘 회차가 든 seq 8개 단위 1~8·9~16… — 교재 묶음과 무관, 개강 전이면 1~8). 휴강 행은 열로 오지 않는다. 칸은 열린 회차만 학생마다 항상(진도 없으면 not_started, requiredTotal = 지문 수). 교사는 담당 반, 관리자는 학원 반 전부(끝난 반 포함) — 그 밖은 404",
         "operationId" : "matrix",
         "parameters" : [ {
           "in" : "path",
@@ -2506,7 +2506,7 @@
     },
     "/api/v1/teacher/classes/{classId}/word-tests/matrix" : {
       "get" : {
-        "description" : "학생(현재 소속, 이름 순) × 회차(seq 순, 휴강 행 제외) — 학생·열·fromSeq·toSeq 규칙은 청취 매트릭스와 같다(빼면 오늘 회차가 든 8개 묶음). 칸은 그 학생·회차·영역의 마지막 시도, 제출이 없으면 회차 키가 없다. hasTest = 그 회차에 이 영역 문항이 있는가. summary = 오늘 회차의 이 영역 낸 학생 수·표시 대기 수(오늘 회차가 범위 밖·개강 전·시험 없음이면 null). 검사 순서: 범위(교사는 진행 중 담당 반, 관리자는 학원 반 전부 — 그 밖 404 NOT_FOUND) → 기능 꺼진 학원·허용 반 밖 반 404 FEATURE_DISABLED. 요청한 교사가 비활성화됐으면 401",
+        "description" : "학생(현재 소속, 이름 순) × 회차(seq 순, 휴강 행 제외) — 학생·열·fromSeq·toSeq 규칙은 청취 매트릭스와 같다(빼면 오늘 회차가 든 seq 8개 단위). 칸은 그 학생·회차·영역의 마지막 시도, 제출이 없으면 회차 키가 없다. hasTest = 그 회차에 이 영역 문항이 있는가. summary = 오늘 회차의 이 영역 낸 학생 수·표시 대기 수(오늘 회차가 범위 밖·개강 전·시험 없음이면 null). 검사 순서: 범위(교사는 진행 중 담당 반, 관리자는 학원 반 전부 — 그 밖 404 NOT_FOUND) → 기능 꺼진 학원·허용 반 밖 반 404 FEATURE_DISABLED. 요청한 교사가 비활성화됐으면 401",
         "operationId" : "getClassWordTestMatrix",
         "parameters" : [ {
           "in" : "path",
@@ -4424,6 +4424,17 @@
             "type" : "string",
             "example" : "L2-B1-05"
           },
+          "groupLabel" : {
+            "type" : "string",
+            "description" : "교재 묶음 이름(시즌 이름 + 묶음 번호). 학생 회차 목록의 groups[].label·홈의 today.groupLabel과 같은 값",
+            "example" : "겨울 1"
+          },
+          "module" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "교재 묶음 번호(8회차씩 1~3, 블랙 1~4). 회차에 붙은 값이라 seq·조회 범위와 무관 — 시작 회차 17인 반은 모든 열이 3. 학생 회차 목록의 groups[].module과 같은 값",
+            "example" : 1
+          },
           "number" : {
             "type" : "integer",
             "format" : "int32",
@@ -4434,7 +4445,7 @@
             "example" : "Reading Day 5"
           }
         },
-        "required" : [ "code", "number", "title" ]
+        "required" : [ "code", "groupLabel", "module", "number", "title" ]
       },
       "MatrixResponse" : {
         "type" : "object",

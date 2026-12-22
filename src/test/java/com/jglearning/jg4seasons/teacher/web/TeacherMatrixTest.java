@@ -435,7 +435,7 @@ class TeacherMatrixTest {
         assertThat((Map<String, Object>) read(result, "$.sessions[0]"))
                 .containsOnlyKeys("seq", "lesson", "scheduledDate", "status", "isCurrent", "opened");
         assertThat((Map<String, Object>) read(result, "$.sessions[0].lesson"))
-                .containsOnlyKeys("code", "number", "title");
+                .containsOnlyKeys("code", "number", "title", "module", "groupLabel");
         assertThat((Map<String, Object>) read(result, "$.students[0]"))
                 .containsOnlyKeys("id", "name", "school", "grade");
         assertThat((Map<String, Object>) read(result, cell(a, code(1))))
