@@ -59,6 +59,7 @@ class StartLessonTeacherTest {
     long academyId;
     long teacherId;
     long classId;
+    long studentId;
 
     @BeforeEach
     void setUp() {
@@ -77,7 +78,8 @@ class StartLessonTeacherTest {
                                 Set.of(teacherId)),
                         data.adminActor(academyId))
                 .id();
-        data.enroll(classId, data.student(academyId, "가학생"));
+        studentId = data.student(academyId, "가학생");
+        data.enroll(classId, studentId);
     }
 
     @AfterEach
@@ -110,6 +112,73 @@ class StartLessonTeacherTest {
                 .containsExactly(7, 8, 9, 10, 11, 12, 13, 14);
         // 앞 회차가 없으니 밀린 칸도 없다
         assertThat(this.<List<Boolean>>read(result, "$..overdue")).isNotEmpty().containsOnly(false);
+    }
+
+    @Test
+    void 개강_뒤_밀린_칸은_시작_회차부터만() {
+        // 개강일이 일주일 전(화): 11/3 = 7회차, 11/5 = 8회차, 오늘 11/10 = 9회차
+        long lateClass = classes.create(
+                        academyId,
+                        new NewClass(
+                                "나반",
+                                books.findLessons("L2-B1").orElseThrow(),
+                                7,
+                                TODAY.minusDays(7),
+                                List.of(2, 4),
+                                Set.of(teacherId)),
+                        data.adminActor(academyId))
+                .id();
+        long late = data.student(academyId, "나학생");
+        data.enroll(lateClass, late);
+
+        MvcTestResult result = mvc.get()
+                .uri("/api/v1/teacher/classes/" + lateClass + "/matrix")
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
+                .exchange();
+
+        assertThat(result).hasStatusOk();
+        String cells = "$.cells['" + late + "']";
+        assertThat(result)
+                .bodyJson()
+                .extractingPath(cells + "['L2-B1-07'].overdue")
+                .isEqualTo(true);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath(cells + "['L2-B1-08'].overdue")
+                .isEqualTo(true);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath(cells + "['L2-B1-09'].overdue")
+                .isEqualTo(false);
+        assertThat(this.<List<Boolean>>read(result, "$..overdue"))
+                .filteredOn(o -> o)
+                .hasSize(2);
+    }
+
+    @Test
+    void 학생_상세는_진도표_회차만() {
+        MvcTestResult result = get("/students/" + studentId);
+
+        assertThat(result).hasStatusOk();
+        List<String> codes = read(result, "$.lessons[*].code");
+        assertThat(codes).startsWith("L2-B1-07").doesNotContain("L2-B1-01", "L2-B1-06");
+    }
+
+    @Test
+    void 관리자_현황은_시작_회차가_지금_회차() {
+        long adminId = data.staff(academyId, "가관리자", "admin");
+
+        MvcTestResult result = mvc.get()
+                .uri("/api/v1/admin/dashboard")
+                .cookie(cookies.access(adminId, UserRole.ADMIN, academyId))
+                .exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.classes[0].current.seq").isEqualTo(1);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.classes[0].current.lesson.code")
+                .isEqualTo("L2-B1-07");
     }
 
     @Test

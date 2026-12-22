@@ -95,18 +95,22 @@ class RosterImportCheckTest {
 
     @Test
     void 새_반의_시작_회차는_반_만들기와_같은_범위() {
-        // 0: 범위 밖 / 1: 없는 권이면 시작 회차는 보지 않는다(권 오류 하나만) / 2: 마지막 회차는 통과
+        // 0: 상한 밖 / 1: 없는 권이면 시작 회차는 보지 않는다(권 오류 하나만) / 2: 마지막 회차는 통과 / 3: 하한 밖
         MvcTestResult result = check("[{\"newClass\":" + newClassFrom("가반", "L2-B1", 25)
                 + ",\"students\":[{\"name\":\"가학생\"}]},"
                 + "{\"newClass\":" + newClassFrom("나반", "L9-B9", 99) + ",\"students\":[{\"name\":\"나학생\"}]},"
-                + "{\"newClass\":" + newClassFrom("다반", "L2-B1", 24) + ",\"students\":[{\"name\":\"다학생\"}]}]");
+                + "{\"newClass\":" + newClassFrom("다반", "L2-B1", 24) + ",\"students\":[{\"name\":\"다학생\"}]},"
+                + "{\"newClass\":" + newClassFrom("라반", "L2-B1", 0) + ",\"students\":[{\"name\":\"라학생\"}]}]");
 
         assertThat(result).hasStatusOk();
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[*].field")
                 .asArray()
-                .containsExactly("classes[0].newClass.startLessonNumber", "classes[1].newClass.bookCode");
+                .containsExactly(
+                        "classes[0].newClass.startLessonNumber",
+                        "classes[1].newClass.bookCode",
+                        "classes[3].newClass.startLessonNumber");
         assertThat(result).bodyJson().extractingPath("$.errors[0].message").isEqualTo("시작 회차는 1~24 사이예요");
     }
 

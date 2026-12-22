@@ -163,6 +163,23 @@ class ClassAdminTest {
     }
 
     @Test
+    void 보충_회차가_있는_권의_시작_회차_범위는_그_권의_회차_수() {
+        String over = newClassFrom("29").replace("L2-B1", "K-B1");
+        String last = newClassFrom("28").replace("L2-B1", "K-B1");
+
+        MvcTestResult rejected = post(adminCookies(), URL, over);
+
+        assertThat(rejected).hasStatus(400);
+        assertThat(rejected).bodyJson().extractingPath("$.errors[0].message").isEqualTo("시작 회차는 1~28 사이예요");
+        MvcTestResult created = post(adminCookies(), URL, last);
+        assertThat(created).hasStatus(201);
+        long id = ((Number) JsonPath.read(body(created), "$.id")).longValue();
+        List<Map<String, Object>> sessions = sessionsOf(id);
+        assertThat(sessions).hasSize(1);
+        assertThat(sessions.get(0).get("number")).isEqualTo(28);
+    }
+
+    @Test
     void 시작_회차가_정수가_아니면_400() {
         for (String start : List.of("\"7\"", "7.0", "true")) {
             MvcTestResult result = post(adminCookies(), URL, newClassFrom(start));
