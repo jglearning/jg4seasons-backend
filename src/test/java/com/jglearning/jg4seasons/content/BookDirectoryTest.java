@@ -127,6 +127,15 @@ class BookDirectoryTest {
     }
 
     @Test
+    void 회차_수가_0인_권은_빈_목록이_아니라_IllegalState() {
+        jdbc.update("insert into book (level_id, code, season, title, lesson_count)"
+                + " select level_id, 'L2-B9', 9, '가짜 권', 0 from book where code = 'L2-B1'");
+
+        assertThatThrownBy(() -> books.findLessons("L2-B9")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> books.findLessonSummaries("L2-B9")).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void 회차_수가_권의_회차_수와_다르면_IllegalState() {
         jdbc.update("update book set lesson_count = 25 where code = 'L2-B1'");
 

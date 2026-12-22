@@ -40,7 +40,8 @@ class BookDirectoryService implements BookDirectory {
             List<Integer> numbers = found.stream().map(Lesson::getNumber).toList();
             List<Integer> expected =
                     IntStream.rangeClosed(1, book.getLessonCount()).boxed().toList();
-            if (!numbers.equals(expected)) {
+            // 회차 수가 0 이하면 기대 목록도 비어 빈 권이 통과한다 — 회차 없는 권은 기준 데이터 오류
+            if (book.getLessonCount() < 1 || !numbers.equals(expected)) {
                 throw new IllegalStateException("권의 회차가 1~" + book.getLessonCount() + "가 아니다: " + book.getCode());
             }
             return new BookLessons(
