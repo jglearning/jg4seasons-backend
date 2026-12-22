@@ -3,6 +3,8 @@ package com.jglearning.jg4seasons.content;
 import com.jglearning.jg4seasons.content.api.BookDirectory;
 import com.jglearning.jg4seasons.content.api.BookLessons;
 import com.jglearning.jg4seasons.content.api.BookSummary;
+import com.jglearning.jg4seasons.content.api.LessonCatalog;
+import com.jglearning.jg4seasons.content.api.LessonSummary;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -23,10 +25,12 @@ class BookDirectoryService implements BookDirectory {
 
     private final BookRepository books;
     private final LessonRepository lessons;
+    private final LessonCatalog catalog;
 
-    BookDirectoryService(BookRepository books, LessonRepository lessons) {
+    BookDirectoryService(BookRepository books, LessonRepository lessons, LessonCatalog catalog) {
         this.books = books;
         this.lessons = lessons;
+        this.catalog = catalog;
     }
 
     @Override
@@ -36,12 +40,19 @@ class BookDirectoryService implements BookDirectory {
             List<Integer> numbers = found.stream().map(Lesson::getNumber).toList();
             List<Integer> expected =
                     IntStream.rangeClosed(1, book.getLessonCount()).boxed().toList();
-            if (!numbers.equals(expected)) {
+            // 회차 수가 0 이하면 기대 목록도 비어 빈 권이 통과한다 — 회차 없는 권은 기준 데이터 오류
+            if (book.getLessonCount() < 1 || !numbers.equals(expected)) {
                 throw new IllegalStateException("권의 회차가 1~" + book.getLessonCount() + "가 아니다: " + book.getCode());
             }
             return new BookLessons(
                     book.getId(), found.stream().map(Lesson::getId).toList());
         });
+    }
+
+    @Override
+    public Optional<List<LessonSummary>> findLessonSummaries(String bookCode) {
+        // findLessons가 권과 회차 번호 1~회차 수를 먼저 확인한다. 둘 다 number 순이라 순서가 같다
+        return findLessons(bookCode).map(found -> catalog.lessonsOfBook(found.bookId()));
     }
 
     @Override
