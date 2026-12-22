@@ -35,7 +35,7 @@ public class Clazz implements AcademyScoped {
 
     /** 진도표 1행의 회차 번호(lesson.number, 1~권의 회차 수). 만든 뒤 바꾸지 않는다(ADR 0058) */
     @Column(name = "start_lesson_number", nullable = false, columnDefinition = "tinyint")
-    private Integer startLessonNumber;
+    private int startLessonNumber;
 
     /** 월~일 7자 비트 문자열(Weekdays) */
     @Column(nullable = false, columnDefinition = "varchar(7)")
