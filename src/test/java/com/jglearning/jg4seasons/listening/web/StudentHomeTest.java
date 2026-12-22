@@ -326,6 +326,23 @@ class StudentHomeTest {
     }
 
     @Test
+    void 앞_회차가_없는_진도표는_점검_경고가_없다(CapturedOutput output) {
+        // 시작 회차 5인 반(ADR 0058): 앞 회차는 행이 없는 것이 정상
+        jdbc.update("delete from class_session where class_id = ? and seq <= 4", classId);
+
+        assertThat(home()).hasStatusOk();
+        assertThat(output).doesNotContain("진도표 회차 수가 권의 회차 수와 다르다");
+    }
+
+    @Test
+    void 가운데_회차가_빠진_진도표는_점검_경고(CapturedOutput output) {
+        jdbc.update("delete from class_session where class_id = ? and seq = 10", classId);
+
+        assertThat(home()).hasStatusOk();
+        assertThat(output).contains("진도표 회차 수가 권의 회차 수와 다르다", "class " + classId);
+    }
+
+    @Test
     void 진도표_회차_수가_권과_다르면_WARN(CapturedOutput output) {
         jdbc.update("delete from class_session where class_id = ? and seq = 24", classId);
 

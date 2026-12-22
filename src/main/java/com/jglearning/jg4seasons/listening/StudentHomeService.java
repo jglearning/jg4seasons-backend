@@ -210,12 +210,22 @@ public class StudentHomeService {
                         + lesson.lessonId() + " book " + clazz.bookId());
             }
         }
-        if (classLessons.size() != lessons.size()) {
+        // 진도표는 시작 회차부터 권의 끝 회차까지(ADR 0058). 진도표에 있는 가장 앞 회차를 시작으로 보고, 그 뒤가 빠짐없이 있는지 본다
+        int firstNumber = classLessons.stream()
+                .mapToInt(lesson -> lessons.get(lesson.lessonId()).number())
+                .min()
+                .orElseThrow();
+        long expected = lessons.values().stream()
+                .filter(lesson -> lesson.number() >= firstNumber)
+                .count();
+        if (classLessons.size() != expected) {
             log.warn(
-                    "진도표 회차 수가 권의 회차 수와 다르다: class {} 진도표 {} 권 {}",
+                    "진도표 회차 수가 권의 회차 수와 다르다: class {} 진도표 {} 권 {} 첫 회차 {} 기대 {}",
                     clazz.classId(),
                     classLessons.size(),
-                    lessons.size());
+                    lessons.size(),
+                    firstNumber,
+                    expected);
         }
         Map<Long, LessonProgressRow> rows = progress.lessonProgress(
                 studentId, classLessons.stream().map(ClassLesson::lessonId).toList());
