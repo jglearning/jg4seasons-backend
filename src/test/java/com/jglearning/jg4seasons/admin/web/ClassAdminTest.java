@@ -101,6 +101,108 @@ class ClassAdminTest {
                 + "\"weekdays\":" + weekdays + ",\"teacherIds\":" + teacherIds + "}";
     }
 
+    /** 시작 회차 칸을 넣은 본문. startLessonNumber는 JSON 조각 그대로(7, null, "7", 7.0) */
+    private static String newClassFrom(String startLessonNumber) {
+        return "{\"name\":\"가반\",\"bookCode\":\"L2-B1\",\"startDate\":\"2026-11-09\",\"startLessonNumber\":"
+                + startLessonNumber + ",\"weekdays\":[1,3],\"teacherIds\":[]}";
+    }
+
+    private List<Map<String, Object>> sessionsOf(long classId) {
+        entityManager.flush();
+        return jdbc.queryForList(
+                "select s.seq, l.number, s.scheduled_date from class_session s join lesson l on l.id = s.lesson_id"
+                        + " where s.class_id = ? order by s.seq",
+                classId);
+    }
+
+    @Test
+    void 시작_회차를_주면_201과_그_회차부터_진도표() {
+        MvcTestResult result = post(adminCookies(), URL, newClassFrom("7"));
+
+        assertThat(result).hasStatus(201);
+        assertThat(result).bodyJson().extractingPath("$.startLessonNumber").isEqualTo(7);
+        long id = ((Number) JsonPath.read(body(result), "$.id")).longValue();
+        List<Map<String, Object>> sessions = sessionsOf(id);
+        assertThat(sessions).hasSize(18);
+        assertThat(sessions.get(0).get("seq")).isEqualTo(1);
+        assertThat(sessions.get(0).get("number")).isEqualTo(7);
+        assertThat(sessions.get(0).get("scheduled_date").toString()).isEqualTo("2026-11-09");
+        assertThat(sessions.get(17).get("number")).isEqualTo(24);
+        assertThat(sessions.get(17).get("scheduled_date").toString()).isEqualTo("2027-01-06");
+        assertThat(mvc.get().uri(URL + "/" + id).cookie(adminCookies()).exchange())
+                .bodyJson()
+                .extractingPath("$.startLessonNumber")
+                .isEqualTo(7);
+    }
+
+    @Test
+    void 시작_회차를_빼거나_null이면_1회차부터() {
+        for (String body : List.of(newClass("가반", "L2-B1", "[1,3]", "[]"), newClassFrom("null"))) {
+            MvcTestResult result = post(adminCookies(), URL, body);
+
+            assertThat(result).as(body).hasStatus(201);
+            assertThat(result).bodyJson().extractingPath("$.startLessonNumber").isEqualTo(1);
+            long id = ((Number) JsonPath.read(body(result), "$.id")).longValue();
+            List<Map<String, Object>> sessions = sessionsOf(id);
+            assertThat(sessions).hasSize(24);
+            assertThat(sessions.get(0).get("number")).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void 시작_회차가_범위_밖이면_400_startLessonNumber() {
+        for (String start : List.of("0", "-1", "25")) {
+            MvcTestResult result = post(adminCookies(), URL, newClassFrom(start));
+
+            assertThat(result).as(start).hasStatus(400);
+            assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");
+            assertThat(result).bodyJson().extractingPath("$.errors[0].field").isEqualTo("startLessonNumber");
+            assertThat(result).bodyJson().extractingPath("$.errors[0].message").isEqualTo("시작 회차는 1~24 사이예요");
+        }
+        assertThat(classCount(academyId)).isZero();
+    }
+
+    @Test
+    void 보충_회차가_있는_권의_시작_회차_범위는_그_권의_회차_수() {
+        String over = newClassFrom("29").replace("L2-B1", "K-B1");
+        String last = newClassFrom("28").replace("L2-B1", "K-B1");
+
+        MvcTestResult rejected = post(adminCookies(), URL, over);
+
+        assertThat(rejected).hasStatus(400);
+        assertThat(rejected).bodyJson().extractingPath("$.errors[0].message").isEqualTo("시작 회차는 1~28 사이예요");
+        MvcTestResult created = post(adminCookies(), URL, last);
+        assertThat(created).hasStatus(201);
+        long id = ((Number) JsonPath.read(body(created), "$.id")).longValue();
+        List<Map<String, Object>> sessions = sessionsOf(id);
+        assertThat(sessions).hasSize(1);
+        assertThat(sessions.get(0).get("number")).isEqualTo(28);
+    }
+
+    @Test
+    void 시작_회차가_정수가_아니면_400() {
+        for (String start : List.of("\"7\"", "7.0", "true")) {
+            MvcTestResult result = post(adminCookies(), URL, newClassFrom(start));
+
+            assertThat(result).as(start).hasStatus(400);
+            assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");
+        }
+        assertThat(classCount(academyId)).isZero();
+    }
+
+    @Test
+    void PATCH에_시작_회차를_보내면_400이고_그대로() {
+        MvcTestResult created = post(adminCookies(), URL, newClassFrom("7"));
+        long id = ((Number) JsonPath.read(body(created), "$.id")).longValue();
+
+        MvcTestResult result = patch(adminCookies(), id, "{\"startLessonNumber\":3}");
+
+        assertThat(result).hasStatus(400);
+        assertThat(jdbc.queryForObject("select start_lesson_number from `class` where id = ?", Integer.class, id))
+                .isEqualTo(7);
+        assertThat(sessionsOf(id)).hasSize(18);
+    }
+
     private long createClass(String name) {
         MvcTestResult result = post(adminCookies(), URL, newClass(name, "L2-B1", "[1,3]", "[" + teacherId + "]"));
         assertThat(result).hasStatus(201);
@@ -152,6 +254,7 @@ class ClassAdminTest {
         assertThat(result).bodyJson().extractingPath("$.levelCode").isEqualTo("L2");
         assertThat(result).bodyJson().extractingPath("$.season").isEqualTo("겨울");
         assertThat(result).bodyJson().extractingPath("$.startDate").isEqualTo("2026-11-09");
+        assertThat(result).bodyJson().extractingPath("$.startLessonNumber").isEqualTo(1);
         assertThat(result).bodyJson().extractingPath("$.weekdays").asArray().containsExactly(1, 3);
         assertThat(result).bodyJson().extractingPath("$.accessCode").asString().matches("[A-Z2-9]{8}");
         assertThat(result).bodyJson().extractingPath("$.codeIssuedAt").isNotNull();
@@ -189,6 +292,23 @@ class ClassAdminTest {
         assertLevel(created, "$.level");
         assertLevel(mvc.get().uri(URL + "/" + id).cookie(adminCookies()).exchange(), "$.level");
         assertLevel(mvc.get().uri(URL).cookie(adminCookies()).exchange(), "$.items[0].level");
+    }
+
+    @Test
+    void 반_응답에_시작_회차가_있다() {
+        MvcTestResult created = post(adminCookies(), URL, newClass("A반", "L2-B1", "[1]", "[]"));
+        long id = ((Number) JsonPath.read(body(created), "$.id")).longValue();
+
+        // 생성·상세·목록이 같은 모양. 시작 회차를 주지 않으면 1
+        assertThat(created).bodyJson().extractingPath("$.startLessonNumber").isEqualTo(1);
+        assertThat(mvc.get().uri(URL + "/" + id).cookie(adminCookies()).exchange())
+                .bodyJson()
+                .extractingPath("$.startLessonNumber")
+                .isEqualTo(1);
+        assertThat(mvc.get().uri(URL).cookie(adminCookies()).exchange())
+                .bodyJson()
+                .extractingPath("$.items[0].startLessonNumber")
+                .isEqualTo(1);
     }
 
     private static void assertLevel(MvcTestResult result, String path) {

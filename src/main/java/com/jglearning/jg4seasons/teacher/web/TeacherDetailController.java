@@ -67,7 +67,8 @@ public class TeacherDetailController {
     @Operation(
             summary = "회차 상세",
             description = "학생 × 지문 트랙 표(트랙은 지문 → 목소리 순, 학생은 그 반 현재 소속 이름 순 — 매트릭스와 같은 학생)."
-                    + " byTrack은 들은 트랙만. 수업 전 회차도 조회된다. 그 반 권의 회차가 아니거나 없으면 404. 요청한 교사가 비활성화됐으면 401")
+                    + " byTrack은 들은 트랙만. 수업 전 회차도 조회된다. 그 반 권의 회차가 아니거나, 없거나, 그 반 진도표에 없으면(시작 회차 앞 회차) 404."
+                    + " 요청한 교사가 비활성화됐으면 401")
     @GetMapping("/api/v1/teacher/classes/{classId}/lessons/{lessonCode}")
     public TeacherLessonDetailResponse lesson(
             @AuthenticationPrincipal Jwt jwt,

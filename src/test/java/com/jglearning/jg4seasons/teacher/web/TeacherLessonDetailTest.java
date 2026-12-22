@@ -178,12 +178,12 @@ class TeacherLessonDetailTest {
     }
 
     @Test
-    void 그_반_권의_회차인데_진도표에_행이_없으면_데이터_오류_500() {
-        // 진도표 = 권의 회차 수만큼 행(ADR-09). 행이 없으면 "휴강만"과 구분해 조용히 null로 보내지 않는다
+    void 그_반_권의_회차인데_진도표에_없으면_404() {
+        // 시작 회차 앞 회차는 진도표에 없다(ADR 0058). "휴강만"(행은 있음, 날짜 null)과 구분해 404
         MvcTestResult result = lesson("L2-B1-07");
 
-        assertThat(result).hasStatus(500);
-        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("INTERNAL");
+        assertThat(result).hasStatus(404);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
     }
 
     @Test

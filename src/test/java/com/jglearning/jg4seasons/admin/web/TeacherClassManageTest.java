@@ -187,6 +187,20 @@ class TeacherClassManageTest {
     }
 
     @Test
+    void 교사가_만들어도_시작_회차가_적용된다() {
+        MvcTestResult result = post(
+                URL,
+                "{\"name\":\"교사가 만든 반\",\"bookCode\":\"L2-B1\",\"startDate\":\"2026-11-09\","
+                        + "\"startLessonNumber\":5,\"weekdays\":[1,3],\"teacherIds\":[]}");
+
+        assertThat(result).hasStatus(201);
+        assertThat(result).bodyJson().extractingPath("$.startLessonNumber").isEqualTo(5);
+        long created = ((Number) JsonPath.read(body(result), "$.id")).longValue();
+        assertThat(jdbc.queryForObject("select count(*) from class_session where class_id = ?", Integer.class, created))
+                .isEqualTo(20);
+    }
+
+    @Test
     void 자기를_넣어_보내도_담당에_한_번() {
         MvcTestResult result = post(URL, newClass("[" + teacherId + "," + coTeacherId + "]"));
 

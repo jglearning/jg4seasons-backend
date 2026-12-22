@@ -134,6 +134,24 @@ class RosterImportCommitTest {
     }
 
     @Test
+    void 뒤쪽_반의_시작_회차가_범위_밖이면_400이고_아무것도_만들지_않는다() {
+        String before = snapshot();
+
+        MvcTestResult result = create("[{\"newClass\":" + newClass("가반", "L3-B1")
+                + ",\"students\":[{\"name\":\"가학생\"}]},"
+                + "{\"newClass\":{\"name\":\"나반\",\"bookCode\":\"L3-B1\",\"startDate\":\"2026-12-01\","
+                + "\"startLessonNumber\":25,\"weekdays\":[2,4],\"teacherIds\":[]},\"students\":[{\"name\":\"나학생\"}]}]");
+
+        assertThat(result).hasStatus(400);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.errors[0].field")
+                .isEqualTo("classes[1].newClass.startLessonNumber");
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
     void 뒤쪽_반의_권이_없으면_400이고_아무것도_만들지_않는다() {
         String before = snapshot();
 

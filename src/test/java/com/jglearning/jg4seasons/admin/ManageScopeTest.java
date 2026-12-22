@@ -99,6 +99,7 @@ class ManageScopeTest {
                 "반" + id,
                 1,
                 LocalDate.of(2026, 3, 2),
+                1,
                 List.of(1),
                 "ABCD2345",
                 Instant.parse("2026-03-01T00:00:00Z"),

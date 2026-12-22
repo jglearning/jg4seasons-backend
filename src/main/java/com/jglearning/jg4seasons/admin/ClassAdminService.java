@@ -118,7 +118,13 @@ public class ClassAdminService {
         // 반과 담당 교사를 한 번에(같은 트랜잭션, 감사 CLASS_CREATE 한 건 — ADR 0056)
         ClassDetail created = classes.create(
                 academyId,
-                new NewClass(request.name(), lessons, request.startDate(), request.weekdays(), teacherIds),
+                new NewClass(
+                        request.name(),
+                        lessons,
+                        request.startLessonNumberOrDefault(),
+                        request.startDate(),
+                        request.weekdays(),
+                        teacherIds),
                 scope.auditActor());
         return toResponse(academyId, created, staffNames(academyId));
     }
@@ -194,6 +200,7 @@ public class ClassAdminService {
                 new ClassLevel(book.levelCode(), book.levelNameKo(), book.levelColorHex()),
                 book.season(),
                 detail.startDate(),
+                detail.startLessonNumber(),
                 detail.weekdays(),
                 detail.accessCode(),
                 detail.codeIssuedAt(),

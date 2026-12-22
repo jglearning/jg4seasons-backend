@@ -31,6 +31,12 @@ public record ClassResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "개강일(학원 날짜)")
         LocalDate startDate,
 
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "시작 회차: 권 안 진도표 순서 번호. 진도표 1행의 회차. 기존 반은 1",
+                example = "1")
+        int startLessonNumber,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "수업 요일 1(월)~7(일), 오름차순")
         List<Integer> weekdays,
 

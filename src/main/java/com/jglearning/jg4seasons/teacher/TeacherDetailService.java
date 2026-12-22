@@ -110,7 +110,7 @@ public class TeacherDetailService {
     }
 
     /**
-     * 4.4. 순서: 활성 교사·범위 → 회차가 그 반 권의 것인가(아니면·없으면 404 — 다른 권 회차로 그 학생들 진도를 보지 못하게) → 명단(4.2와 같은 학생, 이름 순) → 집계는
+     * 4.4. 순서: 활성 교사·범위 → 회차가 그 반 권의 것이고 진도표에 있는가(아니면·없으면 404 — 다른 권 회차로 그 학생들 진도를 보지 못하게) → 명단(4.2와 같은 학생, 이름 순) → 집계는
      * 명단 묶음으로만. 수업 전 회차도 보여 준다(수업 전 확인용). scheduledDate는 진도표에서 휴강이 아닌 수업일, 휴강 행만 있으면 null
      */
     public TeacherLessonDetailResponse lesson(long academyId, long actorId, long classId, String lessonCode) {
@@ -119,12 +119,11 @@ public class TeacherDetailService {
         LessonContent content = catalog.findByCode(lessonCode)
                 .filter(c -> c.bookId() == clazz.bookId())
                 .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "회차를 찾을 수 없어요"));
-        // 진도표는 권의 회차 수만큼 행이 있다(ADR-09) — 없으면 데이터 오류. 휴강 행만 있으면(held 아님) 날짜 없음
+        // 진도표는 시작 회차부터 권의 끝 회차까지(ADR 0058) — 그 앞 회차는 행이 없어 404(다른 권 회차와 같은 응답). 휴강 행만 있으면(held 아님) 날짜 없음
         ClassLesson row = clazz.lessons().stream()
                 .filter(l -> l.lessonId() == content.lessonId())
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "반 권의 회차가 진도표에 없다: class " + clazz.classId() + " lesson " + content.lessonId()));
+                .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND, "회차를 찾을 수 없어요"));
         LocalDate scheduledDate = row.held() ? row.scheduledDate() : null;
         StudentRoster roster = scope.roster(scoped);
 

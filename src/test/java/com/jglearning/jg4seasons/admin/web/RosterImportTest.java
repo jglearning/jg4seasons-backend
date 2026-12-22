@@ -111,6 +111,27 @@ class RosterImportTest {
     }
 
     @Test
+    void 새_반의_시작_회차부터_진도표를_만든다() throws Exception {
+        MvcTestResult result = create("[{\"newClass\":{\"name\":\"가반\",\"bookCode\":\"L3-B1\","
+                + "\"startDate\":\"2026-12-01\",\"startLessonNumber\":7,\"weekdays\":[2,4],\"teacherIds\":[]},"
+                + "\"students\":[{\"name\":\"가학생\"},{\"name\":\"나학생\"}]}]");
+
+        assertThat(result).hasStatus(201);
+        long classId = ((Number) read(result, "$.classes[0].classId")).longValue();
+        assertThat(count("select start_lesson_number from `class` where id = ?", classId))
+                .isEqualTo(7);
+        assertThat(count("select count(*) from class_session where class_id = ?", classId))
+                .isEqualTo(18);
+        assertThat(count(
+                        "select l.number from class_session s join lesson l on l.id = s.lesson_id"
+                                + " where s.class_id = ? and s.seq = 1",
+                        classId))
+                .isEqualTo(7);
+        assertThat(count("select count(*) from enrollment where class_id = ? and left_at is null", classId))
+                .isEqualTo(2);
+    }
+
+    @Test
     void 새_반과_기존_반에_학생을_만들고_반별_코드를_준다() throws Exception {
         MvcTestResult result = create("[{\"newClass\":" + newClass("블루 화목반", "L3-B1", "[" + teacherId + "]")
                 + ",\"students\":[{\"name\":\"이서연\",\"school\":\"A중\",\"grade\":\"중1\"},{\"name\":\"박지호\"}]},"
