@@ -9,6 +9,7 @@ import com.jglearning.jg4seasons.clazz.api.NewClass;
 import com.jglearning.jg4seasons.clazz.persistence.AccessCodeLookup;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore.NewSessionRow;
+import com.jglearning.jg4seasons.content.api.BookLessons;
 import com.jglearning.jg4seasons.infra.audit.AuditAction;
 import com.jglearning.jg4seasons.infra.audit.AuditActor;
 import com.jglearning.jg4seasons.infra.audit.AuditLogger;
@@ -68,11 +69,15 @@ class ClassManagementService implements ClassManagement {
     public ClassDetail create(long academyId, NewClass newClass, AuditActor actor) {
         String name = cleanName(newClass.name());
         Weekdays weekdays = Weekdays.fromNumbers(newClass.weekdays());
-        // 진도표 행 수 = 권의 회차 수(블랙 28, 그 밖 24 — ADR-27). BookDirectory가 1~회차 수를 검사해 넘긴다
-        List<Long> lessonIds = newClass.lessons().lessonIdsByNumber();
-        if (lessonIds.isEmpty()) {
+        BookLessons lessons = newClass.lessons();
+        if (lessons.count() == 0) {
             throw new IllegalArgumentException("회차 id가 없다");
         }
+        if (!lessons.hasNumber(newClass.startLessonNumber())) {
+            throw ApiException.validation("startLessonNumber", ClassManagement.startLessonMessage(lessons.count()));
+        }
+        // 진도표 = 시작 회차부터 권의 끝 회차까지(ADR 0058). 시작 회차 1이면 권의 회차 수만큼(블랙 28, 그 밖 24 — ADR-27). 앞 회차는 행을 만들지 않는다
+        List<Long> lessonIds = lessons.lessonIdsFrom(newClass.startLessonNumber());
         // 입력 검사(400) 다음, 쓰기 전. 시작 전에는 개강 준비로 만들 수 있다(ADR 0031)
         license.requirePreparation(academyId, newClass.lessons().bookId(), today(academyId));
 
@@ -81,7 +86,7 @@ class ClassManagementService implements ClassManagement {
                 newClass.lessons().bookId(),
                 name,
                 newClass.startDate(),
-                1,
+                newClass.startLessonNumber(),
                 weekdays,
                 codeGenerator.next(accessCodes::exists),
                 issuedAt()));

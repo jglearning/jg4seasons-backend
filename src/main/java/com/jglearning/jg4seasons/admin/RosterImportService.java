@@ -130,6 +130,7 @@ public class RosterImportService {
                         new NewClass(
                                 newClass.name(),
                                 Objects.requireNonNull(resolved.lessons()),
+                                newClass.startLessonNumberOrDefault(),
                                 newClass.startDate(),
                                 newClass.weekdays(),
                                 new TreeSet<>(newClass.teacherIds())),

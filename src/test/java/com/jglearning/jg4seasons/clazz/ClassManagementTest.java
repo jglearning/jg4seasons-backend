@@ -81,7 +81,88 @@ class ClassManagementTest {
 
     private NewClass newClass(String name, List<Integer> weekdays) {
         var lessons = books.findLessons("L2-B1").orElseThrow();
-        return new NewClass(name, lessons, MONDAY, weekdays, Set.of());
+        return new NewClass(name, lessons, 1, MONDAY, weekdays, Set.of());
+    }
+
+    private NewClass newClassFrom(String bookCode, int startLessonNumber, List<Integer> weekdays) {
+        var lessons = books.findLessons(bookCode).orElseThrow();
+        return new NewClass("가반", lessons, startLessonNumber, MONDAY, weekdays, Set.of());
+    }
+
+    private int count(String table) {
+        entityManager.flush();
+        return jdbc.queryForObject("select count(*) from " + table, Integer.class);
+    }
+
+    @Test
+    void 시작_회차를_주면_그_회차부터_진도표() {
+        var lessons = books.findLessons("L2-B1").orElseThrow();
+
+        ClassDetail created = classes.create(academyId, newClassFrom("L2-B1", 7, List.of(1, 3)), actor);
+
+        assertThat(created.startLessonNumber()).isEqualTo(7);
+        entityManager.flush();
+        assertThat(jdbc.queryForObject(
+                        "select start_lesson_number from `class` where id = ?", Integer.class, created.id()))
+                .isEqualTo(7);
+        List<SessionRow> rows = sessions.findByClass(created.id());
+        List<LocalDate> expectedDates = ClassSchedule.dates(MONDAY, Weekdays.fromNumbers(List.of(1, 3)), 18);
+        assertThat(rows).hasSize(18);
+        assertThat(rows.get(0).seq()).isEqualTo(1);
+        assertThat(rows.get(0).lessonId()).isEqualTo(lessons.lessonIdsByNumber().get(6));
+        assertThat(rows.get(0).scheduledDate()).isEqualTo(MONDAY);
+        assertThat(rows.get(17).seq()).isEqualTo(18);
+        assertThat(rows.get(17).lessonId())
+                .isEqualTo(lessons.lessonIdsByNumber().get(23));
+        assertThat(rows.get(17).scheduledDate()).isEqualTo(expectedDates.get(17));
+    }
+
+    @Test
+    void 마지막_회차부터_시작하면_진도표_1행() {
+        var lessons = books.findLessons("L2-B1").orElseThrow();
+
+        ClassDetail created = classes.create(academyId, newClassFrom("L2-B1", 24, List.of(1, 3)), actor);
+
+        List<SessionRow> rows = sessions.findByClass(created.id());
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).seq()).isEqualTo(1);
+        assertThat(rows.get(0).lessonId()).isEqualTo(lessons.lessonIdsByNumber().get(23));
+        assertThat(rows.get(0).scheduledDate()).isEqualTo(MONDAY);
+    }
+
+    @Test
+    void 블랙_반은_진도표_순서_번호로_시작() {
+        // 블랙 7번째 = 보충 1(교재 번호 7이 아니다). 시작 회차는 진도표 순서 번호
+        ClassDetail created = classes.create(academyId, newClassFrom("K-B1", 7, List.of(1, 3)), actor);
+
+        List<SessionRow> rows = sessions.findByClass(created.id());
+        assertThat(rows).hasSize(22);
+        assertThat(rows.get(0).lessonId())
+                .isEqualTo(jdbc.queryForObject("select id from lesson where code = 'K-B1-S1'", Long.class));
+    }
+
+    @Test
+    void 시작_회차가_범위_밖이면_반도_진도표도_안_생긴다() {
+        int classesBefore = count("`class`");
+        int sessionsBefore = count("class_session");
+        int auditsBefore = count("audit_log");
+
+        for (int start : List.of(0, -1, 25)) {
+            assertValidation(
+                    () -> classes.create(academyId, newClassFrom("L2-B1", start, List.of(1, 3)), actor),
+                    "startLessonNumber");
+        }
+        assertValidation(
+                () -> classes.create(academyId, newClassFrom("K-B1", 29, List.of(1, 3)), actor), "startLessonNumber");
+
+        assertThat(count("`class`")).isEqualTo(classesBefore);
+        assertThat(count("class_session")).isEqualTo(sessionsBefore);
+        assertThat(count("audit_log")).isEqualTo(auditsBefore);
+    }
+
+    @Test
+    void 요일과_시작_회차가_모두_틀리면_요일_오류_먼저() {
+        assertValidation(() -> classes.create(academyId, newClassFrom("L2-B1", 25, List.of(8)), actor), "weekdays");
     }
 
     @Test
@@ -89,7 +170,7 @@ class ClassManagementTest {
         var lessons = books.findLessons("K-B1").orElseThrow();
 
         ClassDetail created =
-                classes.create(academyId, new NewClass("블랙 A반", lessons, MONDAY, List.of(1, 3), Set.of()), actor);
+                classes.create(academyId, new NewClass("블랙 A반", lessons, 1, MONDAY, List.of(1, 3), Set.of()), actor);
 
         List<SessionRow> rows = sessions.findByClass(created.id());
         assertThat(rows).hasSize(28);

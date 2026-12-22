@@ -13,9 +13,15 @@ public interface ClassManagement {
     /** 반 이름 최대 길이(앞뒤 공백 뺀 뒤) */
     int NAME_MAX = 50;
 
+    /** 시작 회차가 범위 밖일 때의 문구(반 만들기·명단 검사가 같은 문구를 쓴다 — ADR 0058) */
+    static String startLessonMessage(int lessonCount) {
+        return "시작 회차는 1~" + lessonCount + " 사이예요";
+    }
+
     /**
-     * 반을 만들고 개강일(포함)부터 수업 요일에 맞는 진도표(class_session, scheduled — 권의 회차 수만큼: 블랙 28, 그 밖 24회)와 가입 코드를 함께 만든다. 이름이 비었거나 50자 초과면 400
-     * VALIDATION(name), 요일이 잘못되면 400 VALIDATION(weekdays), 그 권이 시작 전·기간 안이 아니면 403 LICENSE_INACTIVE(ADR 0031) — 모두 아무것도
+     * 반을 만들고 개강일(포함)부터 수업 요일에 맞는 진도표(class_session, scheduled — 시작 회차부터 권의 끝 회차까지: 시작 회차 1이면 블랙 28, 그 밖 24회. ADR 0058)와 가입 코드를
+     * 함께 만든다. 이름이 비었거나 50자 초과면 400 VALIDATION(name), 요일이 잘못되면 400 VALIDATION(weekdays), 시작 회차가 1~권의 회차 수 밖이면 400
+     * VALIDATION(startLessonNumber), 그 권이 시작 전·기간 안이 아니면 403 LICENSE_INACTIVE(ADR 0031) — 모두 아무것도
      * 만들지 않는다. 담당 교사(newClass.teacherIds)도 같은 트랜잭션에서 넣고 감사 CLASS_CREATE 한 건(ADR 0056 — 담당 교사 변경 기록은 따로 남기지 않음).
      * 학원 잠금 안에서 부른다
      */
