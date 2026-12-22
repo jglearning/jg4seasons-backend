@@ -25,7 +25,7 @@ public record TeacherLessonRef(
                 description = "교재 묶음 이름(시즌 이름 + 묶음 번호). 학생 회차 목록의 groups[].label·홈의 today.groupLabel과 같은 값")
         String groupLabel) {
 
-    /** 묶음 이름은 학생 화면과 같은 규칙(BookSummary.moduleLabel). book은 그 회차의 권 */
+    /** 묶음 이름은 학생 화면과 같은 규칙(BookSummary.moduleLabel). book은 그 회차의 권. 회차 항목은 여기서만 만든다(MatrixLesson.of와 같은 짝) */
     public static TeacherLessonRef of(LessonSummary lesson, BookSummary book) {
         return new TeacherLessonRef(lesson.code(), lesson.title(), lesson.module(), book.moduleLabel(lesson.module()));
     }

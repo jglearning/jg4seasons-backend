@@ -26,14 +26,9 @@ final class MatrixColumns {
      */
     record Column(ClassLesson lesson, LessonSummary summary, String status, boolean current, boolean opened) {
 
-        /** 열의 회차 항목(두 매트릭스 공용). 묶음은 seq가 아니라 회차의 교재 묶음 — 이름은 학생 화면과 같은 규칙(BookSummary.moduleLabel) */
+        /** 열의 회차 항목(두 매트릭스 공용). 묶음은 seq가 아니라 회차의 교재 묶음 */
         MatrixLesson lessonRef(BookSummary book) {
-            return new MatrixLesson(
-                    summary.code(),
-                    summary.number(),
-                    summary.title(),
-                    summary.module(),
-                    book.moduleLabel(summary.module()));
+            return MatrixLesson.of(summary, book);
         }
     }
 
