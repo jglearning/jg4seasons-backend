@@ -7,7 +7,9 @@ import java.util.List;
 /** 권의 회차 목록(번호 순). total = 권의 회차 수 */
 public record BookLessonListResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<BookLessonItem> items,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int total) {
+
+        @Schema(description = "권의 회차 수(= items 길이)", requiredMode = Schema.RequiredMode.REQUIRED)
+        int total) {
 
     public static BookLessonListResponse of(List<LessonSummary> lessons) {
         return new BookLessonListResponse(

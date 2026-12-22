@@ -3335,7 +3335,8 @@
           },
           "total" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "권의 회차 수(= items 길이)"
           }
         },
         "required" : [ "items", "total" ]

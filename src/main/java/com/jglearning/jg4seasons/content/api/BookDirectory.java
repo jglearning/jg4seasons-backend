@@ -18,7 +18,7 @@ public interface BookDirectory {
 
     /**
      * 권 코드로 그 권의 회차 요약 전부를 번호 순으로 찾는다(회차 목록 조회). 없는 권이면 empty. 권 코드 일치와 기준 데이터 오류(IllegalStateException)는 findLessons와
-     * 같고, 목록의 순서·회차는 findLessons의 lessonIdsByNumber와 같다 — 여기서 고른 number가 반 생성의 시작 회차 번호다
+     * 같고, 그에 더해 회차의 묶음·번호가 어긋나도 IllegalStateException(LessonCatalog.lessonsOfBook). 목록의 순서·회차는 findLessons의 lessonIdsByNumber와 같다 — 여기서 고른 number가 반 생성의 시작 회차 번호다
      */
     Optional<List<LessonSummary>> findLessonSummaries(String bookCode);
 }
