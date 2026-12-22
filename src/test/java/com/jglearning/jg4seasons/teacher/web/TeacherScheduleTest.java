@@ -126,8 +126,16 @@ class TeacherScheduleTest {
     }
 
     private static Map<String, Object> item(int seq, String code, String date, String status, String note) {
-        Map<String, Object> lesson =
-                Map.of("code", code, "title", "Reading Day " + Integer.parseInt(code.substring(6)));
+        // 교재 묶음(#177): 이 파일의 회차는 01~03이라 모두 묶음 1. 묶음이 갈리는 장면은 StartLessonTeacherTest
+        Map<String, Object> lesson = Map.of(
+                "code",
+                code,
+                "title",
+                "Reading Day " + Integer.parseInt(code.substring(6)),
+                "module",
+                1,
+                "groupLabel",
+                "겨울 1");
         Map<String, Object> item = new HashMap<>();
         item.put("seq", seq);
         item.put("lesson", lesson);

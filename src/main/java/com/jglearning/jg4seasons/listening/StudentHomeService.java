@@ -272,7 +272,7 @@ public class StudentHomeService {
     }
 
     static String groupLabel(BookSummary book, LessonSummary lesson) {
-        return book.season() + " " + lesson.module();
+        return book.moduleLabel(lesson.module());
     }
 
     private StudentHomeResponse.Today today(

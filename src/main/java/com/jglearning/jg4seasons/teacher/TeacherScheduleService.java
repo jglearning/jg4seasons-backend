@@ -2,6 +2,8 @@ package com.jglearning.jg4seasons.teacher;
 
 import com.jglearning.jg4seasons.clazz.api.ScheduleChange;
 import com.jglearning.jg4seasons.clazz.api.ScheduleEntry;
+import com.jglearning.jg4seasons.content.api.BookDirectory;
+import com.jglearning.jg4seasons.content.api.BookSummary;
 import com.jglearning.jg4seasons.content.api.LessonSummary;
 import com.jglearning.jg4seasons.teacher.web.dto.SessionListResponse;
 import com.jglearning.jg4seasons.teacher.web.dto.SessionListResponse.SessionItem;
@@ -21,9 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class TeacherScheduleService {
 
     private final TeacherScope scope;
+    private final BookDirectory books;
 
-    TeacherScheduleService(TeacherScope scope) {
+    TeacherScheduleService(TeacherScope scope, BookDirectory books) {
         this.scope = scope;
+        this.books = books;
     }
 
     public SessionListResponse sessions(long academyId, long actorId, long classId) {
@@ -55,6 +59,7 @@ public class TeacherScheduleService {
 
     private SessionListResponse response(TeacherScope.ScopedClass scoped, List<ScheduleEntry> entries) {
         Map<Long, LessonSummary> lessons = scope.lessonsOf(scoped);
+        BookSummary book = books.summaryOf(scoped.clazz().bookId());
         return new SessionListResponse(entries.stream()
                 .map(entry -> {
                     LessonSummary lesson = lessons.get(entry.lessonId());
@@ -64,7 +69,7 @@ public class TeacherScheduleService {
                     }
                     return new SessionItem(
                             entry.seq(),
-                            new TeacherLessonRef(lesson.code(), lesson.title()),
+                            TeacherLessonRef.of(lesson, book),
                             entry.scheduledDate(),
                             entry.status().value(),
                             entry.note());

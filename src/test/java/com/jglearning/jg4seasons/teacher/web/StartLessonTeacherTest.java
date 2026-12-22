@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.teacher.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.atIndex;
 
 import com.jayway.jsonpath.JsonPath;
 import com.jglearning.jg4seasons.IntegrationTest;
@@ -92,6 +93,260 @@ class StartLessonTeacherTest {
                 .uri("/api/v1/teacher/classes/" + classId + path)
                 .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
                 .exchange();
+    }
+
+    /** 같은 학원·교사의 다른 반(운영 경로). 개강일은 오늘 */
+    private long newClass(String name, String bookCode, int startLessonNumber) {
+        return classes.create(
+                        academyId,
+                        new NewClass(
+                                name,
+                                books.findLessons(bookCode).orElseThrow(),
+                                startLessonNumber,
+                                TODAY,
+                                List.of(2, 4),
+                                Set.of(teacherId)),
+                        data.adminActor(academyId))
+                .id();
+    }
+
+    private MvcTestResult getOf(long ofClass, String path) {
+        return mvc.get()
+                .uri("/api/v1/teacher/classes/" + ofClass + path)
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
+                .exchange();
+    }
+
+    private MvcTestResult cancelAndShift(long ofClass, int seq) {
+        return mvc.post()
+                .uri("/api/v1/teacher/classes/" + ofClass + "/sessions/" + seq + "/cancel")
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId), AuthCookieSupport.csrf())
+                .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"shiftFollowing\":true}")
+                .exchange();
+    }
+
+    /** n을 count번 */
+    private static List<Integer> times(int n, int count) {
+        return java.util.Collections.nCopies(count, n);
+    }
+
+    private static List<Integer> concat(List<Integer> first, List<Integer> second, List<Integer> third) {
+        return java.util.stream.Stream.of(first, second, third)
+                .flatMap(List::stream)
+                .toList();
+    }
+
+    // 교재 묶음(#177): 회차에 붙은 값이라 seq·시작 회차와 무관
+
+    @Test
+    void 시작_회차_17_반의_매트릭스는_모든_열이_묶음_3() {
+        long from17 = newClass("다반", "L2-B1", 17);
+
+        MvcTestResult result = getOf(from17, "/matrix?fromSeq=1&toSeq=8");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<Integer>>read(result, "$.sessions[*].lesson.number"))
+                .containsExactly(17, 18, 19, 20, 21, 22, 23, 24);
+        // seq로 세면 1이 나온다 — 묶음은 회차의 값
+        assertThat(this.<List<Integer>>read(result, "$.sessions[*].lesson.module"))
+                .isEqualTo(times(3, 8));
+        assertThat(this.<List<String>>read(result, "$.sessions[*].lesson.groupLabel"))
+                .hasSize(8)
+                .containsOnly("겨울 3");
+    }
+
+    @Test
+    void 매트릭스_회차마다_교재_묶음_번호와_이름() {
+        long from1 = newClass("라반", "L2-B1", 1);
+
+        MvcTestResult result = getOf(from1, "/matrix?fromSeq=1&toSeq=24");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<Integer>>read(result, "$.sessions[*].lesson.module"))
+                .isEqualTo(concat(times(1, 8), times(2, 8), times(3, 8)));
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.sessions[7].lesson.groupLabel")
+                .isEqualTo("겨울 1");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.sessions[8].lesson.groupLabel")
+                .isEqualTo("겨울 2");
+    }
+
+    @Test
+    void 보충_회차가_있는_권의_묶음() {
+        long black = newClass("마반", "K-B1", 1);
+
+        MvcTestResult result = getOf(black, "/matrix?fromSeq=1&toSeq=28");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<String>>read(result, "$.sessions[*].lesson.code"))
+                .hasSize(28)
+                .contains("K-B1-S1", atIndex(6))
+                .contains("K-B1-07", atIndex(7))
+                .contains("K-B1-S4", atIndex(27));
+        List<Integer> modules = read(result, "$.sessions[*].lesson.module");
+        // 보충 1(7번째)·Day 7(8번째)은 묶음 1, 9번째부터 2, 보충 4(28번째)는 4
+        assertThat(modules).startsWith(1, 1, 1, 1, 1, 1, 1, 1, 2).endsWith(4, 4, 4, 4);
+        assertThat(modules.subList(8, 16)).containsOnly(2);
+        assertThat(modules.subList(16, 24)).containsOnly(3);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.sessions[27].lesson.groupLabel")
+                .isEqualTo("새봄 4");
+    }
+
+    @Test
+    void 한_범위에_묶음_둘이_섞이면_열마다_제_묶음() {
+        long from1 = newClass("바반", "L2-B1", 1);
+        // seq 8(8회차)을 휴강하고 밀면 8회차가 seq 9로, 9회차부터 한 칸씩 뒤로
+        assertThat(cancelAndShift(from1, 8)).hasStatusOk();
+
+        MvcTestResult result = getOf(from1, "/matrix?fromSeq=9&toSeq=16");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<Integer>>read(result, "$.sessions[*].lesson.number"))
+                .containsExactly(8, 9, 10, 11, 12, 13, 14, 15);
+        assertThat(this.<List<Integer>>read(result, "$.sessions[*].lesson.module"))
+                .containsExactly(1, 2, 2, 2, 2, 2, 2, 2);
+        assertThat(this.<List<String>>read(result, "$.sessions[*].lesson.groupLabel"))
+                .containsExactly("겨울 1", "겨울 2", "겨울 2", "겨울 2", "겨울 2", "겨울 2", "겨울 2", "겨울 2");
+    }
+
+    @Test
+    void 시작_회차_17_반의_진도표는_모든_행이_묶음_3() {
+        long from17 = newClass("사반", "L2-B1", 17);
+
+        MvcTestResult result = getOf(from17, "/sessions");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<Integer>>read(result, "$.items[*].lesson.module")).isEqualTo(times(3, 8));
+        assertThat(this.<List<String>>read(result, "$.items[*].lesson.groupLabel"))
+                .hasSize(8)
+                .containsOnly("겨울 3");
+    }
+
+    @Test
+    void 진도표_회차마다_교재_묶음_번호와_이름() {
+        long from1 = newClass("아반", "L2-B1", 1);
+
+        MvcTestResult result = getOf(from1, "/sessions");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<Integer>>read(result, "$.items[*].lesson.module"))
+                .isEqualTo(concat(times(1, 8), times(2, 8), times(3, 8)));
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[16].lesson.groupLabel")
+                .isEqualTo("겨울 3");
+    }
+
+    @Test
+    void 휴강_후_밀기로_생긴_행도_회차의_묶음() {
+        long from1 = newClass("자반", "L2-B1", 1);
+
+        MvcTestResult result = cancelAndShift(from1, 8);
+
+        assertThat(result).hasStatusOk();
+        List<String> codes = read(result, "$.items[*].lesson.code");
+        assertThat(codes)
+                .hasSize(25)
+                .contains("L2-B1-08", atIndex(7))
+                .contains("L2-B1-08", atIndex(8))
+                .contains("L2-B1-09", atIndex(9));
+        List<Integer> modules = read(result, "$.items[*].lesson.module");
+        // seq 8(휴강 행)·seq 9(같은 회차 새 행)는 묶음 1, seq 10(9회차)부터 2 — seq로 세면 seq 9가 2가 된다
+        assertThat(modules.subList(0, 9)).containsOnly(1);
+        assertThat(modules.subList(9, 17)).containsOnly(2);
+        assertThat(modules.subList(17, 25)).containsOnly(3);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[8].lesson.groupLabel")
+                .isEqualTo("겨울 1");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[9].lesson.groupLabel")
+                .isEqualTo("겨울 2");
+    }
+
+    @Test
+    void 날짜_변경_응답에도_회차의_묶음() {
+        long from17 = newClass("차반", "L2-B1", 17);
+
+        MvcTestResult result = mvc.patch()
+                .uri("/api/v1/teacher/classes/" + from17 + "/sessions/2")
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId), AuthCookieSupport.csrf())
+                .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"scheduledDate\":\"2026-11-11\",\"shiftFollowing\":true}")
+                .exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.items[1].scheduledDate").isEqualTo("2026-11-11");
+        assertThat(this.<List<Integer>>read(result, "$.items[*].lesson.module")).isEqualTo(times(3, 8));
+        assertThat(this.<List<String>>read(result, "$.items[*].lesson.groupLabel"))
+                .hasSize(8)
+                .containsOnly("겨울 3");
+    }
+
+    @Test
+    void 보충_회차가_있는_권의_진도표() {
+        long black = newClass("카반", "K-B1", 1);
+
+        MvcTestResult result = getOf(black, "/sessions");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<String>>read(result, "$.items[*].lesson.code"))
+                .hasSize(28)
+                .contains("K-B1-S1", atIndex(6))
+                .contains("K-B1-07", atIndex(7))
+                .contains("K-B1-S4", atIndex(27));
+        List<Integer> modules = read(result, "$.items[*].lesson.module");
+        // 묶음은 회차 코드 끝 숫자가 아니라 진도표 순서 번호 기준: 보충 1(7번째)·Day 7(8번째)은 1, 9번째(Day 8)부터 2
+        assertThat(modules).startsWith(1, 1, 1, 1, 1, 1, 1, 1, 2).endsWith(4, 4, 4, 4);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[27].lesson.groupLabel")
+                .isEqualTo("새봄 4");
+    }
+
+    @Test
+    void 묶음_이름은_그_반_권의_시즌() {
+        long spring = newClass("타반", "L2-B2", 1);
+
+        MvcTestResult sessions = getOf(spring, "/sessions");
+        MvcTestResult matrix = getOf(spring, "/matrix?fromSeq=1&toSeq=8");
+
+        assertThat(sessions)
+                .bodyJson()
+                .extractingPath("$.items[0].lesson.groupLabel")
+                .isEqualTo("봄 1");
+        assertThat(matrix)
+                .bodyJson()
+                .extractingPath("$.sessions[0].lesson.groupLabel")
+                .isEqualTo("봄 1");
+    }
+
+    @Test
+    void 반_목록의_오늘_회차도_회차의_묶음() {
+        long from17 = newClass("파반", "L2-B1", 17);
+
+        MvcTestResult result = mvc.get()
+                .uri("/api/v1/teacher/classes")
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
+                .exchange();
+
+        assertThat(result).hasStatusOk();
+        String current = "$.items[?(@.id == " + from17 + ")].current";
+        // 오늘이 seq 1·17회차 — seq로 세면 1이 나온다
+        assertThat(this.<List<Integer>>read(result, current + ".seq")).containsExactly(1);
+        assertThat(this.<List<String>>read(result, current + ".lesson.code")).containsExactly("L2-B1-17");
+        assertThat(this.<List<Integer>>read(result, current + ".lesson.module")).containsExactly(3);
+        assertThat(this.<List<String>>read(result, current + ".lesson.groupLabel"))
+                .containsExactly("겨울 3");
     }
 
     private static <T> T read(MvcTestResult result, String path) {

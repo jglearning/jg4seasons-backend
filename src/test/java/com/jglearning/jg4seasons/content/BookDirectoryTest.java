@@ -55,6 +55,21 @@ class BookDirectoryTest {
     }
 
     @Test
+    void 묶음_이름은_시즌_이름과_묶음_번호() {
+        TestData data = new TestData(jdbc);
+
+        assertThat(books.summaryOf(data.bookId("L2-B1")).moduleLabel(3)).isEqualTo("겨울 3");
+        assertThat(books.summaryOf(data.bookId("K-B1")).moduleLabel(1)).isEqualTo("새봄 1");
+    }
+
+    @Test
+    void 묶음_번호가_1보다_작으면_거부() {
+        BookSummary book = books.summaryOf(new TestData(jdbc).bookId("L2-B1"));
+
+        assertThatThrownBy(() -> book.moduleLabel(0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void 권_코드로_1회차부터_24회차_id를_찾는다() {
         long bookId = new TestData(jdbc).bookId("L2-B1");
 

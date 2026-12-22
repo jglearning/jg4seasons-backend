@@ -15,7 +15,6 @@ import com.jglearning.jg4seasons.listening.api.LessonProgressSummary;
 import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse;
 import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse.MatrixCell;
 import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse.MatrixClass;
-import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse.MatrixLesson;
 import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse.MatrixSession;
 import com.jglearning.jg4seasons.teacher.web.dto.MatrixResponse.MatrixStudent;
 import com.jglearning.jg4seasons.teacher.web.dto.TeacherClassBook;
@@ -79,13 +78,11 @@ public class TeacherClassService {
                 rows.stream().map(StudentAccount::id).toList(),
                 clazz.lessons().stream().map(ClassLesson::lessonId).toList());
 
+        BookSummary book = books.summaryOf(clazz.bookId());
         List<MatrixSession> sessions = columns.stream()
                 .map(column -> new MatrixSession(
                         column.lesson().seq(),
-                        new MatrixLesson(
-                                column.summary().code(),
-                                column.summary().number(),
-                                column.summary().title()),
+                        column.lessonRef(book),
                         column.lesson().scheduledDate(),
                         column.status(),
                         column.current(),
@@ -119,7 +116,6 @@ public class TeacherClassService {
             }
             cells.put(String.valueOf(student.id()), row);
         }
-        BookSummary book = books.summaryOf(clazz.bookId());
         return new MatrixResponse(
                 new MatrixClass(
                         clazz.classId(),
@@ -147,7 +143,7 @@ public class TeacherClassService {
         BookSummary book = books.summaryOf(clazz.bookId());
         TeacherClassCurrent current = classBoard
                 .today()
-                .map(lesson -> current(scoped, lesson, statuses, studentIds))
+                .map(lesson -> current(scoped, book, lesson, statuses, studentIds))
                 .orElse(null);
         TeacherClassNext next = classBoard
                 .next()
@@ -172,6 +168,7 @@ public class TeacherClassService {
 
     private TeacherClassCurrent current(
             TeacherScope.ScopedClass scoped,
+            BookSummary book,
             ClassLesson lesson,
             Map<Long, Map<Long, LessonProgressStatus>> statuses,
             List<Long> studentIds) {
@@ -189,7 +186,7 @@ public class TeacherClassService {
         LessonSummary summary = TeacherScope.summaryOf(scope.lessonsOf(scoped), scoped.clazz(), lesson);
         return new TeacherClassCurrent(
                 lesson.seq(),
-                new TeacherLessonRef(summary.code(), summary.title()),
+                TeacherLessonRef.of(summary, book),
                 lesson.scheduledDate(),
                 completed,
                 inProgress,
