@@ -1068,6 +1068,44 @@
         "tags" : [ "auth-controller" ]
       }
     },
+    "/api/v1/content/books/{bookCode}/lessons" : {
+      "get" : {
+        "description" : "권의 회차 전부, 번호 순(블랙 28, 그 밖 24). number는 권 안 진도표 순서(보충 회차 포함)로 반 생성의 startLessonNumber에 그대로 보내는 값 — 보충 회차가 있는 권은 교재의 회차 번호와 다르다. 사용권과 무관하게 준다(새 반 만들기는 반 생성이 403으로 막음). 권 코드는 대소문자를 구분하지 않는다. 없는 권은 404 NOT_FOUND. 교사·관리자만(학생·운영자 403)",
+        "operationId" : "bookLessons",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "bookCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BookLessonListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "권의 회차 목록",
+        "tags" : [ "book-lessons-controller" ]
+      }
+    },
     "/api/v1/listening/flush" : {
       "post" : {
         "description" : "같은 세션의 같은 구간은 다시 세지 않는다(멱등). 잘못된 세그먼트는 버리고 dropped로 알린다(200). 어느 소속 반 진도표에도 없는 회차 트랙 404, 수업일 전 423 LESSON_LOCKED(소속 반이 둘이면 어느 반에서든 열렸으면 받는다), 다른 학생·트랙의 세션 id 400. CSRF는 헤더 X-CSRF 또는 바디 csrf(sendBeacon)",
@@ -3260,6 +3298,47 @@
           }
         },
         "required" : [ "code", "season" ]
+      },
+      "BookLessonItem" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string",
+            "description" : "회차 코드. 화면의 회차 번호·보충 표시는 코드 끝(07, S1)",
+            "example" : "L2-B1-07"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "권 안 진도표 순서(1~권의 회차 수, 보충 회차 포함). 반 생성의 startLessonNumber에 그대로 보내는 값",
+            "example" : 7
+          },
+          "title" : {
+            "type" : "string",
+            "example" : "Reading Day 7"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "regular", "module_review", "integrated", "supplement" ]
+          }
+        },
+        "required" : [ "code", "number", "title", "type" ]
+      },
+      "BookLessonListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BookLessonItem"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "items", "total" ]
       },
       "ClassCreateRequest" : {
         "type" : "object",
