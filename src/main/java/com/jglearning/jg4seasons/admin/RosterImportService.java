@@ -276,6 +276,11 @@ public class RosterImportService {
                 if (!validWeekdays(newClass.weekdays())) {
                     errors.add(validation(at + ".newClass.weekdays", WEEKDAYS_INVALID));
                 }
+                // 시작 회차 범위는 권마다 달라(24, 28) 권을 찾았을 때만 본다. 반 만들기와 같은 규칙·문구(ADR 0058)
+                if (lessons != null && !lessons.hasNumber(newClass.startLessonNumberOrDefault())) {
+                    errors.add(validation(
+                            at + ".newClass.startLessonNumber", ClassManagement.startLessonMessage(lessons.count())));
+                }
                 if (!activeStaff.containsAll(newClass.teacherIds())) {
                     errors.add(new RosterIssue(at + ".newClass.teacherIds", RosterIssue.NOT_FOUND, "없는 교사예요"));
                 }

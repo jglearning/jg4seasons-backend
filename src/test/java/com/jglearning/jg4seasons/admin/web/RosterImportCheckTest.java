@@ -87,6 +87,29 @@ class RosterImportCheckTest {
                 + "\",\"startDate\":\"2026-12-01\",\"weekdays\":[2,4],\"teacherIds\":" + teacherIds + "}";
     }
 
+    private String newClassFrom(String name, String bookCode, int startLessonNumber) {
+        return "{\"name\":\"" + name + "\",\"bookCode\":\"" + bookCode
+                + "\",\"startDate\":\"2026-12-01\",\"startLessonNumber\":" + startLessonNumber
+                + ",\"weekdays\":[2,4],\"teacherIds\":[]}";
+    }
+
+    @Test
+    void 새_반의_시작_회차는_반_만들기와_같은_범위() {
+        // 0: 범위 밖 / 1: 없는 권이면 시작 회차는 보지 않는다(권 오류 하나만) / 2: 마지막 회차는 통과
+        MvcTestResult result = check("[{\"newClass\":" + newClassFrom("가반", "L2-B1", 25)
+                + ",\"students\":[{\"name\":\"가학생\"}]},"
+                + "{\"newClass\":" + newClassFrom("나반", "L9-B9", 99) + ",\"students\":[{\"name\":\"나학생\"}]},"
+                + "{\"newClass\":" + newClassFrom("다반", "L2-B1", 24) + ",\"students\":[{\"name\":\"다학생\"}]}]");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.errors[*].field")
+                .asArray()
+                .containsExactly("classes[0].newClass.startLessonNumber", "classes[1].newClass.bookCode");
+        assertThat(result).bodyJson().extractingPath("$.errors[0].message").isEqualTo("시작 회차는 1~24 사이예요");
+    }
+
     private String studentsJson(String prefix, int count) {
         StringBuilder out = new StringBuilder("[");
         for (int i = 0; i < count; i++) {
