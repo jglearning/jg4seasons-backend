@@ -22,7 +22,8 @@ public record ClassCreateRequest(
 
         @Schema(
                 description = "시작 회차: 권 안 진도표 순서 번호(1~권의 회차 수, 보충 회차 포함). 진도표를 이 회차부터 만든다. 없거나 null이면 1."
-                        + " 범위 밖이면 400 VALIDATION(startLessonNumber). 만든 뒤 바꿀 수 없음",
+                        + " 범위 밖이면 400 VALIDATION(startLessonNumber, 명단 가져오기에서는"
+                        + " classes[i].newClass.startLessonNumber). 만든 뒤 바꿀 수 없음",
                 example = "1")
         @Nullable
         Integer startLessonNumber,
