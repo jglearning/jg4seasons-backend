@@ -29,6 +29,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -102,6 +103,19 @@ class ClassManagementTest {
     }
 
     @Test
+    void 시작_회차_칸은_기본_1이고_0은_거부() {
+        // 칸을 넣지 않는 insert(V26 전 코드와 같은 모양) → 기본 1
+        long classId = data.clazz(academyId, "L2-B1", "가반", "AAAA2222", "active");
+        assertThat(jdbc.queryForObject("select start_lesson_number from `class` where id = ?", Integer.class, classId))
+                .isEqualTo(1);
+
+        // MySQL CHECK 위반(3819)은 Spring이 UncategorizedSQLException으로 넘긴다 — 제약 이름으로 확인
+        assertThatThrownBy(() -> jdbc.update("update `class` set start_lesson_number = 0 where id = ?", classId))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("ck_class_start_lesson_number");
+    }
+
+    @Test
     void 반을_만들면_진도표_24행과_가입_코드가_생긴다() {
         clock.set(Instant.parse("2026-11-05T01:02:03.999Z"));
         var lessons = books.findLessons("L2-B1").orElseThrow();
@@ -111,6 +125,7 @@ class ClassManagementTest {
         assertThat(created.name()).isEqualTo("겨울 그린 A반");
         assertThat(created.bookId()).isEqualTo(lessons.bookId());
         assertThat(created.startDate()).isEqualTo(MONDAY);
+        assertThat(created.startLessonNumber()).isEqualTo(1);
         assertThat(created.weekdays()).containsExactly(1, 3);
         assertThat(created.accessCode()).matches("[A-Z2-9]{8}");
         assertThat(created.codeIssuedAt()).isEqualTo(Instant.parse("2026-11-05T01:02:03Z"));

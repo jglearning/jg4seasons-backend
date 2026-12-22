@@ -3539,6 +3539,12 @@
             "format" : "date",
             "description" : "개강일(학원 날짜)"
           },
+          "startLessonNumber" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "시작 회차: 권 안 진도표 순서 번호. 진도표 1행의 회차. 기존 반은 1",
+            "example" : 1
+          },
           "status" : {
             "type" : "string",
             "enum" : [ "active", "finished", "archived" ]
@@ -3564,7 +3570,7 @@
             }
           }
         },
-        "required" : [ "accessCode", "allowFutureLessons", "bookCode", "codeIssuedAt", "id", "level", "levelCode", "name", "season", "startDate", "status", "studentCount", "teachers", "weekdays" ]
+        "required" : [ "accessCode", "allowFutureLessons", "bookCode", "codeIssuedAt", "id", "level", "levelCode", "name", "season", "startDate", "startLessonNumber", "status", "studentCount", "teachers", "weekdays" ]
       },
       "ClassTeacher" : {
         "type" : "object",

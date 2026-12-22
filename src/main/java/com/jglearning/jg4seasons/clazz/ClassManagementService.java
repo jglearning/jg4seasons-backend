@@ -81,6 +81,7 @@ class ClassManagementService implements ClassManagement {
                 newClass.lessons().bookId(),
                 name,
                 newClass.startDate(),
+                1,
                 weekdays,
                 codeGenerator.next(accessCodes::exists),
                 issuedAt()));
@@ -189,6 +190,7 @@ class ClassManagementService implements ClassManagement {
                 clazz.getName(),
                 clazz.getBookId(),
                 clazz.getStartDate(),
+                clazz.getStartLessonNumber(),
                 clazz.getWeekdays().numbers(),
                 clazz.getAccessCode(),
                 clazz.getCodeIssuedAt(),

@@ -33,6 +33,10 @@ public class Clazz implements AcademyScoped {
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
+    /** 진도표 1행의 회차 번호(lesson.number, 1~권의 회차 수). 만든 뒤 바꾸지 않는다(ADR 0058) */
+    @Column(name = "start_lesson_number", nullable = false, columnDefinition = "tinyint")
+    private Integer startLessonNumber;
+
     /** 월~일 7자 비트 문자열(Weekdays) */
     @Column(nullable = false, columnDefinition = "varchar(7)")
     private String weekdays;
@@ -52,12 +56,13 @@ public class Clazz implements AcademyScoped {
 
     protected Clazz() {}
 
-    /** 새 활성 반. 이름·요일 검사와 코드 발급은 호출자(ClassManagementService)가 끝낸 값 */
+    /** 새 활성 반. 이름·요일·시작 회차 검사와 코드 발급은 호출자(ClassManagementService)가 끝낸 값 */
     static Clazz create(
             long academyId,
             long bookId,
             String name,
             LocalDate startDate,
+            int startLessonNumber,
             Weekdays weekdays,
             String accessCode,
             Instant codeIssuedAt) {
@@ -66,6 +71,7 @@ public class Clazz implements AcademyScoped {
         clazz.bookId = bookId;
         clazz.name = name;
         clazz.startDate = startDate;
+        clazz.startLessonNumber = startLessonNumber;
         clazz.weekdays = weekdays.bits();
         clazz.accessCode = accessCode;
         clazz.codeIssuedAt = codeIssuedAt;
@@ -110,6 +116,10 @@ public class Clazz implements AcademyScoped {
 
     public LocalDate getStartDate() {
         return startDate;
+    }
+
+    public int getStartLessonNumber() {
+        return startLessonNumber;
     }
 
     Weekdays getWeekdays() {

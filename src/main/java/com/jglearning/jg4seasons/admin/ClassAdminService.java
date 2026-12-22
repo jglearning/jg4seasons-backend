@@ -194,6 +194,7 @@ public class ClassAdminService {
                 new ClassLevel(book.levelCode(), book.levelNameKo(), book.levelColorHex()),
                 book.season(),
                 detail.startDate(),
+                detail.startLessonNumber(),
                 detail.weekdays(),
                 detail.accessCode(),
                 detail.codeIssuedAt(),

@@ -152,6 +152,7 @@ class ClassAdminTest {
         assertThat(result).bodyJson().extractingPath("$.levelCode").isEqualTo("L2");
         assertThat(result).bodyJson().extractingPath("$.season").isEqualTo("겨울");
         assertThat(result).bodyJson().extractingPath("$.startDate").isEqualTo("2026-11-09");
+        assertThat(result).bodyJson().extractingPath("$.startLessonNumber").isEqualTo(1);
         assertThat(result).bodyJson().extractingPath("$.weekdays").asArray().containsExactly(1, 3);
         assertThat(result).bodyJson().extractingPath("$.accessCode").asString().matches("[A-Z2-9]{8}");
         assertThat(result).bodyJson().extractingPath("$.codeIssuedAt").isNotNull();
@@ -189,6 +190,23 @@ class ClassAdminTest {
         assertLevel(created, "$.level");
         assertLevel(mvc.get().uri(URL + "/" + id).cookie(adminCookies()).exchange(), "$.level");
         assertLevel(mvc.get().uri(URL).cookie(adminCookies()).exchange(), "$.items[0].level");
+    }
+
+    @Test
+    void 반_응답에_시작_회차가_있다() {
+        MvcTestResult created = post(adminCookies(), URL, newClass("A반", "L2-B1", "[1]", "[]"));
+        long id = ((Number) JsonPath.read(body(created), "$.id")).longValue();
+
+        // 생성·상세·목록이 같은 모양. 시작 회차를 주지 않으면 1
+        assertThat(created).bodyJson().extractingPath("$.startLessonNumber").isEqualTo(1);
+        assertThat(mvc.get().uri(URL + "/" + id).cookie(adminCookies()).exchange())
+                .bodyJson()
+                .extractingPath("$.startLessonNumber")
+                .isEqualTo(1);
+        assertThat(mvc.get().uri(URL).cookie(adminCookies()).exchange())
+                .bodyJson()
+                .extractingPath("$.items[0].startLessonNumber")
+                .isEqualTo(1);
     }
 
     private static void assertLevel(MvcTestResult result, String path) {
