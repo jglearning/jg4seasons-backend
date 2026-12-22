@@ -10,6 +10,7 @@ import com.jglearning.jg4seasons.auth.UserRole;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.io.UnsupportedEncodingException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -162,7 +163,7 @@ class BookLessonsApiTest {
 
     @Test
     void 보안_필터가_거부하는_권_코드는_서버_오류가_아니다() {
-        // ..·인코딩한 %가 든 경로는 컨트롤러 앞(Spring Security 방화벽)에서 거부된다 — 어느 쪽이든 5xx가 아니어야 한다
+        // ..·인코딩한 %가 든 경로는 컨트롤러까지 오지 않을 수 있다(%25는 실행해 보니 400). 누가 거부하는지·본문 형식은 여기서 고정하지 않고 5xx가 아닌 것만 본다
         for (String path : List.of("/api/v1/content/books/../lessons", "/api/v1/content/books/%25/lessons")) {
             MvcTestResult result =
                     mvc.get().uri(java.net.URI.create(path)).cookie(teacher()).exchange();
@@ -188,6 +189,14 @@ class BookLessonsApiTest {
     }
 
     @Test
+    void 미리보기_학생은_403() {
+        long previewId = data.previewStudent(academyId);
+
+        assertThat(lessons(cookies.access(previewId, UserRole.PREVIEW_STUDENT, academyId), "L2-B1"))
+                .hasStatus(403);
+    }
+
+    @Test
     void 운영자는_403() {
         long operatorId = data.operator("가운영자");
 
@@ -208,5 +217,32 @@ class BookLessonsApiTest {
 
         assertThat(result).hasStatusOk();
         assertThat(result).bodyJson().extractingPath("$.total").isEqualTo(24);
+        // 대조: 같은 상태에서 새 반 만들기는 막힌다 — 준비가 "사용권 없음"을 실제로 만들었는지
+        assertLicenseInactive(createClass());
+    }
+
+    @Test
+    void 사용권이_만료된_권도_목록은_받는다() {
+        data.enforceLicenses(academyId);
+        data.license(academyId, "L2-B1", LocalDate.of(2020, 1, 1), LocalDate.of(2020, 12, 31), 10);
+
+        assertThat(lessons(teacher(), "L2-B1")).hasStatusOk();
+        assertLicenseInactive(createClass());
+    }
+
+    private MvcTestResult createClass() {
+        return mvc.post()
+                .uri("/api/v1/admin/classes")
+                .cookie(admin(), AuthCookieSupport.csrf())
+                .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"가반\",\"bookCode\":\"L2-B1\",\"startDate\":\"2026-11-09\","
+                        + "\"weekdays\":[1,3],\"teacherIds\":[]}")
+                .exchange();
+    }
+
+    private static void assertLicenseInactive(MvcTestResult result) {
+        assertThat(result).hasStatus(403);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("LICENSE_INACTIVE");
     }
 }
