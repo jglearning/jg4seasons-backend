@@ -415,9 +415,9 @@ class TeacherClassListTest {
         assertThat((Map<String, Object>) read(result, "$.items[0].current.lesson"))
                 .containsOnlyKeys("code", "title", "module", "groupLabel");
         // 교재 묶음(#177): 회차의 값이고 이름은 학생 화면과 같은 규칙
-        Map<String, Object> currentLesson = read(result, "$.items[0].current.lesson");
-        int module = (Integer.parseInt(((String) currentLesson.get("code")).substring(6)) - 1) / 8 + 1;
-        assertThat(currentLesson).containsEntry("module", module).containsEntry("groupLabel", "겨울 " + module);
+        assertThat((Map<String, Object>) read(result, "$.items[0].current.lesson"))
+                .containsEntry("module", 1)
+                .containsEntry("groupLabel", "겨울 1");
         assertThat((Map<String, Object>) read(result, "$.items[0].level"))
                 .containsOnlyKeys("code", "nameKo", "colorHex");
         assertThat((Map<String, Object>) read(result, "$.items[0].book")).containsOnlyKeys("code", "label", "season");

@@ -212,6 +212,8 @@ class StartLessonTeacherTest {
                 .containsExactly(8, 9, 10, 11, 12, 13, 14, 15);
         assertThat(this.<List<Integer>>read(result, "$.sessions[*].lesson.module"))
                 .containsExactly(1, 2, 2, 2, 2, 2, 2, 2);
+        assertThat(this.<List<String>>read(result, "$.sessions[*].lesson.groupLabel"))
+                .containsExactly("겨울 1", "겨울 2", "겨울 2", "겨울 2", "겨울 2", "겨울 2", "겨울 2", "겨울 2");
     }
 
     @Test
@@ -260,6 +262,91 @@ class StartLessonTeacherTest {
         assertThat(modules.subList(0, 9)).containsOnly(1);
         assertThat(modules.subList(9, 17)).containsOnly(2);
         assertThat(modules.subList(17, 25)).containsOnly(3);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[8].lesson.groupLabel")
+                .isEqualTo("겨울 1");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[9].lesson.groupLabel")
+                .isEqualTo("겨울 2");
+    }
+
+    @Test
+    void 날짜_변경_응답에도_회차의_묶음() {
+        long from17 = newClass("차반", "L2-B1", 17);
+
+        MvcTestResult result = mvc.patch()
+                .uri("/api/v1/teacher/classes/" + from17 + "/sessions/2")
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId), AuthCookieSupport.csrf())
+                .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"scheduledDate\":\"2026-11-11\",\"shiftFollowing\":true}")
+                .exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.items[1].scheduledDate").isEqualTo("2026-11-11");
+        assertThat(this.<List<Integer>>read(result, "$.items[*].lesson.module")).isEqualTo(times(3, 8));
+        assertThat(this.<List<String>>read(result, "$.items[*].lesson.groupLabel"))
+                .hasSize(8)
+                .containsOnly("겨울 3");
+    }
+
+    @Test
+    void 보충_회차가_있는_권의_진도표() {
+        long black = newClass("카반", "K-B1", 1);
+
+        MvcTestResult result = getOf(black, "/sessions");
+
+        assertThat(result).hasStatusOk();
+        assertThat(this.<List<String>>read(result, "$.items[*].lesson.code"))
+                .hasSize(28)
+                .contains("K-B1-S1", atIndex(6))
+                .contains("K-B1-07", atIndex(7))
+                .contains("K-B1-S4", atIndex(27));
+        List<Integer> modules = read(result, "$.items[*].lesson.module");
+        // 묶음은 회차 코드 끝 숫자가 아니라 진도표 순서 번호 기준: 보충 1(7번째)·Day 7(8번째)은 1, 9번째(Day 8)부터 2
+        assertThat(modules).startsWith(1, 1, 1, 1, 1, 1, 1, 1, 2).endsWith(4, 4, 4, 4);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.items[27].lesson.groupLabel")
+                .isEqualTo("새봄 4");
+    }
+
+    @Test
+    void 묶음_이름은_그_반_권의_시즌() {
+        long spring = newClass("타반", "L2-B2", 1);
+
+        MvcTestResult sessions = getOf(spring, "/sessions");
+        MvcTestResult matrix = getOf(spring, "/matrix?fromSeq=1&toSeq=8");
+
+        assertThat(sessions)
+                .bodyJson()
+                .extractingPath("$.items[0].lesson.groupLabel")
+                .isEqualTo("봄 1");
+        assertThat(matrix)
+                .bodyJson()
+                .extractingPath("$.sessions[0].lesson.groupLabel")
+                .isEqualTo("봄 1");
+    }
+
+    @Test
+    void 반_목록의_오늘_회차도_회차의_묶음() {
+        long from17 = newClass("파반", "L2-B1", 17);
+
+        MvcTestResult result = mvc.get()
+                .uri("/api/v1/teacher/classes")
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
+                .exchange();
+
+        assertThat(result).hasStatusOk();
+        String current = "$.items[?(@.id == " + from17 + ")].current";
+        // 오늘이 seq 1·17회차 — seq로 세면 1이 나온다
+        assertThat(this.<List<Integer>>read(result, current + ".seq")).containsExactly(1);
+        assertThat(this.<List<String>>read(result, current + ".lesson.code")).containsExactly("L2-B1-17");
+        assertThat(this.<List<Integer>>read(result, current + ".lesson.module")).containsExactly(3);
+        assertThat(this.<List<String>>read(result, current + ".lesson.groupLabel"))
+                .containsExactly("겨울 3");
     }
 
     private static <T> T read(MvcTestResult result, String path) {

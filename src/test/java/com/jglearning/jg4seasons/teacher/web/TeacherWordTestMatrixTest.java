@@ -162,11 +162,9 @@ class TeacherWordTestMatrixTest {
                 .asMap()
                 .containsOnlyKeys("code", "number", "title", "module", "groupLabel");
         // 교재 묶음(#177): 청취 매트릭스와 같은 회차 항목
-        json.extractingPath("$.sessions[0].lesson").asMap().satisfies(lesson -> {
-            int module = ((Integer) lesson.get("number") - 1) / 8 + 1;
-            assertThat(lesson.get("module")).isEqualTo(module);
-            assertThat(lesson.get("groupLabel")).isEqualTo("겨울 " + module);
-        });
+        json.extractingPath("$.sessions[0].lesson.number").isEqualTo(9);
+        json.extractingPath("$.sessions[0].lesson.module").isEqualTo(2);
+        json.extractingPath("$.sessions[0].lesson.groupLabel").isEqualTo("겨울 2");
         json.extractingPath("$.students[0]").asMap().containsOnlyKeys("id", "name", "school", "grade");
         json.extractingPath(cell(kim, 10))
                 .asMap()
