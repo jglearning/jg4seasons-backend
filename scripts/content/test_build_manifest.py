@@ -824,5 +824,100 @@ class ExtraPassagesTest(unittest.TestCase):
         self.assertFalse((self.out / "manifest" / f"{self.CODE}.json").exists())
 
 
+class PassageLabelsTest(unittest.TestCase):
+    """교재 문항 번호 표(--passage-labels, ADR 0060): 표가 준 회차는 지문 제목이 `교재 n번`"""
+
+    HEADER = "lessonCode\tno\tbookNo\n"
+
+    def setUp(self):
+        # 자료는 ExtraPassagesTest의 회차(지문 1 + 추가 폴더의 지문 2)를 그대로 쓴다
+        self.fx = ExtraPassagesTest("test_옵션이_없으면_지문은_자료_폴더_것뿐이다")
+        self.fx.setUp()
+        self.labels = Path(self.fx.tmp.name) / "labels.tsv"
+        self.code = self.fx.CODE
+
+    def tearDown(self):
+        self.fx.tearDown()
+
+    def write(self, *rows, header=None):
+        self.labels.write_text((self.HEADER if header is None else header)
+                               + "".join("\t".join(map(str, r)) + "\n" for r in rows), encoding="utf-8")
+
+    def titles(self):
+        self.fx.run_main("--extra-passages", str(self.fx.extra), "--passage-labels", str(self.labels))
+        return [p["title"] for p in self.fx.manifest()["passages"]]
+
+    def assert_lesson_fails(self, message):
+        import contextlib
+        import io
+        err = io.StringIO()
+        with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(err):
+            self.titles()
+        self.assertEqual(1, e.exception.code)
+        self.assertIn(message, err.getvalue())
+        self.assertFalse((self.fx.out / "manifest" / f"{self.code}.json").exists())
+
+    def test_표를_읽으면_회차별_지문_번호와_교재_번호(self):
+        self.write((self.code, 1, 3), (self.code, 2, 1), ("L4-B1-02", 1, 3))
+        self.assertEqual({self.code: {1: 3, 2: 1}, "L4-B1-02": {1: 3}}, bm.read_passage_labels(self.labels))
+
+    def test_표가_준_회차는_제목이_교재_번호다(self):
+        self.write((self.code, 1, 3), (self.code, 2, 1))
+        self.assertEqual(["교재 3번", "교재 1번"], self.titles())
+
+    def test_표에_없는_회차는_제목이_그대로다(self):
+        self.write(("L4-B1-02", 1, 3))
+        with self.assertRaises(SystemExit):  # 표의 회차가 자료에 없다 → 실패 목록에. 만든 회차의 제목은 그대로
+            self.titles()
+        self.assertEqual(["핵심 지문", "유형 연습 1"], [p["title"] for p in self.fx.manifest()["passages"]])
+
+    def test_표가_없으면_블루_제목_규칙도_그대로다(self):
+        errors = []
+        self.assertEqual("가짜 제목", bm.passage_title("L3-B1-01", "4번 제목 · 가짜 제목", "X", errors))
+        self.assertEqual("교재 4번", bm.passage_title("L3-B1-01", "4번 제목 · 가짜 제목", "X", errors, book_no=4))
+        self.assertEqual([], errors)
+
+    def test_회차의_지문_일부만_표에_있으면_실패(self):
+        self.write((self.code, 1, 3))
+        self.assert_lesson_fails(f"{self.code} 지문 2: 제목 표에 없다")
+
+    def test_회차에_없는_지문의_행이_있으면_실패(self):
+        self.write((self.code, 1, 3), (self.code, 2, 1), (self.code, 3, 2))
+        self.assert_lesson_fails(f"{self.code}: 제목 표에 회차에 없는 지문 [3]")
+
+    def test_교재_번호가_겹치면_실패(self):
+        self.write((self.code, 1, 3), (self.code, 2, 3))
+        self.assert_lesson_fails(f"{self.code}: 제목 표의 교재 번호가 겹친다 [3]")
+
+    def assert_table_fails(self, message):
+        with self.assertRaises(ValueError) as e:
+            bm.read_passage_labels(self.labels)
+        self.assertIn(message, str(e.exception))
+        with self.assertRaises(SystemExit) as e:  # main은 한 회차도 만들지 않는다
+            self.titles()
+        self.assertEqual(1, e.exception.code)
+        self.assertFalse((self.fx.out / "manifest" / f"{self.code}.json").exists())
+
+    def test_머리_행이_다르면_전체_실패(self):
+        self.write((self.code, 1, 3), header="code\tno\tbookNo\n")
+        self.assert_table_fails("머리 행")
+
+    def test_칸_수가_다르면_전체_실패(self):
+        self.write((self.code, 1, 3), (self.code, 2))
+        self.assert_table_fails("3행")
+
+    def test_숫자가_아니거나_범위_밖이면_전체_실패(self):
+        self.write((self.code, 1, 3), (self.code, 2, "x"))
+        self.assert_table_fails("3행")
+        self.write((self.code, 1, 0))
+        self.assert_table_fails("2행")
+        self.write((self.code, 1, 100))
+        self.assert_table_fails("2행")
+
+    def test_같은_지문이_두_번이면_전체_실패(self):
+        self.write((self.code, 1, 3), (self.code, 1, 4))
+        self.assert_table_fails("3행")
+
+
 if __name__ == "__main__":
     unittest.main()
