@@ -243,6 +243,12 @@ class TeacherLessonDetailTest {
                 .extractingPath("$.rows[0].passages[*].no")
                 .asArray()
                 .containsExactly(1, 2);
+        // 지문 제목: 화면이 지문 열을 교재 번호로 표시하는 데 쓴다(#187)
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.rows[0].passages[*].title")
+                .asArray()
+                .containsExactly("Made-up Passage 1", "Made-up Passage 2");
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.rows[0].passages[0].coverage")
