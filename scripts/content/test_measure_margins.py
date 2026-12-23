@@ -42,6 +42,22 @@ class MarginsTest(unittest.TestCase):
         _, tail = mm.margins(FULL, SENTENCE_FILE, last, TOTAL, SENTENCES)
         self.assertEqual(350, tail)
 
+    def test_마지막_문장_파일에_끝_무음이_없으면_0으로_보고_실제_시작에서_역산(self):
+        # 파일이 소리로 끝난다(끝 무음이 검출 길이보다 짧음). 끝 무음은 예상 위치를 잡는 데만 쓰므로 0으로 본다:
+        # 예상 위치 3880, 가장 가까운 말소리 시작 3980(100ms) → tail 350
+        for last in ([(0.0, 100.0)], [(0.0, 100.0), (400.0, 600.0)], []):
+            first_lead = 100 if last else 0
+            full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 3880.0 + first_lead), (4780.0, None)]
+            self.assertEqual((400, 350), mm.margins(full, SENTENCE_FILE, last, TOTAL, SENTENCES), last)
+        self.assertFalse(mm.has_end_silence([(0.0, 100.0), (400.0, 600.0)], 1000))
+        self.assertTrue(mm.has_end_silence(SENTENCE_FILE, 1000))
+
+    def test_마지막_문장_파일에_끝_무음이_없어도_예상_위치_검사는_그대로(self):
+        full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 4600.0), (4780.0, None)]
+        with self.assertRaises(ValueError) as e:
+            mm.margins(full, SENTENCE_FILE, [(0.0, 100.0)], TOTAL, SENTENCES)
+        self.assertIn("250ms", str(e.exception))
+
     def test_문장_안_쉼이_있어도_예상_위치에_가까운_시작을_고름(self):
         full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 3980.0), (4150.0, 4230.0), (4780.0, None)]
         last = [(0.0, 100.0), (800.0, None)]  # 예상 위치 4080: 3980(100ms)과 4230(150ms) 중 3980
@@ -266,6 +282,25 @@ class RunTest(unittest.TestCase):
         self.assertIn(f"audio/L2-B1-05/L2-B1-05_p1_uk_m.mp3\t{total}\t400\t{tail}", lines)
         self.assertEqual(4, sum(1 for p in self.measured if "1번 문장" in p))
         self.assertEqual(4, sum(1 for p in self.measured if "3번 문장" in p))
+
+    def test_마지막_문장_파일이_소리로_끝난_트랙도_재고_그_수를_알린다(self):
+        import contextlib
+        import io
+        sms = mm.mp3_ms(next(self.source.rglob("1번 문장 · 영어 · 미국 여자.mp3")))
+        total = mm.mp3_ms(next(self.source.rglob("1 전체 · 영어 · 미국 여자.mp3")))
+        s2, s3 = 400 + sms + 740, 400 + 2 * (sms + 740)
+        full = [(0.0, 500.0), (400.0 + sms, s2 + 100.0), (s2 + sms, s3 + 100.0), (s3 + sms - 100.0, None)]
+
+        def run(source, paths):
+            sil = {p: full if "전체" in p else SENTENCE_FILE for p in paths}
+            sil[next(p for p in paths if "3번 문장" in p and "영국 남자" in p)] = [(0.0, 100.0)]  # 끝 무음 없음
+            return sil, "ffmpeg version 9.0.2 시험", "linuxserver/ffmpeg@sha256:abc"
+        mm.run_ffmpeg = run
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, self.run_main())
+        self.assertIn("마지막 문장 파일 끝 무음을 0으로 본 트랙 1개", out.getvalue())
+        self.assertIn(f"audio/L2-B1-05/L2-B1-05_p1_uk_m.mp3\t{total}\t400\t{total - s3 - sms}", self.lines())
 
     def test_하나라도_실패하면_표를_쓰지_않고_지난_표를_지운다(self):
         self.assertEqual(0, self.run_main("--zero"))

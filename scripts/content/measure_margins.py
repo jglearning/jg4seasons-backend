@@ -10,6 +10,7 @@
 - 지문 × 목소리마다 지문 음원, 문장 1 파일, 마지막 문장 파일의 무음 구간을 ffmpeg silencedetect로 잰다(docker 필요, 실행 한 번)
   - lead = 지문 음원 첫 말소리 − 문장 1 파일 첫 말소리
   - tail = 지문 길이 − 마지막 문장 시작 − 마지막 문장 길이. 마지막 문장 시작 = 끝 무음으로 잡은 예상 위치에서 250ms 안의 말소리 시작 − 그 파일 앞 무음
+  - 마지막 문장 파일이 소리로 끝나 끝 무음을 못 찾으면 0으로 보고 예상 위치를 잡는다(그런 트랙 수를 출력)
   - lead·tail이 200~700ms 밖이거나 위치를 못 찾으면 실패
 - 실패가 하나라도 있으면 표를 쓰지 않고 종료 코드 1. 지난 표는 시작할 때 지운다(예외로 끝나도 옛 표로 manifest를 만들지 않게)
 - 무음 기록이 어긋나면(시작 없는 끝, 끝나기 전 다시 시작) 실패. 음수 시작(mp3 앞 지연)은 0으로
@@ -73,8 +74,13 @@ def _first_onset(s):
     return s[0][1] if s and s[0][0] < 1 and s[0][1] is not None else None
 
 
+def has_end_silence(s, duration_ms):
+    """마지막 무음이 파일 끝까지 이어지는가"""
+    return bool(s) and (s[-1][1] is None or s[-1][1] >= duration_ms - END_SLACK_MS)
+
+
 def _end_silence(s, duration_ms, what):
-    if not s or (s[-1][1] is not None and s[-1][1] < duration_ms - END_SLACK_MS):
+    if not has_end_silence(s, duration_ms):
         raise ValueError(f"{what} 끝 무음을 찾지 못함(길이 {duration_ms}ms, 마지막 무음 {s[-1] if s else None})")
     return duration_ms - s[-1][0]
 
@@ -100,7 +106,11 @@ def margins(full, first, last, duration_ms, sentence_ms):
     if n == 1:
         tail = duration_ms - lead - sentence_ms[0]  # 반올림한 lead로: 합이 지문 길이와 정확히 같아야 함(PassageTimings)
     else:
-        tail_end = _end_silence(full, duration_ms, "지문 음원") - _end_silence(last, sentence_ms[-1], "마지막 문장 파일")
+        # 마지막 문장 파일이 소리로 끝나면(끝 무음이 검출 길이보다 짧음) 그 끝 무음은 0으로 본다.
+        # 이 값은 예상 위치를 잡는 데만 쓰고 tail은 아래에서 실제 말소리 시작으로 다시 계산하므로, 틀린 예상은 NEAR_MS 검사가 잡는다
+        last_end = (_end_silence(last, sentence_ms[-1], "마지막 문장 파일")
+                    if has_end_silence(last, sentence_ms[-1]) else 0.0)
+        tail_end = _end_silence(full, duration_ms, "지문 음원") - last_end
         last_lead = _first_onset(last) or 0.0
         guess = starts(sentence_ms, duration_ms, lead, tail_end)[-1] + last_lead
         onsets = [e for _, e in full if e is not None]
@@ -197,7 +207,7 @@ def measure(source, tracks, failures):
         # 기록이 없는 파일을 0으로 계산하면 실패가 정상 값처럼 보인다
         failures.append(f"무음 기록 없는 파일 {len(missing)}개, 예: {missing[:3]}")
         return [], version, image, []
-    rows, errors, uncounted, no_first_lead = [], [], 0, 0
+    rows, errors, uncounted, no_first_lead, no_last_end = [], [], 0, 0, 0
     for key, full, files, where in tracks:
         duration, sentence_ms = mp3_ms(full), [mp3_ms(f) for f in files]
         first = sil[rel(files[0])]
@@ -209,6 +219,7 @@ def measure(source, tracks, failures):
         rows.append((key, duration, lead, tail))
         first_lead = _first_onset(first)
         no_first_lead += first_lead is None
+        no_last_end += len(sentence_ms) > 1 and not has_end_silence(sil[rel(files[-1])], sentence_ms[-1])
         if len(sentence_ms) > 1:
             e = onset_errors(sil[rel(full)], starts(sentence_ms, duration, lead, tail), first_lead or 0.0, duration)
             if e is None:
@@ -218,7 +229,8 @@ def measure(source, tracks, failures):
     report = []
     if rows:
         report += [_dist("lead", [r[2] for r in rows]), _dist("tail", [r[3] for r in rows]),
-                   f"문장 1 파일 앞 무음을 0으로 본 트랙 {no_first_lead}개"]
+                   f"문장 1 파일 앞 무음을 0으로 본 트랙 {no_first_lead}개",
+                   f"마지막 문장 파일 끝 무음을 0으로 본 트랙 {no_last_end}개"]
     if errors:
         late = [x for x in errors if x > 0]
         report.append(f"문장 시작 오차(문장 2~n {len(errors)}개): 늦음 > 100ms {sum(1 for x in errors if x > 100)}개 · "
