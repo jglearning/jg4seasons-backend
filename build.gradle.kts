@@ -1,6 +1,6 @@
 plugins {
 	java
-	id("org.springframework.boot") version "4.1.2"
+	id("org.springframework.boot") version "4.1.3"
 	id("io.spring.dependency-management") version "1.1.7"
 	id("com.diffplug.spotless") version "8.11.0"
 }
@@ -8,7 +8,7 @@ plugins {
 group = "com.jglearning"
 version = "0.0.1-SNAPSHOT"
 
-// Spring Boot 4.1.2가 관리하는 톰캣 11.0.27에 CVE-2026-118028(이미지 검사 CRITICAL). Boot가 11.0.29 이상을 포함하면 이 줄 삭제
+// Spring Boot 4.1.3이 관리하는 톰캣 11.0.27에 CVE-2026-118028(이미지 검사 CRITICAL). Boot가 11.0.29 이상을 포함하면 이 줄 삭제
 extra["tomcat.version"] = "11.0.29"
 
 java {
