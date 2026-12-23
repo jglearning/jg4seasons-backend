@@ -131,9 +131,13 @@ final class ScheduleEdit {
     /**
      * 수업 요일 변경(ADR 0059). 수업일이 fromDate 이후(그날 포함)인 수업 행을 지금 순서대로 새 요일에 다시 놓는다: 첫 행 = fromDate부터 가장 이른 수업일, 다음 행 = 앞
      * 행의 다음 수업일. fromDate 전 행과 휴강 행은 그대로, 휴강 날짜는 건너뜀. 같은 요일을 줘도 같은 규칙(손으로 옮긴 날짜가 요일대로 돌아감). 대상 행이 없거나 이미
-     * 그 날짜면 rows와 같은 목록. fromDate가 반 시작일 전인지는 호출자가 본다(여기는 시작일·오늘을 모른다)
+     * 그 날짜면 rows와 같은 목록. fromDate가 반 시작일(classStart) 전이면 400(날짜 변경과 같은 하한 — ADR 0049). 오늘은 모른다
      */
-    static List<Row> changeWeekdays(List<Row> rows, LocalDate fromDate, Weekdays weekdays) {
+    static List<Row> changeWeekdays(List<Row> rows, LocalDate fromDate, Weekdays weekdays, LocalDate classStart) {
+        if (fromDate.isBefore(classStart)) {
+            // 날짜 변경(4.6)과 같은 문구. 시작일은 입력값이 아니라 서버 값
+            throw ApiException.validation("fromDate", "반 시작일(" + classStart + ")보다 앞 날짜는 고를 수 없어요");
+        }
         Set<LocalDate> skipped = cancelledDates(rows);
         List<Row> out = new ArrayList<>(rows);
         LocalDate previous = fromDate.minusDays(1);
