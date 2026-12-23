@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
-/** 5.1 반 변경. 빠진 칸(null)은 바꾸지 않는다. 권·개강일·요일은 없음(새 반으로). */
+/** 5.1 반 변경. 빠진 칸(null)은 바꾸지 않는다. 권·개강일·시작 회차는 없음(새 반으로). 요일은 ClassWeekdaysRequest로(ADR 0059). */
 public record ClassUpdateRequest(
         @Schema(description = "앞뒤 공백을 뺀 1~50자") @Size(max = 200)
         String name,

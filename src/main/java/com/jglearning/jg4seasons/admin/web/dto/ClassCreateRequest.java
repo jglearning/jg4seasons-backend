@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** 5.1 반 생성. 권·개강일·시작 회차·요일은 나중에 바꿀 수 없다(새 반으로). */
+/** 5.1 반 생성. 권·개강일·시작 회차는 나중에 바꿀 수 없다(새 반으로). 요일은 수업 요일 변경으로 바꾼다(ADR 0059). */
 public record ClassCreateRequest(
         @Schema(description = "앞뒤 공백을 뺀 1~50자. 같은 학원 안에서 겹쳐도 됨") @NotNull @Size(max = 200)
         String name,
