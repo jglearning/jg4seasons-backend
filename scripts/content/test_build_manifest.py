@@ -698,8 +698,8 @@ class WordTestTsvTest(unittest.TestCase):
         self.assertEqual([], self.errors)
 
 
-class ExtraPassagesTest(unittest.TestCase):
-    """추가 지문 폴더(--extra-passages, ADR 0060): 자료 폴더 원고에 없는 지문 번호만 다른 판에서 가져온다"""
+class ExtraFixture:
+    """추가 지문 폴더 테스트의 자료(TestCase와 함께 상속): 자료 폴더에 지문 1, 추가 폴더에 지문 1·2인 회차 하나"""
 
     LEVEL, FOLDER, CODE = "4_가짜 Fake", "01회 · 시험", "L4-B1-01"
 
@@ -725,15 +725,19 @@ class ExtraPassagesTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def write_lesson(self, lesson, folders, frames, text="It flies.", code=None):
-        """folders = {지문 번호: 폴더 이름}. 지문 전체 음원 길이는 frames(판마다 다르게 줘서 어느 판 파일인지 가린다)"""
+    def write_lesson(self, lesson, folders, frames, text="It flies.", code=None, scripted=None, titles=None,
+                     speaker=""):
+        """folders = {지문 번호: 폴더 이름}. 지문 전체 음원 길이는 frames(판마다 다르게 줘서 어느 판 파일인지 가린다).
+        scripted: 원고에 넣을 지문 번호 목록(기본은 폴더가 있는 번호 그대로, 같은 번호를 두 번 줄 수 있다).
+        titles: {지문 번호: 원고 제목}(기본은 폴더 이름의 앞부분)"""
         import json
         code = code or self.CODE
         (lesson / "자료").mkdir(parents=True, exist_ok=True)
+        title = lambda no: (titles or {}).get(no) or folders.get(no, f"지문 {no}").split(" · ")[0]  # noqa: E731
         script = {"회차ID": code, "어휘": [],
-                  "지문": [{"지문ID": f"{code}-P{no}", "제목": name.split(" · ")[0],
-                           "문장": [{"번호": i, "영어": text, "화자": ""} for i in (1, 2)]}
-                          for no, name in folders.items()]}
+                  "지문": [{"지문ID": f"{code}-P{no}", "제목": title(no),
+                           "문장": [{"번호": i, "영어": text, "화자": speaker} for i in (1, 2)]}
+                          for no in (list(folders) if scripted is None else scripted)]}
         (lesson / "자료" / "음원 원고.json").write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
         for no, name in folders.items():
             for voice, voice_name in bm.VOICES.items():
@@ -743,6 +747,36 @@ class ExtraPassagesTest(unittest.TestCase):
                     mp3(lesson / name / "2_문장별" / f"{i:02d}번 문장 · 영어 · {voice_name}.mp3", frames=40)
                 if lesson == self.main_dir or no != 1:
                     self.keys[bm.passage_key(code, no, voice)] = bm.mp3_ms(full)
+
+    def run_main(self, *extra, measured_extra=None):
+        """measured_extra: 여백 표에 추가 폴더 지문(지문 2~)의 행이 있는가. 기본은 --extra-passages를 줄 때만"""
+        if measured_extra is None:
+            measured_extra = "--extra-passages" in extra
+        write_margins(self.table, [(k, d, 400, 350) for k, d in self.keys.items()
+                                   if measured_extra or "_p1_" in k])
+        bm.main([str(self.source), str(self.out), "--book-words", str(self.book), "--margins", str(self.table),
+                 *extra])
+
+    def main_fails(self, *extra, **kwargs):
+        """main이 종료 코드 1로 끝난다 → 표준 오류 글"""
+        import contextlib
+        import io
+        err = io.StringIO()
+        with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(err):
+            self.run_main(*extra, **kwargs)
+        self.assertEqual(1, e.exception.code)
+        return err.getvalue()
+
+    def manifest(self):
+        import json
+        return json.loads((self.out / "manifest" / f"{self.CODE}.json").read_text(encoding="utf-8"))
+
+    def audio(self, no):
+        return (self.out / bm.passage_key(self.CODE, no, "us_w")).read_bytes()
+
+
+class ExtraPassagesTest(ExtraFixture, unittest.TestCase):
+    """추가 지문 폴더(--extra-passages, ADR 0060): 자료 폴더 원고에 없는 지문 번호만 다른 판에서 가져온다"""
 
     def passages(self, extra_dir="기본"):
         script, code = bm.read_script(self.main_dir)
@@ -775,6 +809,8 @@ class ExtraPassagesTest(unittest.TestCase):
         self.assertIn("추가 폴더의 문장이 자료 폴더와 다르다", str(e.exception))
 
     def test_늘어나는_지문이_없으면_비교하지_않는다(self):
+        import shutil
+        shutil.rmtree(self.extra_dir / "유형 연습 1 · 가짜")  # 추가 폴더에도 지문 1뿐인 회차(지문 수가 같은 레벨)
         self.write_lesson(self.extra_dir, {1: "핵심 지문"}, frames=130, text="It flied.")
         passages, dirs = self.passages()
         self.assertEqual([f"{self.CODE}-P1"], [p["지문ID"] for p in passages])
@@ -792,17 +828,85 @@ class ExtraPassagesTest(unittest.TestCase):
             self.passages(extra_dir=self.extra / self.LEVEL / "02회 · 없음")
         self.assertIn("추가 폴더", str(e.exception))
 
-    def run_main(self, *extra):
-        write_margins(self.table, [(k, d, 400, 350) for k, d in self.keys.items()])
-        bm.main([str(self.source), str(self.out), "--book-words", str(self.book), "--margins", str(self.table),
-                 *extra])
+    def test_원고에_같은_지문이_두_번이면_회차_실패(self):
+        # 번호로 묶을 때 뒤 항목이 조용히 앞 항목을 덮지 않게
+        self.write_lesson(self.main_dir, {1: "핵심 지문"}, frames=120, scripted=[1, 1])
+        with self.assertRaises(bm.LessonError) as e:
+            self.passages(extra_dir=None)
+        self.assertIn(f"{self.CODE}: 원고에 지문 [1]이 두 번", str(e.exception))
+        self.write_lesson(self.main_dir, {1: "핵심 지문"}, frames=120)
+        self.write_lesson(self.extra_dir, {1: "핵심 지문", 2: "유형 연습 1 · 가짜"}, frames=130, scripted=[1, 2, 2])
+        with self.assertRaises(bm.LessonError) as e:
+            self.passages()
+        self.assertIn("추가 폴더 원고에 지문 [2]이 두 번", str(e.exception))
 
-    def manifest(self):
-        import json
-        return json.loads((self.out / "manifest" / f"{self.CODE}.json").read_text(encoding="utf-8"))
+    def test_함께_가진_지문은_원고_내용도_자료_폴더_것이다(self):
+        # 문장 글자는 같고 제목·화자만 다른 추가 원고: 지문 1의 어떤 칸도 추가 폴더에서 오지 않는다
+        self.write_lesson(self.extra_dir, {1: "핵심 지문", 2: "유형 연습 1 · 가짜"}, frames=130,
+                          titles={1: "다른 제목"}, speaker="A")
+        passages, _ = self.passages()
+        self.assertEqual(("핵심 지문", ""), (passages[0]["제목"], passages[0]["문장"][0]["화자"]))
+        self.assertEqual("A", passages[1]["문장"][0]["화자"])
+        self.run_main()
+        alone = self.manifest()
+        self.run_main("--extra-passages", str(self.extra))
+        both = self.manifest()
+        self.assertEqual(alone["passages"][0], both["passages"][0])
+        self.assertEqual(alone["words"], both["words"])
 
-    def audio(self, no):
-        return (self.out / bm.passage_key(self.CODE, no, "us_w")).read_bytes()
+    def test_자료_폴더에_같은_번호의_폴더가_있어도_추가_지문은_추가_폴더_음원이다(self):
+        self.write_lesson(self.main_dir, {1: "핵심 지문", 2: "유형 연습 1 · 옛"}, frames=110, scripted=[1])
+        _, dirs = self.passages()
+        self.assertEqual(self.extra_dir / "유형 연습 1 · 가짜", dirs[2])
+        self.keys = {k: v for k, v in self.keys.items() if "_p2_" not in k}
+        self.write_lesson(self.extra_dir, {1: "핵심 지문", 2: "유형 연습 1 · 가짜"}, frames=130)
+        self.run_main("--extra-passages", str(self.extra))
+        self.assertEqual(len(self.audio(2)), 417 * 130)
+
+    def test_추가_폴더에_지문_폴더가_없으면_자료_폴더의_같은_번호_폴더를_쓰지_않고_실패(self):
+        import shutil
+        self.write_lesson(self.main_dir, {1: "핵심 지문", 2: "유형 연습 1 · 옛"}, frames=110, scripted=[1])
+        shutil.rmtree(self.extra_dir / "유형 연습 1 · 가짜")
+        self.assertIn(f"{self.CODE} 지문 2: 지문 폴더 없음", self.main_fails("--extra-passages", str(self.extra)))
+        self.assertFalse((self.out / "manifest" / f"{self.CODE}.json").exists())
+
+    def test_추가_폴더에_원고에_없는_지문_폴더가_있으면_회차_실패(self):
+        # 추가 폴더의 원고가 옛 것(지문 1만)인데 새 지문 폴더가 있다 → 조용히 지문 1개로 만들지 않는다
+        self.write_lesson(self.extra_dir, {1: "핵심 지문", 2: "유형 연습 1 · 가짜"}, frames=130, scripted=[1])
+        with self.assertRaises(bm.LessonError) as e:
+            self.passages()
+        self.assertIn(f"{self.CODE}: 추가 폴더에 원고에 없는 지문 폴더 [2]", str(e.exception))
+
+    def test_같은_지문_번호의_폴더가_둘이면_실패(self):
+        (self.extra_dir / "지문2 · 또").mkdir()
+        with self.assertRaises(bm.LessonError) as e:
+            bm.passage_dirs(self.extra_dir)
+        self.assertIn("지문 2 폴더가 둘", str(e.exception))
+
+    def test_추가_지문의_원고_제목이_폴더_번호와_다르면_회차_실패(self):
+        # 원고 제목은 `유형 연습 5`인데 지문 2(폴더 `유형 연습 1`) → 다른 지문의 음원이 붙는 입력
+        self.write_lesson(self.extra_dir, {1: "핵심 지문", 2: "유형 연습 1 · 가짜"}, frames=130,
+                          titles={2: "유형 연습 5 · 가짜"})
+        with self.assertRaises(bm.LessonError) as e:
+            self.passages()
+        self.assertIn(f"{self.CODE} 지문 2: 원고 제목이 유형 연습 5", str(e.exception))
+
+    def test_추가_폴더_원고를_읽지_못하면_어느_원고인지_알린다(self):
+        path = self.extra_dir / "자료" / "음원 원고.json"
+        path.write_text("{", encoding="utf-8")
+        with self.assertRaises(bm.LessonError) as e:
+            self.passages()
+        self.assertIn(f"{self.CODE}: 추가 폴더 원고를 읽지 못함({path})", str(e.exception))
+        path.write_text('{"지문": []}', encoding="utf-8")
+        with self.assertRaises(bm.LessonError) as e:
+            self.passages()
+        self.assertIn("추가 폴더 원고를 읽지 못함", str(e.exception))
+
+    def test_만든_회차의_여백_행이_남으면_그_회차_실패(self):
+        # 여백은 --extra-passages로 쟀는데 manifest는 옵션 없이 만든다 → 지문 1개짜리 manifest를 남기지 않는다
+        err = self.main_fails(measured_extra=True)
+        self.assertIn(f"{self.CODE}: 여백 표에 이 회차의 쓰이지 않은 행 4개", err)
+        self.assertFalse((self.out / "manifest" / f"{self.CODE}.json").exists())
 
     def test_main은_지문_1은_자료_폴더_지문_2는_추가_폴더_파일로_만든다(self):
         self.run_main("--extra-passages", str(self.extra))
@@ -824,38 +928,30 @@ class ExtraPassagesTest(unittest.TestCase):
         self.assertFalse((self.out / "manifest" / f"{self.CODE}.json").exists())
 
 
-class PassageLabelsTest(unittest.TestCase):
+class PassageLabelsTest(ExtraFixture, unittest.TestCase):
     """교재 문항 번호 표(--passage-labels, ADR 0060): 표가 준 회차는 지문 제목이 `교재 n번`"""
 
     HEADER = "lessonCode\tno\tbookNo\n"
 
     def setUp(self):
-        # 자료는 ExtraPassagesTest의 회차(지문 1 + 추가 폴더의 지문 2)를 그대로 쓴다
-        self.fx = ExtraPassagesTest("test_옵션이_없으면_지문은_자료_폴더_것뿐이다")
-        self.fx.setUp()
-        self.labels = Path(self.fx.tmp.name) / "labels.tsv"
-        self.code = self.fx.CODE
-
-    def tearDown(self):
-        self.fx.tearDown()
+        super().setUp()
+        self.labels = Path(self.tmp.name) / "labels.tsv"
+        self.code = self.CODE
 
     def write(self, *rows, header=None):
         self.labels.write_text((self.HEADER if header is None else header)
                                + "".join("\t".join(map(str, r)) + "\n" for r in rows), encoding="utf-8")
 
+    def args(self):
+        return ("--extra-passages", str(self.extra), "--passage-labels", str(self.labels))
+
     def titles(self):
-        self.fx.run_main("--extra-passages", str(self.fx.extra), "--passage-labels", str(self.labels))
-        return [p["title"] for p in self.fx.manifest()["passages"]]
+        self.run_main(*self.args())
+        return [p["title"] for p in self.manifest()["passages"]]
 
     def assert_lesson_fails(self, message):
-        import contextlib
-        import io
-        err = io.StringIO()
-        with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(err):
-            self.titles()
-        self.assertEqual(1, e.exception.code)
-        self.assertIn(message, err.getvalue())
-        self.assertFalse((self.fx.out / "manifest" / f"{self.code}.json").exists())
+        self.assertIn(message, self.main_fails(*self.args()))
+        self.assertFalse((self.out / "manifest" / f"{self.code}.json").exists())
 
     def test_표를_읽으면_회차별_지문_번호와_교재_번호(self):
         self.write((self.code, 1, 3), (self.code, 2, 1), ("L4-B1-02", 1, 3))
@@ -865,11 +961,27 @@ class PassageLabelsTest(unittest.TestCase):
         self.write((self.code, 1, 3), (self.code, 2, 1))
         self.assertEqual(["교재 3번", "교재 1번"], self.titles())
 
-    def test_표에_없는_회차는_제목이_그대로다(self):
+    def test_표에_없고_지문도_늘지_않는_회차는_제목이_그대로다(self):
+        # --only 밖 회차의 행은 무시한다(전체 표를 둔 채 한 회차만 다시 만드는 실행)
         self.write(("L4-B1-02", 1, 3))
-        with self.assertRaises(SystemExit):  # 표의 회차가 자료에 없다 → 실패 목록에. 만든 회차의 제목은 그대로
-            self.titles()
-        self.assertEqual(["핵심 지문", "유형 연습 1"], [p["title"] for p in self.fx.manifest()["passages"]])
+        self.run_main("--passage-labels", str(self.labels), "--only", self.code)
+        self.assertEqual(["핵심 지문"], [p["title"] for p in self.manifest()["passages"]])
+
+    def test_표의_회차가_자료에_없으면_실패(self):
+        self.write(("L4-B1-02", 1, 3))
+        err = self.main_fails("--passage-labels", str(self.labels))
+        self.assertIn("교재 문항 번호 표 L4-B1-02: 자료에 그런 회차가 없다", err)
+
+    def test_지문을_가져온_회차가_표에_없으면_실패(self):
+        # 표에서 회차가 통째로 빠지면 그 회차만 원고 제목(`유형 연습 n`)으로 나간다 → 막는다
+        self.write(("L4-B1-02", 1, 3))
+        err = self.main_fails(*self.args(), "--only", self.code)
+        self.assertIn(f"{self.code}: 추가 폴더에서 지문을 가져왔는데 제목 표에 이 회차가 없다", err)
+        self.assertFalse((self.out / "manifest" / f"{self.code}.json").exists())
+
+    def test_행이_없는_표는_전체_실패(self):
+        self.write()
+        self.assert_table_fails("행이 없다")
 
     def test_표가_없으면_블루_제목_규칙도_그대로다(self):
         errors = []
@@ -896,7 +1008,7 @@ class PassageLabelsTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as e:  # main은 한 회차도 만들지 않는다
             self.titles()
         self.assertEqual(1, e.exception.code)
-        self.assertFalse((self.fx.out / "manifest" / f"{self.code}.json").exists())
+        self.assertFalse((self.out / "manifest" / f"{self.code}.json").exists())
 
     def test_머리_행이_다르면_전체_실패(self):
         self.write((self.code, 1, 3), header="code\tno\tbookNo\n")
