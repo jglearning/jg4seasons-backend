@@ -3,13 +3,17 @@
 
 사용법:
     python -I -X utf8 scripts/content/build_manifest.py <자료 폴더> <출력 폴더> --book-words <새 어휘책 결과물 폴더>
-        --margins <여백 표> [--word-test <단어시험 문항 TSV> ...] [--only 코드,코드]
+        --margins <여백 표> [--extra-passages <다른 판 결과물 폴더>] [--word-test <단어시험 문항 TSV> ...] [--only 코드,코드]
 
 - 자료 폴더: 레벨 폴더(1_…~5_…) 아래 회차 폴더(`NN회 · 제목`, `보충N회 · 제목`)가 있는 결과물 폴더. 지문과 회차 어휘를 읽는다
 - --book-words: 새 어휘책 판 단어 음원 결과물 폴더. 자료 폴더와 같은 {레벨}/{회차} 아래 `단어/단어 목록.txt`와 음원(이슈 #88)
 - --margins: measure_margins.py가 만든 여백 표(ADR 0046). 지문 트랙마다 leadMs·tailMs를 넣는다
   - 머리 줄이 다르거나 측정 조건 줄이 빠진 표는 회차를 하나도 만들지 않고 종료 코드 1
   - 표에 없는 트랙, 표의 길이가 지금 음원과 다른 트랙, 여백 0~1000ms 밖, 여백을 뺀 간격 0~3000ms 밖이면 그 회차만 실패
+- --extra-passages: 지문을 더 읽을 다른 판 결과물 폴더(ADR 0060). 자료 폴더 아래에 있어야 한다(아니면 종료 코드 1)
+  - 자료 폴더와 같은 {레벨}/{회차}의 원고에서, 자료 폴더 원고에 없는 지문 번호만 가져온다. 있는 번호는 자료 폴더 것 그대로
+  - 가져오는 지문이 있는 회차는 두 원고가 함께 가진 지문의 문장이 같아야 한다. 다르거나 회차ID가 다르거나 폴더·원고가 없으면 그 회차 실패
+  - 지문 폴더 `유형 연습 n · …`은 지문 n + 1(`핵심 지문`이 지문 1)
 - 출력 폴더: 저장소 밖에 둔다. 교재 원문(manifest)과 음원은 저장소에 넣지 않는다
   - manifest/{회차 코드}.json  앱의 import 실행기가 읽는다
   - audio/{회차 코드}/…        S3 키 이름 그대로(하드 링크, 안 되면 복사)
@@ -49,6 +53,7 @@ TEST_LIMITS = {"prompt": 200, "answer": 100, "hint": 50}
 TEST_SECTIONS = ("A", "B", "C", "D")
 LESSON_DIR = re.compile(r"^(?:\d{2}회|보충\d회) · (.+)$")
 CORE_PASSAGE_DIR = "핵심 지문"
+EXERCISE_PASSAGE_DIR = re.compile(r"^유형 연습 (\d+) · ")
 # 블루 원고 지문 제목 앞의 문제 번호·유형과 난이도(`4번 제목 · `, `8번 빈칸(중) · (중) `). 11/26 운영 SQL REGEXP_REPLACE와 같은 규칙(#92)
 BLUE_TITLE_PREFIX = re.compile(r"^[0-9]+번 [^·]+ · (?:[(][상중하][)] )?")
 GAP_MIN_MS, GAP_MAX_MS = 0, 3000  # import 검증과 같은 범위. 분포는 요약으로 따로 본다
@@ -149,8 +154,58 @@ def passage_dirs(lesson_dir):
         if d.is_dir() and pm:
             found[int(pm.group(1))] = d
         elif d.is_dir() and d.name == CORE_PASSAGE_DIR:
-            found[1] = d  # 지문이 하나뿐인 레벨(네이비)은 번호 없는 폴더 하나
+            found[1] = d  # 네이비: 번호 없는 폴더가 지문 1
+        elif d.is_dir() and (em := EXERCISE_PASSAGE_DIR.match(d.name)):
+            found[int(em.group(1)) + 1] = d  # 네이비 나중 판: 유형 연습 n = 지문 n + 1(원고의 지문ID 순서, ADR 0060)
     return found
+
+
+def check_extra_root(source, extra):
+    """추가 지문 폴더는 자료 폴더 아래여야 한다(여백 측정이 자료 폴더만 docker에 붙인다). 아니면 ValueError"""
+    if extra is None:
+        return
+    if not extra.is_dir():
+        raise ValueError(f"추가 지문 폴더가 없다: {extra}")
+    if source.resolve() not in extra.resolve().parents:
+        raise ValueError(f"추가 지문 폴더는 자료 폴더 아래여야 한다: {extra} (자료 폴더 {source})")
+
+
+def extra_lesson_dir(extra, lesson_dir):
+    """자료 폴더의 회차에 짝이 되는 추가 폴더의 회차({레벨}/{회차} 같은 이름). extra가 None이면 None"""
+    return None if extra is None else extra / lesson_dir.parent.name / lesson_dir.name
+
+
+def lesson_passages(lesson_dir, script, code, extra_dir=None):
+    """(지문 번호순 원고 지문 목록, {지문 번호: 지문 폴더}). 여백 측정도 같은 함수로 지문을 찾는다.
+
+    extra_dir(ADR 0060): 다른 판의 같은 회차 폴더. 자료 폴더 원고에 없는 지문 번호만 가져온다.
+    가져오는 지문이 있으면 두 원고가 함께 가진 지문의 문장(번호·영어)이 같아야 한다(다른 회차·다른 판을 잘못 짝지은 입력을 막는다).
+    """
+    number = lambda p: int(p["지문ID"].rsplit("-P", 1)[1])  # noqa: E731
+    passages = {number(p): p for p in script["지문"]}
+    dirs = passage_dirs(lesson_dir)
+    if extra_dir is not None:
+        script_path = extra_dir / "자료" / "음원 원고.json"
+        if not script_path.is_file():
+            raise LessonError(f"{code}: 추가 폴더에 원고가 없다({extra_dir})")
+        extra_script = json.loads(script_path.read_text(encoding="utf-8"))
+        if db_code(extra_script["회차ID"]) != code:
+            raise LessonError(f"{code}: 추가 폴더의 회차ID가 다르다({extra_script['회차ID']})")
+        extra_passages = {number(p): p for p in extra_script["지문"]}
+        added = sorted(set(extra_passages) - set(passages))
+        if added:
+            text = lambda p: [(s["번호"], s["영어"]) for s in p["문장"]]  # noqa: E731
+            for no in sorted(set(extra_passages) & set(passages)):
+                if text(extra_passages[no]) != text(passages[no]):
+                    raise LessonError(f"{code} 지문 {no}: 추가 폴더의 문장이 자료 폴더와 다르다")
+            extra_dirs = passage_dirs(extra_dir)
+            for no in added:
+                passages[no] = extra_passages[no]
+                if no in extra_dirs:
+                    dirs[no] = extra_dirs[no]
+                else:
+                    dirs.pop(no, None)  # 자료 폴더에 같은 번호의 폴더가 있어도 쓰지 않는다
+    return [passages[no] for no in sorted(passages)], dirs
 
 
 def sentence_files(pdir, voice_name, count, where):
@@ -231,17 +286,18 @@ def passage_track(code, no, voice, duration_ms, sentence_ms, margin):
     return track
 
 
-def build_lesson(lesson_dir, script, code, book_dir, out, gaps, link, margins, word_tests=None):
-    """margins: 여백 표 {키: (길이, lead, tail)}. 쓴 키는 표에서 꺼내 남은 행을 부르는 쪽이 셀 수 있게 한다"""
+def build_lesson(lesson_dir, script, code, book_dir, out, gaps, link, margins, word_tests=None, extra_dir=None):
+    """margins: 여백 표 {키: (길이, lead, tail)}. 쓴 키는 표에서 꺼내 남은 행을 부르는 쪽이 셀 수 있게 한다.
+    extra_dir: 추가 지문을 읽을 다른 판의 같은 회차 폴더(lesson_passages)"""
     m = LESSON_DIR.match(lesson_dir.name)
     if not m:
         raise LessonError(f"회차 폴더 이름 규칙이 아니다: {lesson_dir.name}")
     errors = []
 
-    pdirs = passage_dirs(lesson_dir)
+    script_passages, pdirs = lesson_passages(lesson_dir, script, code, extra_dir)
     passages = []
     files = []  # (원본, 키)
-    for p in sorted(script["지문"], key=lambda x: int(x["지문ID"].rsplit("-P", 1)[1])):
+    for p in script_passages:
         no = int(p["지문ID"].rsplit("-P", 1)[1])
         where = f"{code} 지문 {no}"
         pdir = pdirs.get(no)
@@ -585,9 +641,16 @@ def main(argv=None):
                         help="measure_margins.py가 만든 여백 표(ADR 0046). 표에 없는 트랙이 있는 회차는 실패")
     parser.add_argument("--word-test", type=Path, action="append", default=[],
                         help="단어시험 문항 TSV(여러 번 줄 수 있음). 행이 있는 회차만 wordTests를 넣고, 그 회차의 전체 목록이 된다")
+    parser.add_argument("--extra-passages", type=Path,
+                        help="지문을 더 읽을 다른 판 결과물 폴더(자료 폴더 아래, ADR 0060). 자료 폴더 원고에 없는 지문 번호만 가져온다")
     parser.add_argument("--only", default="", help="회차 코드(DB 코드) 쉼표 목록")
     args = parser.parse_args(argv)
     only = {c.strip() for c in args.only.split(",") if c.strip()}
+    try:
+        check_extra_root(args.source, args.extra_passages)
+    except ValueError as e:  # 여백 측정이 볼 수 없는 폴더면 회차를 하나도 만들지 않는다
+        print(f"추가 지문 폴더 오류: {e}", file=sys.stderr)
+        sys.exit(1)
     try:
         margins, conditions = read_margins(args.margins)
     except (OSError, ValueError) as e:  # 표 전체가 쓸 수 없으면 회차를 하나도 만들지 않는다
@@ -619,7 +682,7 @@ def main(argv=None):
             seen.add(code)
             book_dir = args.book_words / lesson_dir.parent.name / lesson_dir.name / "단어"
             p, f, s = build_lesson(lesson_dir, script, code, book_dir, args.out, gaps, link_or_copy, margins,
-                                   word_tests.get(code))
+                                   word_tests.get(code), extra_lesson_dir(args.extra_passages, lesson_dir))
             done, passages, files, size = done + 1, passages + p, files + f, size + s
         except Exception as e:  # 회차 하나의 오류가 다른 회차를 막지 않는다
             if only and code is None:

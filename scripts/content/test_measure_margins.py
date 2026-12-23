@@ -201,6 +201,49 @@ class RunTest(unittest.TestCase):
         self.assertEqual("audio/L2-B1-05/L2-B1-05_p1_us_w.mp3", rows[1][0])
         self.assertEqual(str(mm.mp3_ms(next((self.source).rglob("1 전체 · 영어 · 미국 여자.mp3")))), rows[1][1])
 
+    def extra_lesson(self, root):
+        """다른 판의 같은 회차: 지문 1(자료 폴더와 같은 문장) + 지문 2"""
+        lesson = root / "2_그린 Green" / "05회 · 시험"
+        (lesson / "자료").mkdir(parents=True)
+        sentences = [{"번호": i, "영어": "x", "화자": ""} for i in (1, 2, 3)]
+        script = {"회차ID": "L2-B1-05",
+                  "지문": [{"지문ID": f"L2-B1-05-P{no}", "제목": "t", "문장": sentences} for no in (1, 2)]}
+        (lesson / "자료" / "음원 원고.json").write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
+        for name in mm.VOICES.values():
+            mp3(lesson / "지문2 · 추가" / "1_지문 전체" / f"2 전체 · 영어 · {name}.mp3", frames=200)
+            for i in (1, 2, 3):
+                mp3(lesson / "지문2 · 추가" / "2_문장별" / f"{i}번 문장 · 영어 · {name}.mp3", frames=38)
+
+    def test_추가_폴더의_지문도_표에_들어간다(self):
+        extra = self.source / "나중 판"
+        self.extra_lesson(extra)
+        self.assertEqual(0, self.run_main("--zero", "--extra-passages", str(extra)))
+        keys = [line.split("\t")[0] for line in self.lines() if line.startswith("audio/")]
+        self.assertEqual(8, len(keys))
+        self.assertIn("audio/L2-B1-05/L2-B1-05_p2_uk_m.mp3", keys)
+
+    def test_추가_폴더_파일은_자료_폴더_기준_상대_경로로_측정_목록에_들어간다(self):
+        extra = self.source / "나중 판"
+        self.extra_lesson(extra)
+        sms = mm.mp3_ms(next(self.source.rglob("1번 문장 · 영어 · 미국 여자.mp3")))
+        s2, s3 = 400 + sms + 740, 400 + 2 * (sms + 740)
+        self.fake_ffmpeg([(0.0, 500.0), (400.0 + sms, s2 + 100.0), (s2 + sms, s3 + 100.0), (s3 + sms - 100.0, None)])
+        self.assertEqual(0, self.run_main("--extra-passages", str(extra)))
+        self.assertEqual(24, len(self.measured))
+        self.assertIn("나중 판/2_그린 Green/05회 · 시험/지문2 · 추가/1_지문 전체/2 전체 · 영어 · 미국 여자.mp3", self.measured)
+        self.assertIn("2_그린 Green/05회 · 시험/지문1 · 시험/1_지문 전체/1 전체 · 영어 · 미국 여자.mp3", self.measured)
+
+    def test_추가_폴더가_자료_폴더_밖이면_지난_표를_둔_채_시작_때_실패(self):
+        outside = Path(self.tmp.name) / "밖"
+        self.extra_lesson(outside)
+        self.table.parent.mkdir(parents=True)
+        self.table.write_text("지난 표", encoding="utf-8")
+        def fail(*_):
+            raise AssertionError("docker를 불렀다")
+        mm.run_ffmpeg = fail
+        self.assertEqual(1, self.run_main("--extra-passages", str(outside)))
+        self.assertEqual("지난 표", self.table.read_text(encoding="utf-8"))
+
     def test_측정_조건_줄을_모두_쓴다(self):
         self.assertEqual(0, self.run_main("--zero"))
         keys = [line[2:].split(" ", 1)[0] for line in self.lines() if line.startswith("# ")]

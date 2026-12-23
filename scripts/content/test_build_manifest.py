@@ -698,5 +698,131 @@ class WordTestTsvTest(unittest.TestCase):
         self.assertEqual([], self.errors)
 
 
+class ExtraPassagesTest(unittest.TestCase):
+    """추가 지문 폴더(--extra-passages, ADR 0060): 자료 폴더 원고에 없는 지문 번호만 다른 판에서 가져온다"""
+
+    LEVEL, FOLDER, CODE = "4_가짜 Fake", "01회 · 시험", "L4-B1-01"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.source, self.book, self.out = root / "자료", root / "새", root / "출력"
+        self.extra = self.source / "나중 판"  # 자료 폴더 아래(숫자로 시작하지 않아 레벨 폴더가 아니다)
+        self.table = root / "margins.tsv"
+        self.keys = {}
+        self.main_dir = self.source / self.LEVEL / self.FOLDER
+        self.extra_dir = self.extra / self.LEVEL / self.FOLDER
+        self.write_lesson(self.main_dir, {1: "핵심 지문"}, frames=120)
+        (self.main_dir / "단어").mkdir()
+        (self.main_dir / "단어" / "단어 목록.txt").write_text(LESSON_HEADER, encoding="utf-8-sig")
+        self.write_lesson(self.extra_dir, {1: "핵심 지문", 2: "유형 연습 1 · 가짜"}, frames=130)
+        book = self.book / self.LEVEL / self.FOLDER / "단어"
+        book.mkdir(parents=True)
+        (book / "단어 목록.txt").write_text(BOOK_HEADER + "01 | kite | 명 | 연 | 32 | A red kite. | \n",
+                                          encoding="utf-8-sig")
+        mp3(book / "01 kite · 영어 · 미국 여자.mp3")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_lesson(self, lesson, folders, frames, text="It flies.", code=None):
+        """folders = {지문 번호: 폴더 이름}. 지문 전체 음원 길이는 frames(판마다 다르게 줘서 어느 판 파일인지 가린다)"""
+        import json
+        code = code or self.CODE
+        (lesson / "자료").mkdir(parents=True, exist_ok=True)
+        script = {"회차ID": code, "어휘": [],
+                  "지문": [{"지문ID": f"{code}-P{no}", "제목": name.split(" · ")[0],
+                           "문장": [{"번호": i, "영어": text, "화자": ""} for i in (1, 2)]}
+                          for no, name in folders.items()]}
+        (lesson / "자료" / "음원 원고.json").write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
+        for no, name in folders.items():
+            for voice, voice_name in bm.VOICES.items():
+                full = mp3(lesson / name / "1_지문 전체" / f"{name.split(' · ')[0]} 전체 · 영어 · {voice_name}.mp3",
+                           frames=frames)
+                for i in (1, 2):
+                    mp3(lesson / name / "2_문장별" / f"{i:02d}번 문장 · 영어 · {voice_name}.mp3", frames=40)
+                if lesson == self.main_dir or no != 1:
+                    self.keys[bm.passage_key(code, no, voice)] = bm.mp3_ms(full)
+
+    def passages(self, extra_dir="기본"):
+        script, code = bm.read_script(self.main_dir)
+        return bm.lesson_passages(self.main_dir, script, code, self.extra_dir if extra_dir == "기본" else extra_dir)
+
+    def test_유형_연습_폴더는_번호에_1을_더한_지문이다(self):
+        lesson = Path(self.tmp.name) / "01회 · 폴더"
+        for name in (bm.CORE_PASSAGE_DIR, "유형 연습 1 · 가짜", "유형 연습 11 · 가짜"):
+            (lesson / name).mkdir(parents=True)
+        (lesson / "유형 연습 2 · 파일").write_text("x", encoding="utf-8")  # 폴더가 아니면 지문이 아니다
+        self.assertEqual({1: bm.CORE_PASSAGE_DIR, 2: "유형 연습 1 · 가짜", 12: "유형 연습 11 · 가짜"},
+                         {no: d.name for no, d in bm.passage_dirs(lesson).items()})
+
+    def test_추가_폴더가_없으면_자료_폴더만_읽는다(self):
+        passages, dirs = self.passages(extra_dir=None)
+        self.assertEqual([f"{self.CODE}-P1"], [p["지문ID"] for p in passages])
+        self.assertEqual({1: self.main_dir / "핵심 지문"}, dirs)
+
+    def test_자료_폴더에_있는_번호는_추가_폴더_것을_쓰지_않는다(self):
+        passages, dirs = self.passages()
+        self.assertEqual([f"{self.CODE}-P1", f"{self.CODE}-P2"], [p["지문ID"] for p in passages])
+        self.assertEqual(self.main_dir / "핵심 지문", dirs[1])
+        self.assertEqual(self.extra_dir / "유형 연습 1 · 가짜", dirs[2])
+
+    def test_함께_가진_지문의_문장이_다르면_회차_실패(self):
+        self.write_lesson(self.extra_dir, {1: "핵심 지문", 2: "유형 연습 1 · 가짜"}, frames=130, text="It flied.")
+        with self.assertRaises(bm.LessonError) as e:
+            self.passages()
+        self.assertIn(f"{self.CODE} 지문 1", str(e.exception))
+        self.assertIn("추가 폴더의 문장이 자료 폴더와 다르다", str(e.exception))
+
+    def test_늘어나는_지문이_없으면_비교하지_않는다(self):
+        self.write_lesson(self.extra_dir, {1: "핵심 지문"}, frames=130, text="It flied.")
+        passages, dirs = self.passages()
+        self.assertEqual([f"{self.CODE}-P1"], [p["지문ID"] for p in passages])
+        self.assertEqual("It flies.", passages[0]["문장"][0]["영어"])
+        self.assertEqual({1: self.main_dir / "핵심 지문"}, dirs)
+
+    def test_추가_폴더의_회차ID가_다르면_실패(self):
+        self.write_lesson(self.extra_dir, {1: "핵심 지문", 2: "유형 연습 1 · 가짜"}, frames=130, code="L4-B1-02")
+        with self.assertRaises(bm.LessonError) as e:
+            self.passages()
+        self.assertIn("회차ID", str(e.exception))
+
+    def test_추가_폴더가_없으면_실패(self):
+        with self.assertRaises(bm.LessonError) as e:
+            self.passages(extra_dir=self.extra / self.LEVEL / "02회 · 없음")
+        self.assertIn("추가 폴더", str(e.exception))
+
+    def run_main(self, *extra):
+        write_margins(self.table, [(k, d, 400, 350) for k, d in self.keys.items()])
+        bm.main([str(self.source), str(self.out), "--book-words", str(self.book), "--margins", str(self.table),
+                 *extra])
+
+    def manifest(self):
+        import json
+        return json.loads((self.out / "manifest" / f"{self.CODE}.json").read_text(encoding="utf-8"))
+
+    def audio(self, no):
+        return (self.out / bm.passage_key(self.CODE, no, "us_w")).read_bytes()
+
+    def test_main은_지문_1은_자료_폴더_지문_2는_추가_폴더_파일로_만든다(self):
+        self.run_main("--extra-passages", str(self.extra))
+        self.assertEqual([1, 2], [p["no"] for p in self.manifest()["passages"]])
+        self.assertEqual(len(self.audio(1)), 417 * 120)  # 자료 폴더의 지문 전체 음원
+        self.assertEqual(len(self.audio(2)), 417 * 130)  # 추가 폴더의 지문 전체 음원
+        self.assertEqual(4, len(self.manifest()["passages"][1]["tracks"]))
+
+    def test_옵션이_없으면_지문은_자료_폴더_것뿐이다(self):
+        self.run_main()
+        self.assertEqual([1], [p["no"] for p in self.manifest()["passages"]])
+
+    def test_추가_폴더가_자료_폴더_밖이면_한_회차도_만들지_않는다(self):
+        outside = Path(self.tmp.name) / "밖"
+        outside.mkdir()
+        with self.assertRaises(SystemExit) as e:
+            self.run_main("--extra-passages", str(outside))
+        self.assertEqual(1, e.exception.code)
+        self.assertFalse((self.out / "manifest" / f"{self.CODE}.json").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

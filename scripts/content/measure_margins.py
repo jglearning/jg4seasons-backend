@@ -3,8 +3,10 @@
 
 사용법:
     python -I -X utf8 scripts/content/measure_margins.py <자료 폴더> <여백 표 경로> [--only 코드,코드] [--zero]
+        [--extra-passages <다른 판 결과물 폴더>]
 
 - 자료 폴더: build_manifest.py와 같은 폴더. 같은 함수로 회차·지문·문장 파일을 찾는다
+- --extra-passages: build_manifest.py에 줄 값과 같게(ADR 0060). 자료 폴더 아래가 아니면 표를 건드리지 않고 종료 코드 1
 - 지문 × 목소리마다 지문 음원, 문장 1 파일, 마지막 문장 파일의 무음 구간을 ffmpeg silencedetect로 잰다(docker 필요, 실행 한 번)
   - lead = 지문 음원 첫 말소리 − 문장 1 파일 첫 말소리
   - tail = 지문 길이 − 마지막 문장 시작 − 마지막 문장 길이. 마지막 문장 시작 = 끝 무음으로 잡은 예상 위치에서 250ms 안의 말소리 시작 − 그 파일 앞 무음
@@ -26,8 +28,9 @@ from pathlib import Path
 
 # python -I는 스크립트 폴더를 sys.path에 넣지 않는다
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_manifest import (LESSON_DIR, MARGIN_CONDITION_KEYS, MARGIN_HEADER, VOICES, find_lessons,  # noqa: E402
-                            mp3_ms, one_file, passage_dirs, passage_key, read_script, sentence_files)
+from build_manifest import (LESSON_DIR, MARGIN_CONDITION_KEYS, MARGIN_HEADER, VOICES, check_extra_root,  # noqa: E402
+                            extra_lesson_dir, find_lessons, lesson_passages, mp3_ms, one_file, passage_key,
+                            read_script, sentence_files)
 
 IMAGE = "linuxserver/ffmpeg:9.0.2-cli-ls89"  # 12/5 측정에 쓴 이미지(digest 822d04f0…)
 NOISE_DB, MIN_SILENCE_S = -40, 0.05
@@ -150,8 +153,8 @@ def run_ffmpeg(source, paths):
         return parse_silences((work / "silence.txt").read_text(encoding="utf-8")), version, f"{IMAGE}@{digest}"
 
 
-def find_tracks(source, only, failures):
-    """[(키, 지문 음원, 문장 파일들, 위치)]. 찾기 실패는 failures에"""
+def find_tracks(source, only, failures, extra=None):
+    """[(키, 지문 음원, 문장 파일들, 위치)]. 찾기 실패는 failures에. extra: 추가 지문 폴더(build_manifest와 같은 지문 집합)"""
     tracks, seen = [], set()
     for lesson_dir in find_lessons(source):
         label = f"{lesson_dir.parent.name}/{lesson_dir.name}"
@@ -162,8 +165,8 @@ def find_tracks(source, only, failures):
             if only and code not in only:
                 continue
             seen.add(code)
-            pdirs = passage_dirs(lesson_dir)
-            for p in script["지문"]:
+            passages, pdirs = lesson_passages(lesson_dir, script, code, extra_lesson_dir(extra, lesson_dir))
+            for p in passages:
                 no = int(p["지문ID"].rsplit("-P", 1)[1])
                 where = f"{code} 지문 {no}"
                 if no not in pdirs:
@@ -240,12 +243,20 @@ def main(argv=None):
     parser.add_argument("table", type=Path)
     parser.add_argument("--only", default="", help="회차 코드(DB 코드) 쉼표 목록")
     parser.add_argument("--zero", action="store_true", help="측정 없이 모든 트랙 여백 0(되돌리기용)")
+    parser.add_argument("--extra-passages", type=Path,
+                        help="지문을 더 읽을 다른 판 결과물 폴더(자료 폴더 아래, ADR 0060). build_manifest.py에 준 값과 같게")
     args = parser.parse_args(argv)
     only = {c.strip() for c in args.only.split(",") if c.strip()}
+    try:
+        # 잘못 준 인자는 표를 건드리기 전에 끝낸다. 자료 폴더 밖 파일은 docker에 붙지 않아 잴 수 없다
+        check_extra_root(args.source, args.extra_passages)
+    except ValueError as e:
+        print(f"추가 지문 폴더 오류: {e}", file=sys.stderr)
+        return 1
     # 먼저 지운다: 측정이 예외(docker 꺼짐·깨진 mp3)로 끝나도 지난 표로 manifest를 만들지 않게
     args.table.unlink(missing_ok=True)
     failures = []
-    tracks = find_tracks(args.source, only, failures)
+    tracks = find_tracks(args.source, only, failures, args.extra_passages)
     measured_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # 표에 남기는 기록. 계산에는 쓰지 않음
     if not tracks:
         failures.append("트랙이 0개다(자료 폴더·--only 확인)")
