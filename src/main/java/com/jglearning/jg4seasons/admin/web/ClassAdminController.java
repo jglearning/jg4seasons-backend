@@ -7,6 +7,7 @@ import com.jglearning.jg4seasons.admin.web.dto.ClassListResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassOptionsResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassUpdateRequest;
+import com.jglearning.jg4seasons.admin.web.dto.ClassWeekdaysRequest;
 import com.jglearning.jg4seasons.infra.security.Principals;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -84,13 +86,27 @@ public class ClassAdminController {
 
     @Operation(
             summary = "반 변경",
-            description = "빠진 칸은 그대로. 권·개강일·요일은 바꿀 수 없음(새 반으로). active가 아니면 그 반 가입 코드로 입장할 수 없음."
+            description = "빠진 칸은 그대로. 권·개강일·시작 회차는 바꿀 수 없음(새 반으로), 요일은 수업 요일 변경으로. active가 아니면 그 반 가입 코드로 입장할 수 없음."
                     + " teacherIds는 전체 교체. 다른 학원 반·교사는 404, 교사는 담당 아닌 반도 404. 교사가 자기를 빼면 그 뒤 그 반은 404. X-CSRF 필요")
     @PatchMapping("/{id}")
     @RolesAllowed("TEACHER")
     public ClassResponse updateClass(
             @AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody ClassUpdateRequest request) {
         return service.update(Principals.academyId(jwt), Principals.userId(jwt), id, request);
+    }
+
+    @Operation(
+            summary = "수업 요일 변경",
+            description = "요일을 바꾸고, 수업일이 fromDate 이후(그날 포함)인 수업 행을 진도표 순서대로 새 요일에 다시 놓는다(첫 행 = fromDate부터 가장 이른 새 요일)."
+                    + " fromDate 전 행과 휴강 행은 그대로이고 휴강 날짜는 건너뜀, seq는 날짜 순으로 다시 매김. 같은 요일을 보내도 같은 규칙으로 다시 놓는다(행마다 옮긴 날짜는"
+                    + " 요일대로 돌아감). 응답은 반 변경과 같은 모양. 400 VALIDATION(요일이 비었거나 1~7 밖·겹침, fromDate 없음·반 시작일 전), 403"
+                    + " LICENSE_INACTIVE(그 권 사용 기간 밖), 다른 학원 반은 404, 교사는 담당 아닌 반도 404 — 모두 아무것도 바꾸지 않음. 감사 로그에 남는다(바뀐"
+                    + " 것이 없으면 남지 않음). X-CSRF 필요")
+    @PutMapping("/{id}/weekdays")
+    @RolesAllowed("TEACHER")
+    public ClassResponse changeWeekdays(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody ClassWeekdaysRequest request) {
+        return service.changeWeekdays(Principals.academyId(jwt), Principals.userId(jwt), id, request);
     }
 
     @Operation(

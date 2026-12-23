@@ -10,6 +10,7 @@ import com.jglearning.jg4seasons.admin.web.dto.ClassResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassResponse.ClassLevel;
 import com.jglearning.jg4seasons.admin.web.dto.ClassResponse.ClassTeacher;
 import com.jglearning.jg4seasons.admin.web.dto.ClassUpdateRequest;
+import com.jglearning.jg4seasons.admin.web.dto.ClassWeekdaysRequest;
 import com.jglearning.jg4seasons.auth.api.AccountStatus;
 import com.jglearning.jg4seasons.auth.api.StaffAccount;
 import com.jglearning.jg4seasons.auth.api.StaffAccounts;
@@ -146,6 +147,16 @@ public class ClassAdminService {
                         Optional.ofNullable(request.allowFutureLessons())),
                 scope.auditActor());
         teacherIds.ifPresent(ids -> classTeachers.replaceTeachersOf(academyId, classId, ids, scope.auditActor()));
+        return toResponse(academyId, changed, staffNames(academyId));
+    }
+
+    /** 수업 요일 변경(ADR 0059). 범위 확인(다른 학원·담당 아닌 반 404) 뒤 규칙·잠금·감사는 clazz가 한다 */
+    public ClassResponse changeWeekdays(long academyId, long actorId, long classId, ClassWeekdaysRequest request) {
+        academies.lockForAdminWrite(academyId);
+        ManageScope scope = scopes.of(academyId, actorId);
+        scope.requireClass(classId);
+        ClassDetail changed =
+                classes.changeWeekdays(academyId, classId, request.weekdays(), request.fromDate(), scope.auditActor());
         return toResponse(academyId, changed, staffNames(academyId));
     }
 

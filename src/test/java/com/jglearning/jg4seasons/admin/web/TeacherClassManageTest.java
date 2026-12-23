@@ -136,6 +136,57 @@ class TeacherClassManageTest {
         assertThat(audits(otherClass, "CODE_REGENERATE")).isEmpty();
     }
 
+    // 수업 요일 변경(ADR 0059). data.clazz = 화·목(0101000), 개강 2026-11-01
+
+    @Test
+    void 담당_반_요일_변경은_200_CLASS_WEEKDAYS_CHANGE_role_teacher_담당_아닌_반은_404이고_그대로() {
+        String body = "{\"weekdays\":[3,5],\"fromDate\":\"2026-11-03\"}";
+
+        assertThat(put(URL + "/" + taughtClass + "/weekdays", body)).hasStatusOk();
+        assertThat(put(URL + "/" + otherClass + "/weekdays", body)).hasStatus(404);
+
+        assertThat(weekdaysOf(taughtClass)).isEqualTo("0010100");
+        assertThat(weekdaysOf(otherClass)).isEqualTo("0101000");
+        List<Map<String, Object>> rows = audits(taughtClass, "CLASS_WEEKDAYS_CHANGE");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0)).containsEntry("actor_id", teacherId);
+        assertThat(detail(rows.get(0), "$.role")).isEqualTo("teacher");
+        assertThat(detail(rows.get(0), "$.fromDate")).isEqualTo("2026-11-03");
+        assertThat(audits(otherClass, "CLASS_WEEKDAYS_CHANGE")).isEmpty();
+    }
+
+    @Test
+    void 다른_학원_반_요일_변경은_404_요일과_감사가_그대로() {
+        long elsewhere = data.academy("다른 학원");
+        long foreign = data.clazz(elsewhere, "L2-B1", "다른 학원 반", TestData.uniqueAccessCode(), "active");
+
+        assertThat(put(URL + "/" + foreign + "/weekdays", "{\"weekdays\":[3,5],\"fromDate\":\"2026-11-03\"}"))
+                .hasStatus(404);
+
+        assertThat(weekdaysOf(foreign)).isEqualTo("0101000");
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from audit_log where academy_id in (?, ?)",
+                        Integer.class,
+                        academyId,
+                        elsewhere))
+                .isZero();
+    }
+
+    private MvcTestResult put(String uri, String body) {
+        return mvc.put()
+                .uri(uri)
+                .cookie(teacherCookies())
+                .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
+    }
+
+    private String weekdaysOf(long classId) {
+        entityManager.flush();
+        return jdbc.queryForObject("select weekdays from `class` where id = ?", String.class, classId);
+    }
+
     @Test
     void 다른_학원_반_가입_코드_재발급은_404_코드와_감사가_그대로() {
         long elsewhere = data.academy("다른 학원");

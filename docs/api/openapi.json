@@ -155,7 +155,7 @@
         "tags" : [ "class-admin-controller" ]
       },
       "patch" : {
-        "description" : "빠진 칸은 그대로. 권·개강일·요일은 바꿀 수 없음(새 반으로). active가 아니면 그 반 가입 코드로 입장할 수 없음. teacherIds는 전체 교체. 다른 학원 반·교사는 404, 교사는 담당 아닌 반도 404. 교사가 자기를 빼면 그 뒤 그 반은 404. X-CSRF 필요",
+        "description" : "빠진 칸은 그대로. 권·개강일·시작 회차는 바꿀 수 없음(새 반으로), 요일은 수업 요일 변경으로. active가 아니면 그 반 가입 코드로 입장할 수 없음. teacherIds는 전체 교체. 다른 학원 반·교사는 404, 교사는 담당 아닌 반도 404. 교사가 자기를 빼면 그 뒤 그 반은 404. X-CSRF 필요",
         "operationId" : "updateClass",
         "parameters" : [ {
           "in" : "path",
@@ -413,6 +413,55 @@
         },
         "summary" : "개인 코드 여러 명 재발급",
         "tags" : [ "student-admin-controller" ]
+      }
+    },
+    "/api/v1/admin/classes/{id}/weekdays" : {
+      "put" : {
+        "description" : "요일을 바꾸고, 수업일이 fromDate 이후(그날 포함)인 수업 행을 진도표 순서대로 새 요일에 다시 놓는다(첫 행 = fromDate부터 가장 이른 새 요일). fromDate 전 행과 휴강 행은 그대로이고 휴강 날짜는 건너뜀, seq는 날짜 순으로 다시 매김. 같은 요일을 보내도 같은 규칙으로 다시 놓는다(행마다 옮긴 날짜는 요일대로 돌아감). 응답은 반 변경과 같은 모양. 400 VALIDATION(요일이 비었거나 1~7 밖·겹침, fromDate 없음·반 시작일 전), 403 LICENSE_INACTIVE(그 권 사용 기간 밖), 다른 학원 반은 404, 교사는 담당 아닌 반도 404 — 모두 아무것도 바꾸지 않음. 감사 로그에 남는다(바뀐 것이 없으면 남지 않음). X-CSRF 필요",
+        "operationId" : "changeWeekdays",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ClassWeekdaysRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClassResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "수업 요일 변경",
+        "tags" : [ "class-admin-controller" ]
       }
     },
     "/api/v1/admin/dashboard" : {
@@ -3699,6 +3748,27 @@
             }
           }
         }
+      },
+      "ClassWeekdaysRequest" : {
+        "type" : "object",
+        "properties" : {
+          "fromDate" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "기준 날짜(학원 달력). 수업일이 이 날짜 이후(그날 포함)인 수업 행을 진도표 순서대로 새 요일에 다시 놓는다 — 첫 행은 이 날짜부터 가장 이른 새 요일. 이 날짜 전 행은 그대로. 반 시작일보다 앞이면 400",
+            "example" : "2026-11-11"
+          },
+          "weekdays" : {
+            "type" : "array",
+            "description" : "새 수업 요일 전체. 1(월)~7(일), 1개 이상, 겹치면 400. 지금과 같은 요일을 보내도 된다",
+            "example" : [ 3, 5 ],
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          }
+        },
+        "required" : [ "fromDate", "weekdays" ]
       },
       "CodeVerifyRequest" : {
         "type" : "object",
