@@ -680,20 +680,23 @@ class FlushTest {
         detail.extractingPath("$.completion.status").isEqualTo("completed");
         detail.extractingPath("$.completion.passagesDone").isEqualTo(2);
         detail.extractingPath("$.completion.passagesTotal").isEqualTo(3);
-        assertThat(mvc.get()
+        var home = assertThat(mvc.get()
                         .uri("/api/v1/student/home")
                         .cookie(cookies.studentAccess(studentId, academyId))
                         .exchange())
-                .bodyJson()
-                .extractingPath("$.today.progress.status")
-                .isEqualTo("completed");
-        assertThat(mvc.get()
+                .bodyJson();
+        home.extractingPath("$.today.progress.status").isEqualTo("completed");
+        home.extractingPath("$.today.progress.passagesDone").isEqualTo(2);
+        home.extractingPath("$.today.progress.passagesTotal").isEqualTo(3);
+        String cell = "$.cells['" + studentId + "']['L2-B1-05']";
+        var matrix = assertThat(mvc.get()
                         .uri("/api/v1/teacher/classes/" + classId + "/matrix")
                         .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
                         .exchange())
-                .bodyJson()
-                .extractingPath("$.cells['" + studentId + "']['L2-B1-05'].status")
-                .isEqualTo("completed");
+                .bodyJson();
+        matrix.extractingPath(cell + ".status").isEqualTo("completed");
+        matrix.extractingPath(cell + ".requiredDone").isEqualTo(2);
+        matrix.extractingPath(cell + ".requiredTotal").isEqualTo(3);
 
         // 새 지문을 조금 들어 회차를 다시 평가해도 완료는 유지, 완료 시각은 처음 값
         MvcTestResult result = flush(body(newSession(), added.get("p3:us_w"), seg(0, 1000)));

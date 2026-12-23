@@ -403,7 +403,15 @@ class LessonImporterTest {
                         "select no from passage where lesson_id = ? order by no", Integer.class, lessonId()))
                 .containsExactly(1, 2);
         assertThat(rowIds()).containsAll(before).hasSizeGreaterThan(before.size());
-        assertThat(trackCount("passage", "p2:us_w")).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from track where lesson_id = ? and variant like 'p2:%'",
+                        Integer.class, lessonId()))
+                .isEqualTo(4);
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from sentence_timing st join track t on t.id = st.track_id"
+                                + " where t.lesson_id = ? and t.variant like 'p2:%'",
+                        Integer.class, lessonId()))
+                .isEqualTo(4);
         assertThat(jdbc.queryForObject("select passage_count from lesson where id = ?", Integer.class, lessonId()))
                 .isEqualTo(2);
         assertThat(jdbc.queryForObject(
