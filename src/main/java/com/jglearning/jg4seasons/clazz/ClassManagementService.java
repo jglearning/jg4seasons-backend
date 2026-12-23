@@ -9,6 +9,7 @@ import com.jglearning.jg4seasons.clazz.api.NewClass;
 import com.jglearning.jg4seasons.clazz.persistence.AccessCodeLookup;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore.NewSessionRow;
+import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore.SessionWrite;
 import com.jglearning.jg4seasons.content.api.BookLessons;
 import com.jglearning.jg4seasons.infra.audit.AuditAction;
 import com.jglearning.jg4seasons.infra.audit.AuditActor;
@@ -23,6 +24,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -151,6 +153,52 @@ class ClassManagementService implements ClassManagement {
                     AuditTarget.CLASS,
                     classId,
                     Map.of("from", before.value(), "to", clazz.getStatus().value(), "role", actor.role()));
+        }
+        return toDetail(clazz);
+    }
+
+    @Override
+    public ClassDetail changeWeekdays(
+            long academyId, long classId, List<Integer> weekdays, LocalDate fromDate, AuditActor actor) {
+        Objects.requireNonNull(fromDate, "fromDate");
+        Weekdays changed = Weekdays.fromNumbers(weekdays);
+        Clazz clazz = lockClass(academyId, classId);
+        // 진도표 편집(4.6·4.7)과 같은 사용권 확인(ADR 0031)
+        license.requirePreparation(academyId, clazz.getBookId(), today(academyId));
+        if (fromDate.isBefore(clazz.getStartDate())) {
+            // 4.6과 같은 문구. 시작일은 입력값이 아니라 서버 값
+            throw ApiException.validation("fromDate", "반 시작일(" + clazz.getStartDate() + ")보다 앞 날짜는 고를 수 없어요");
+        }
+        // 잠금 읽기: 이 트랜잭션이 범위 확인 때 시작한 스냅숏이 아니라, 그사이 커밋된 진도표 편집까지 본다
+        List<ScheduleEdit.Row> rows = sessions.findByClassForUpdate(clazz.getId()).stream()
+                .map(row ->
+                        new ScheduleEdit.Row(row.id(), row.lessonId(), row.scheduledDate(), row.status(), row.note()))
+                .toList();
+        List<ScheduleEdit.Row> result = ScheduleEdit.changeWeekdays(rows, fromDate, changed);
+        boolean scheduleChanged = !result.equals(rows);
+        if (scheduleChanged) {
+            sessions.replace(
+                    clazz.getId(),
+                    result.stream()
+                            .map(row ->
+                                    new SessionWrite(row.id(), row.lessonId(), row.date(), row.status(), row.note()))
+                            .toList());
+        }
+        // 요일을 바꾸는 길은 학원 잠금 뒤에 시작하는 이 메서드뿐이라, 엔티티의 요일이 지금 값이다
+        List<Integer> before = clazz.getWeekdays().numbers();
+        clazz.changeWeekdays(changed);
+        if (scheduleChanged || !before.equals(changed.numbers())) {
+            auditLogger.record(
+                    academyId,
+                    actor.userId(),
+                    AuditAction.CLASS_WEEKDAYS_CHANGE,
+                    AuditTarget.CLASS,
+                    classId,
+                    Map.of(
+                            "from", before,
+                            "to", changed.numbers(),
+                            "fromDate", fromDate.toString(),
+                            "role", actor.role()));
         }
         return toDetail(clazz);
     }
