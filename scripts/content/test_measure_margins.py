@@ -42,6 +42,21 @@ class MarginsTest(unittest.TestCase):
         _, tail = mm.margins(FULL, SENTENCE_FILE, last, TOTAL, SENTENCES)
         self.assertEqual(350, tail)
 
+    def test_마지막_문장_파일에_끝_무음이_없으면_0으로_보고_실제_시작에서_역산(self):
+        # 파일이 소리로 끝난다(끝 무음이 검출 길이보다 짧음). 끝 무음은 예상 위치를 잡는 데만 쓰므로 0으로 본다:
+        # 예상 위치 3880, 가장 가까운 말소리 시작 3980(100ms) → tail 350
+        # 무음이 하나도 잡히지 않은 파일은 여기까지 오지 않는다(main이 "무음 기록 없는 파일"로 먼저 실패 — RunTest)
+        for last in ([(0.0, 100.0)], [(0.0, 100.0), (400.0, 600.0)]):
+            self.assertEqual((400, 350), mm.margins(FULL, SENTENCE_FILE, last, TOTAL, SENTENCES), last)
+        self.assertFalse(mm.has_end_silence([(0.0, 100.0), (400.0, 600.0)], 1000))
+        self.assertTrue(mm.has_end_silence(SENTENCE_FILE, 1000))
+
+    def test_마지막_문장_파일에_끝_무음이_없어도_예상_위치_검사는_그대로(self):
+        full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 4600.0), (4780.0, None)]
+        with self.assertRaises(ValueError) as e:
+            mm.margins(full, SENTENCE_FILE, [(0.0, 100.0)], TOTAL, SENTENCES)
+        self.assertIn("250ms", str(e.exception))
+
     def test_문장_안_쉼이_있어도_예상_위치에_가까운_시작을_고름(self):
         full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 3980.0), (4150.0, 4230.0), (4780.0, None)]
         last = [(0.0, 100.0), (800.0, None)]  # 예상 위치 4080: 3980(100ms)과 4230(150ms) 중 3980
@@ -201,6 +216,49 @@ class RunTest(unittest.TestCase):
         self.assertEqual("audio/L2-B1-05/L2-B1-05_p1_us_w.mp3", rows[1][0])
         self.assertEqual(str(mm.mp3_ms(next((self.source).rglob("1 전체 · 영어 · 미국 여자.mp3")))), rows[1][1])
 
+    def extra_lesson(self, root):
+        """다른 판의 같은 회차: 지문 1(자료 폴더와 같은 문장) + 지문 2"""
+        lesson = root / "2_그린 Green" / "05회 · 시험"
+        (lesson / "자료").mkdir(parents=True)
+        sentences = [{"번호": i, "영어": "x", "화자": ""} for i in (1, 2, 3)]
+        script = {"회차ID": "L2-B1-05",
+                  "지문": [{"지문ID": f"L2-B1-05-P{no}", "제목": "t", "문장": sentences} for no in (1, 2)]}
+        (lesson / "자료" / "음원 원고.json").write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
+        for name in mm.VOICES.values():
+            mp3(lesson / "지문2 · 추가" / "1_지문 전체" / f"2 전체 · 영어 · {name}.mp3", frames=200)
+            for i in (1, 2, 3):
+                mp3(lesson / "지문2 · 추가" / "2_문장별" / f"{i}번 문장 · 영어 · {name}.mp3", frames=38)
+
+    def test_추가_폴더의_지문도_표에_들어간다(self):
+        extra = self.source / "나중 판"
+        self.extra_lesson(extra)
+        self.assertEqual(0, self.run_main("--zero", "--extra-passages", str(extra)))
+        keys = [line.split("\t")[0] for line in self.lines() if line.startswith("audio/")]
+        self.assertEqual(8, len(keys))
+        self.assertIn("audio/L2-B1-05/L2-B1-05_p2_uk_m.mp3", keys)
+
+    def test_추가_폴더_파일은_자료_폴더_기준_상대_경로로_측정_목록에_들어간다(self):
+        extra = self.source / "나중 판"
+        self.extra_lesson(extra)
+        sms = mm.mp3_ms(next(self.source.rglob("1번 문장 · 영어 · 미국 여자.mp3")))
+        s2, s3 = 400 + sms + 740, 400 + 2 * (sms + 740)
+        self.fake_ffmpeg([(0.0, 500.0), (400.0 + sms, s2 + 100.0), (s2 + sms, s3 + 100.0), (s3 + sms - 100.0, None)])
+        self.assertEqual(0, self.run_main("--extra-passages", str(extra)))
+        self.assertEqual(24, len(self.measured))
+        self.assertIn("나중 판/2_그린 Green/05회 · 시험/지문2 · 추가/1_지문 전체/2 전체 · 영어 · 미국 여자.mp3", self.measured)
+        self.assertIn("2_그린 Green/05회 · 시험/지문1 · 시험/1_지문 전체/1 전체 · 영어 · 미국 여자.mp3", self.measured)
+
+    def test_추가_폴더가_자료_폴더_밖이면_지난_표를_둔_채_시작_때_실패(self):
+        outside = Path(self.tmp.name) / "밖"
+        self.extra_lesson(outside)
+        self.table.parent.mkdir(parents=True)
+        self.table.write_text("지난 표", encoding="utf-8")
+        def fail(*_):
+            raise AssertionError("docker를 불렀다")
+        mm.run_ffmpeg = fail
+        self.assertEqual(1, self.run_main("--extra-passages", str(outside)))
+        self.assertEqual("지난 표", self.table.read_text(encoding="utf-8"))
+
     def test_측정_조건_줄을_모두_쓴다(self):
         self.assertEqual(0, self.run_main("--zero"))
         keys = [line[2:].split(" ", 1)[0] for line in self.lines() if line.startswith("# ")]
@@ -223,6 +281,25 @@ class RunTest(unittest.TestCase):
         self.assertIn(f"audio/L2-B1-05/L2-B1-05_p1_uk_m.mp3\t{total}\t400\t{tail}", lines)
         self.assertEqual(4, sum(1 for p in self.measured if "1번 문장" in p))
         self.assertEqual(4, sum(1 for p in self.measured if "3번 문장" in p))
+
+    def test_마지막_문장_파일이_소리로_끝난_트랙도_재고_그_수를_알린다(self):
+        import contextlib
+        import io
+        sms = mm.mp3_ms(next(self.source.rglob("1번 문장 · 영어 · 미국 여자.mp3")))
+        total = mm.mp3_ms(next(self.source.rglob("1 전체 · 영어 · 미국 여자.mp3")))
+        s2, s3 = 400 + sms + 740, 400 + 2 * (sms + 740)
+        full = [(0.0, 500.0), (400.0 + sms, s2 + 100.0), (s2 + sms, s3 + 100.0), (s3 + sms - 100.0, None)]
+
+        def run(source, paths):
+            sil = {p: full if "전체" in p else SENTENCE_FILE for p in paths}
+            sil[next(p for p in paths if "3번 문장" in p and "영국 남자" in p)] = [(0.0, 100.0)]  # 끝 무음 없음
+            return sil, "ffmpeg version 9.0.2 시험", "linuxserver/ffmpeg@sha256:abc"
+        mm.run_ffmpeg = run
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, self.run_main())
+        self.assertIn("마지막 문장 파일 끝 무음을 0으로 본 트랙 1개", out.getvalue())
+        self.assertIn(f"audio/L2-B1-05/L2-B1-05_p1_uk_m.mp3\t{total}\t400\t{total - s3 - sms}", self.lines())
 
     def test_하나라도_실패하면_표를_쓰지_않고_지난_표를_지운다(self):
         self.assertEqual(0, self.run_main("--zero"))
@@ -263,6 +340,31 @@ class RunTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.run_main()
         self.assertFalse(self.table.exists())
+
+    def test_마지막_문장_파일에_무음이_하나도_없으면_0으로_보지_않고_실패(self):
+        def run(source, paths):
+            sil = {p: [(0.0, 500.0), (4780.0, None)] if "전체" in p else SENTENCE_FILE for p in paths}
+            sil[next(p for p in paths if "3번 문장" in p and "영국 남자" in p)] = []
+            return sil, "ffmpeg version 시험", "x@sha256:abc"
+        mm.run_ffmpeg = run
+        self.assertEqual(1, self.run_main())
+        self.assertFalse(self.table.exists())
+
+    def test_자료_폴더는_상대_경로_추가_폴더는_절대_경로여도_잰다(self):
+        import os
+        extra = self.source / "나중 판"
+        self.extra_lesson(extra)
+        sms = mm.mp3_ms(next(self.source.rglob("1번 문장 · 영어 · 미국 여자.mp3")))
+        s2, s3 = 400 + sms + 740, 400 + 2 * (sms + 740)
+        self.fake_ffmpeg([(0.0, 500.0), (400.0 + sms, s2 + 100.0), (s2 + sms, s3 + 100.0), (s3 + sms - 100.0, None)])
+        before = os.getcwd()
+        os.chdir(self.source.parent)
+        try:
+            code = mm.main([self.source.name, str(self.table), "--extra-passages", str(extra.resolve())])
+        finally:
+            os.chdir(before)
+        self.assertEqual(0, code)
+        self.assertEqual(24, len(self.measured))
 
     def test_무음_기록이_빠진_파일이_있으면_실패(self):
         def run(source, paths):
