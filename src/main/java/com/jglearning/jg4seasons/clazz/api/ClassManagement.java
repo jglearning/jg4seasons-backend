@@ -1,6 +1,7 @@
 package com.jglearning.jg4seasons.clazz.api;
 
 import com.jglearning.jg4seasons.infra.audit.AuditActor;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,6 +39,16 @@ public interface ClassManagement {
      * 상태가 실제로 바뀌면 감사 CLASS_STATUS_CHANGE(ADR 0056). 학원 잠금 안에서 부른다
      */
     ClassDetail change(long academyId, long classId, ClassChange change, AuditActor actor);
+
+    /**
+     * 수업 요일을 바꾸고 진도표를 다시 놓는다(ADR 0059). 반 행 잠금 → 진도표 잠금 읽기 → 수업일이 fromDate 이후(그날 포함)인 수업 행을 진도표 순서대로 새 요일에(휴강 행은
+     * 그대로, 그 날짜는 건너뜀, seq 다시 매김) → 요일 저장, 한 트랜잭션. 같은 요일을 줘도 같은 규칙으로 다시 놓는다. weekdays는 1(월)~7(일) — 잘못되면 400
+     * VALIDATION(weekdays), 그 권이 시작 전·기간 안이 아니면 403 LICENSE_INACTIVE(ADR 0031), fromDate가 개강일 전이면 400
+     * VALIDATION(fromDate) — 모두 아무것도 바꾸지 않는다. 요일 값이나 진도표가 실제로 바뀌면 감사 CLASS_WEEKDAYS_CHANGE(from·to·fromDate·role).
+     * 반 상태는 보지 않는다(진도표 편집과 같음). 학원 잠금 안에서 부른다
+     */
+    ClassDetail changeWeekdays(
+            long academyId, long classId, List<Integer> weekdays, LocalDate fromDate, AuditActor actor);
 
     /** 새 가입 코드와 발급 시각. 이미 입장한 학생의 로그인은 그대로 둔다(옛 코드로 새 입장만 막힘) */
     ClassDetail regenerateAccessCode(long academyId, long classId);

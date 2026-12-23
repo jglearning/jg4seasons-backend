@@ -33,5 +33,10 @@ public enum AuditAction {
     /** 반 담당 교사 변경(ADR 0056, 대상 = 반, detail에 교사 id added·removed 오름차순과 role). 바뀐 반마다 한 건, 바뀐 것이 없으면 기록 안 함 */
     CLASS_TEACHERS_CHANGE,
     /** 반 상태 변경(ADR 0056, 대상 = 반, detail에 from·to(active·finished·archived)와 role). 같은 값이면 기록 안 함 */
-    CLASS_STATUS_CHANGE
+    CLASS_STATUS_CHANGE,
+    /**
+     * 반 수업 요일 변경(ADR 0059, 대상 = 반, detail에 from·to(요일 숫자 1(월)~7(일) 오름차순)·fromDate(기준 날짜 YYYY-MM-DD)·moved(날짜가 달라진 진도표 행 수, 0이면
+     * 요일 값만 바뀜)·role). 요일 값도 진도표도 그대로면 기록 안 함
+     */
+    CLASS_WEEKDAYS_CHANGE
 }

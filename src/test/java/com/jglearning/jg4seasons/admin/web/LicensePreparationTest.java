@@ -212,6 +212,38 @@ class LicensePreparationTest {
         assertThat(cancel(2)).hasStatusOk();
     }
 
+    // 수업 요일 변경(ADR 0059). 반은 화·목(0101000), 개강 2026-11-01
+
+    @Test
+    void 만료_뒤_요일_변경은_403이고_요일과_진도표는_그대로() {
+        expired();
+        String before = scheduleSnapshot();
+
+        // 기준 날짜도 개강일 전(400 대상) — 사용 기간 확인이 먼저라 403
+        assertInactive(send(
+                HttpMethod.PUT,
+                admin(),
+                "/api/v1/admin/classes/" + classId + "/weekdays",
+                "{\"weekdays\":[3,5],\"fromDate\":\"2026-10-31\"}"));
+        assertThat(scheduleSnapshot()).isEqualTo(before);
+        assertThat(jdbc.queryForObject("select weekdays from `class` where id = ?", String.class, classId))
+                .isEqualTo("0101000");
+    }
+
+    @Test
+    void 시작_전이면_요일을_바꿀_수_있다() {
+        beforeStart();
+
+        assertThat(send(
+                        HttpMethod.PUT,
+                        admin(),
+                        "/api/v1/admin/classes/" + classId + "/weekdays",
+                        "{\"weekdays\":[3,5],\"fromDate\":\"2026-11-01\"}"))
+                .hasStatusOk();
+        assertThat(jdbc.queryForObject("select weekdays from `class` where id = ?", String.class, classId))
+                .isEqualTo("0010100");
+    }
+
     @Test
     void 만료_뒤에도_진도표를_본다() {
         expired();

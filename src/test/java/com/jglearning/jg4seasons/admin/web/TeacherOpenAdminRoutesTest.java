@@ -31,6 +31,7 @@ class TeacherOpenAdminRoutesTest {
             "GET /api/v1/admin/classes/{id}",
             "PATCH /api/v1/admin/classes/{id}",
             "POST /api/v1/admin/classes/{id}/access-code/regenerate",
+            "PUT /api/v1/admin/classes/{id}/weekdays",
             "GET /api/v1/admin/teachers/options",
             "GET /api/v1/admin/classes/{id}/students",
             "POST /api/v1/admin/classes/{id}/students",

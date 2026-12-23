@@ -12,7 +12,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 
-/** 반(class 테이블). 권·개강일·요일은 만들 때만 정한다(바꾸면 진도표와 어긋남 — 새 반으로). */
+/** 반(class 테이블). 권·개강일·시작 회차는 만들 때만 정한다(새 반으로). 요일은 진도표 재배치와 함께만 바꾼다(ADR 0059). */
 @Entity
 @Table(name = "`class`")
 public class Clazz implements AcademyScoped {
@@ -90,6 +90,11 @@ public class Clazz implements AcademyScoped {
 
     void allowFutureLessons(boolean allow) {
         this.allowFutureLessons = allow;
+    }
+
+    /** 진도표 재배치와 같은 트랜잭션에서만 부른다(ClassManagementService.changeWeekdays, ADR 0059) */
+    void changeWeekdays(Weekdays weekdays) {
+        this.weekdays = weekdays.bits();
     }
 
     void reissueAccessCode(String accessCode, Instant issuedAt) {

@@ -9,6 +9,7 @@ import com.jglearning.jg4seasons.clazz.api.NewClass;
 import com.jglearning.jg4seasons.clazz.persistence.AccessCodeLookup;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore;
 import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore.NewSessionRow;
+import com.jglearning.jg4seasons.clazz.persistence.ClassSessionStore.SessionWrite;
 import com.jglearning.jg4seasons.content.api.BookLessons;
 import com.jglearning.jg4seasons.infra.audit.AuditAction;
 import com.jglearning.jg4seasons.infra.audit.AuditActor;
@@ -21,8 +22,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -156,10 +159,68 @@ class ClassManagementService implements ClassManagement {
     }
 
     @Override
+    public ClassDetail changeWeekdays(
+            long academyId, long classId, List<Integer> weekdays, LocalDate fromDate, AuditActor actor) {
+        Objects.requireNonNull(fromDate, "fromDate");
+        Weekdays changed = Weekdays.fromNumbers(weekdays);
+        Clazz clazz = lockClass(academyId, classId);
+        // 지금 요일은 잠금 읽기로: 잠금 조회는 먼저 읽힌 엔티티를 새로 고치지 않는다. 엔티티 값과 다르면 학원 잠금 전에 반을 읽은 호출자 —
+        // 그대로 가면 엔티티 값과 같은 요일을 보냈을 때 요일 저장이 빠지고 진도표만 바뀌므로 중단한다
+        List<Integer> before = Weekdays.fromLockedBits(classes.findWeekdaysForUpdate(academyId, classId), classId)
+                .numbers();
+        if (!before.equals(clazz.getWeekdays().numbers())) {
+            throw new IllegalStateException("반을 잠그기 전에 읽은 요일이 지금 값과 다르다(학원 잠금 뒤에 불러야 한다): class " + classId);
+        }
+        // 진도표 편집(4.6·4.7)과 같은 사용권 확인(ADR 0031)
+        license.requirePreparation(academyId, clazz.getBookId(), today(academyId));
+        // 잠금 읽기: 이 트랜잭션이 범위 확인 때 시작한 스냅숏이 아니라, 그사이 커밋된 진도표 편집까지 본다
+        List<ScheduleEdit.Row> rows = sessions.findByClassForUpdate(clazz.getId()).stream()
+                .map(row ->
+                        new ScheduleEdit.Row(row.id(), row.lessonId(), row.scheduledDate(), row.status(), row.note()))
+                .toList();
+        // fromDate가 반 시작일 전이면 여기서 400(쓰기 전)
+        List<ScheduleEdit.Row> result = ScheduleEdit.changeWeekdays(rows, fromDate, changed, clazz.getStartDate());
+        boolean scheduleChanged = !result.equals(rows);
+        if (scheduleChanged) {
+            sessions.replace(
+                    clazz.getId(),
+                    result.stream()
+                            .map(row ->
+                                    new SessionWrite(row.id(), row.lessonId(), row.date(), row.status(), row.note()))
+                            .toList());
+        }
+        clazz.changeWeekdays(changed);
+        if (scheduleChanged || !before.equals(changed.numbers())) {
+            auditLogger.record(
+                    academyId,
+                    actor.userId(),
+                    AuditAction.CLASS_WEEKDAYS_CHANGE,
+                    AuditTarget.CLASS,
+                    classId,
+                    Map.of(
+                            "from", before,
+                            "to", changed.numbers(),
+                            "fromDate", fromDate.toString(),
+                            "moved", movedCount(rows, result),
+                            "role", actor.role()));
+        }
+        return toDetail(clazz);
+    }
+
+    @Override
     public ClassDetail regenerateAccessCode(long academyId, long classId) {
         Clazz clazz = lockClass(academyId, classId);
         clazz.reissueAccessCode(codeGenerator.next(accessCodes::exists), issuedAt());
         return toDetail(clazz);
+    }
+
+    /** 재배치로 날짜가 달라진 행 수(행 id로 짝지음). 요일만 바뀌고 진도표는 그대로인 건을 감사에서 구분한다 */
+    private static int movedCount(List<ScheduleEdit.Row> before, List<ScheduleEdit.Row> after) {
+        Map<Long, LocalDate> dates = new HashMap<>();
+        before.forEach(row -> dates.put(row.id(), row.date()));
+        return (int) after.stream()
+                .filter(row -> !row.date().equals(dates.get(row.id())))
+                .count();
     }
 
     private Clazz lockClass(long academyId, long classId) {

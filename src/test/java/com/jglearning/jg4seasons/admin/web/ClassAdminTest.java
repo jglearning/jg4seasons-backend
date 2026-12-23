@@ -13,6 +13,7 @@ import com.jglearning.jg4seasons.auth.token.SessionTtl;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.io.UnsupportedEncodingException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -546,5 +547,123 @@ class ClassAdminTest {
         assertThat(patch(adminCookies(), classId, "{\"teacherIds\":[" + teacherId + "," + newcomer + "]}"))
                 .as("새로 넣는 비활성 교사는 404")
                 .hasStatus(404);
+    }
+
+    // 수업 요일 변경(ADR 0059). createClass = 월·수 반, 개강 2026-11-09(월)
+
+    private MvcTestResult putWeekdays(Cookie[] as, long id, String body) {
+        return mvc.put()
+                .uri(URL + "/" + id + "/weekdays")
+                .cookie(as)
+                .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
+    }
+
+    private String weekdaysOf(long classId) {
+        entityManager.flush();
+        return jdbc.queryForObject("select weekdays from `class` where id = ?", String.class, classId);
+    }
+
+    private List<String> datesOf(long classId, int limit) {
+        return sessionsOf(classId).stream()
+                .limit(limit)
+                .map(row -> row.get("scheduled_date").toString())
+                .toList();
+    }
+
+    @Test
+    void 요일_변경은_200과_새_요일이고_기준_날짜_이후_진도표가_다시_놓인다() {
+        long classId = createClass("A반");
+
+        MvcTestResult result = putWeekdays(adminCookies(), classId, "{\"weekdays\":[5,3],\"fromDate\":\"2026-11-11\"}");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.id").asNumber().isEqualTo((int) classId);
+        assertThat(result).bodyJson().extractingPath("$.weekdays").asArray().containsExactly(3, 5);
+        assertThat(result).bodyJson().extractingPath("$.name").isEqualTo("A반");
+        assertThat(weekdaysOf(classId)).isEqualTo("0010100");
+        assertThat(sessionsOf(classId)).hasSize(24);
+        assertThat(datesOf(classId, 5))
+                .containsExactly("2026-11-09", "2026-11-11", "2026-11-13", "2026-11-18", "2026-11-20");
+    }
+
+    @Test
+    void 요일_변경_본문이_잘못되면_400이고_그대로() {
+        long classId = createClass("A반");
+        List<String> before = datesOf(classId, 24);
+
+        // 본문 → 오류가 가리키는 칸
+        Map<String, String> bad = new LinkedHashMap<>();
+        bad.put("{\"weekdays\":[3,5]}", "fromDate");
+        bad.put("{\"weekdays\":[3,5],\"fromDate\":null}", "fromDate");
+        bad.put("{\"fromDate\":\"2026-11-11\"}", "weekdays");
+        bad.put("{\"weekdays\":[],\"fromDate\":\"2026-11-11\"}", "weekdays");
+        bad.put("{\"weekdays\":[3,null],\"fromDate\":\"2026-11-11\"}", "weekdays[1]");
+        bad.put("{\"weekdays\":[0],\"fromDate\":\"2026-11-11\"}", "weekdays");
+        bad.put("{\"weekdays\":[3,3],\"fromDate\":\"2026-11-11\"}", "weekdays");
+        bad.put("{\"weekdays\":[\"3\"],\"fromDate\":\"2026-11-11\"}", "weekdays[0]");
+        bad.put("{\"weekdays\":[3,5],\"fromDate\":\"11/11\"}", "fromDate");
+        bad.put("{\"weekdays\":[3,5],\"fromDate\":\"2026-11-08\"}", "fromDate");
+        bad.put("{\"weekdays\":[3,5],\"fromDate\":\"2026-11-11\",\"startDate\":\"2026-11-11\"}", "startDate");
+        for (Map.Entry<String, String> entry : bad.entrySet()) {
+            String body = entry.getKey();
+            MvcTestResult result = putWeekdays(adminCookies(), classId, body);
+
+            assertThat(result).as(body).hasStatus(400);
+            assertThat(result).as(body).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");
+            assertThat(result)
+                    .as(body)
+                    .bodyJson()
+                    .extractingPath("$.errors[0].field")
+                    .isEqualTo(entry.getValue());
+        }
+
+        assertThat(weekdaysOf(classId)).isEqualTo("1010000");
+        assertThat(datesOf(classId, 24)).isEqualTo(before);
+    }
+
+    @Test
+    void 요일_변경의_기준_날짜_오류는_칸_이름과_함께() {
+        long classId = createClass("A반");
+
+        assertThat(putWeekdays(adminCookies(), classId, "{\"weekdays\":[3,5]}"))
+                .bodyJson()
+                .extractingPath("$.errors[0].field")
+                .isEqualTo("fromDate");
+        assertThat(putWeekdays(adminCookies(), classId, "{\"weekdays\":[3,5],\"fromDate\":\"2026-11-08\"}"))
+                .as("개강일 전")
+                .bodyJson()
+                .extractingPath("$.errors[0].field")
+                .isEqualTo("fromDate");
+    }
+
+    @Test
+    void 다른_학원_반의_요일_변경은_404이고_그대로() {
+        long otherAdmin = data.staff(otherAcademy, "남의 관리자", "admin");
+        Cookie[] other = {cookies.access(otherAdmin, UserRole.ADMIN, otherAcademy), AuthCookieSupport.csrf()};
+        long classId = createClass("A반");
+        List<String> before = datesOf(classId, 24);
+
+        assertThat(putWeekdays(other, classId, "{\"weekdays\":[3,5],\"fromDate\":\"2026-11-11\"}"))
+                .hasStatus(404);
+
+        assertThat(weekdaysOf(classId)).isEqualTo("1010000");
+        assertThat(datesOf(classId, 24)).isEqualTo(before);
+    }
+
+    @Test
+    void 요일_변경은_X_CSRF가_없으면_403() {
+        long classId = createClass("A반");
+
+        assertThat(mvc.put()
+                        .uri(URL + "/" + classId + "/weekdays")
+                        .cookie(adminCookies())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"weekdays\":[3,5],\"fromDate\":\"2026-11-11\"}")
+                        .exchange())
+                .hasStatus(403);
+        assertThat(weekdaysOf(classId)).isEqualTo("1010000");
     }
 }
