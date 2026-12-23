@@ -45,10 +45,9 @@ class MarginsTest(unittest.TestCase):
     def test_마지막_문장_파일에_끝_무음이_없으면_0으로_보고_실제_시작에서_역산(self):
         # 파일이 소리로 끝난다(끝 무음이 검출 길이보다 짧음). 끝 무음은 예상 위치를 잡는 데만 쓰므로 0으로 본다:
         # 예상 위치 3880, 가장 가까운 말소리 시작 3980(100ms) → tail 350
-        for last in ([(0.0, 100.0)], [(0.0, 100.0), (400.0, 600.0)], []):
-            first_lead = 100 if last else 0
-            full = [(0.0, 500.0), (1300.0, 2240.0), (3040.0, 3880.0 + first_lead), (4780.0, None)]
-            self.assertEqual((400, 350), mm.margins(full, SENTENCE_FILE, last, TOTAL, SENTENCES), last)
+        # 무음이 하나도 잡히지 않은 파일은 여기까지 오지 않는다(main이 "무음 기록 없는 파일"로 먼저 실패 — RunTest)
+        for last in ([(0.0, 100.0)], [(0.0, 100.0), (400.0, 600.0)]):
+            self.assertEqual((400, 350), mm.margins(FULL, SENTENCE_FILE, last, TOTAL, SENTENCES), last)
         self.assertFalse(mm.has_end_silence([(0.0, 100.0), (400.0, 600.0)], 1000))
         self.assertTrue(mm.has_end_silence(SENTENCE_FILE, 1000))
 
@@ -341,6 +340,31 @@ class RunTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.run_main()
         self.assertFalse(self.table.exists())
+
+    def test_마지막_문장_파일에_무음이_하나도_없으면_0으로_보지_않고_실패(self):
+        def run(source, paths):
+            sil = {p: [(0.0, 500.0), (4780.0, None)] if "전체" in p else SENTENCE_FILE for p in paths}
+            sil[next(p for p in paths if "3번 문장" in p and "영국 남자" in p)] = []
+            return sil, "ffmpeg version 시험", "x@sha256:abc"
+        mm.run_ffmpeg = run
+        self.assertEqual(1, self.run_main())
+        self.assertFalse(self.table.exists())
+
+    def test_자료_폴더는_상대_경로_추가_폴더는_절대_경로여도_잰다(self):
+        import os
+        extra = self.source / "나중 판"
+        self.extra_lesson(extra)
+        sms = mm.mp3_ms(next(self.source.rglob("1번 문장 · 영어 · 미국 여자.mp3")))
+        s2, s3 = 400 + sms + 740, 400 + 2 * (sms + 740)
+        self.fake_ffmpeg([(0.0, 500.0), (400.0 + sms, s2 + 100.0), (s2 + sms, s3 + 100.0), (s3 + sms - 100.0, None)])
+        before = os.getcwd()
+        os.chdir(self.source.parent)
+        try:
+            code = mm.main([self.source.name, str(self.table), "--extra-passages", str(extra.resolve())])
+        finally:
+            os.chdir(before)
+        self.assertEqual(0, code)
+        self.assertEqual(24, len(self.measured))
 
     def test_무음_기록이_빠진_파일이_있으면_실패(self):
         def run(source, paths):

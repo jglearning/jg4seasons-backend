@@ -265,6 +265,10 @@ def main(argv=None):
     except ValueError as e:
         print(f"추가 지문 폴더 오류: {e}", file=sys.stderr)
         return 1
+    # 측정 목록은 자료 폴더 기준 상대 경로: 한쪽만 상대 경로로 받아도 계산되게 둘 다 절대 경로로
+    args.source = args.source.resolve()
+    if args.extra_passages is not None:
+        args.extra_passages = args.extra_passages.resolve()
     # 먼저 지운다: 측정이 예외(docker 꺼짐·깨진 mp3)로 끝나도 지난 표로 manifest를 만들지 않게
     args.table.unlink(missing_ok=True)
     failures = []
