@@ -13,6 +13,7 @@ import com.jglearning.jg4seasons.auth.token.SessionTtl;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.io.UnsupportedEncodingException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -593,22 +594,30 @@ class ClassAdminTest {
         long classId = createClass("A반");
         List<String> before = datesOf(classId, 24);
 
-        for (String body : List.of(
-                "{\"weekdays\":[3,5]}",
-                "{\"weekdays\":[3,5],\"fromDate\":null}",
-                "{\"fromDate\":\"2026-11-11\"}",
-                "{\"weekdays\":[],\"fromDate\":\"2026-11-11\"}",
-                "{\"weekdays\":[3,null],\"fromDate\":\"2026-11-11\"}",
-                "{\"weekdays\":[0],\"fromDate\":\"2026-11-11\"}",
-                "{\"weekdays\":[3,3],\"fromDate\":\"2026-11-11\"}",
-                "{\"weekdays\":[\"3\"],\"fromDate\":\"2026-11-11\"}",
-                "{\"weekdays\":[3,5],\"fromDate\":\"11/11\"}",
-                "{\"weekdays\":[3,5],\"fromDate\":\"2026-11-08\"}",
-                "{\"weekdays\":[3,5],\"fromDate\":\"2026-11-11\",\"startDate\":\"2026-11-11\"}")) {
+        // 본문 → 오류가 가리키는 칸
+        Map<String, String> bad = new LinkedHashMap<>();
+        bad.put("{\"weekdays\":[3,5]}", "fromDate");
+        bad.put("{\"weekdays\":[3,5],\"fromDate\":null}", "fromDate");
+        bad.put("{\"fromDate\":\"2026-11-11\"}", "weekdays");
+        bad.put("{\"weekdays\":[],\"fromDate\":\"2026-11-11\"}", "weekdays");
+        bad.put("{\"weekdays\":[3,null],\"fromDate\":\"2026-11-11\"}", "weekdays[1]");
+        bad.put("{\"weekdays\":[0],\"fromDate\":\"2026-11-11\"}", "weekdays");
+        bad.put("{\"weekdays\":[3,3],\"fromDate\":\"2026-11-11\"}", "weekdays");
+        bad.put("{\"weekdays\":[\"3\"],\"fromDate\":\"2026-11-11\"}", "weekdays[0]");
+        bad.put("{\"weekdays\":[3,5],\"fromDate\":\"11/11\"}", "fromDate");
+        bad.put("{\"weekdays\":[3,5],\"fromDate\":\"2026-11-08\"}", "fromDate");
+        bad.put("{\"weekdays\":[3,5],\"fromDate\":\"2026-11-11\",\"startDate\":\"2026-11-11\"}", "startDate");
+        for (Map.Entry<String, String> entry : bad.entrySet()) {
+            String body = entry.getKey();
             MvcTestResult result = putWeekdays(adminCookies(), classId, body);
 
             assertThat(result).as(body).hasStatus(400);
             assertThat(result).as(body).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION");
+            assertThat(result)
+                    .as(body)
+                    .bodyJson()
+                    .extractingPath("$.errors[0].field")
+                    .isEqualTo(entry.getValue());
         }
 
         assertThat(weekdaysOf(classId)).isEqualTo("1010000");

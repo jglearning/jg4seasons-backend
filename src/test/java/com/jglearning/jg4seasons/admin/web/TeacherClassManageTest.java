@@ -156,6 +156,15 @@ class TeacherClassManageTest {
     }
 
     @Test
+    void 끝난_담당_반도_요일_변경은_200() {
+        // 반 상태는 보지 않는다(진도표 편집과 같음, ADR 0059)
+        assertThat(put(URL + "/" + finishedClass + "/weekdays", "{\"weekdays\":[3,5],\"fromDate\":\"2026-11-03\"}"))
+                .hasStatusOk();
+
+        assertThat(weekdaysOf(finishedClass)).isEqualTo("0010100");
+    }
+
+    @Test
     void 다른_학원_반_요일_변경은_404_요일과_감사가_그대로() {
         long elsewhere = data.academy("다른 학원");
         long foreign = data.clazz(elsewhere, "L2-B1", "다른 학원 반", TestData.uniqueAccessCode(), "active");

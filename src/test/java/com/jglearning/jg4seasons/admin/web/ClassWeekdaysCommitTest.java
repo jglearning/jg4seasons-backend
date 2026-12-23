@@ -50,7 +50,6 @@ class ClassWeekdaysCommitTest {
 
     TestData data;
     long academyId;
-    long adminId;
     long teacherId;
     List<Long> classIds = new ArrayList<>();
 
@@ -59,7 +58,7 @@ class ClassWeekdaysCommitTest {
         clock.set(NOON_KST);
         data = new TestData(jdbc);
         academyId = data.academy("요일 변경 커밋 학원");
-        adminId = data.staff(academyId, "관리자", "admin");
+        data.staff(academyId, "관리자", "admin");
         teacherId = data.staff(academyId, "김교사", "teacher");
     }
 
@@ -121,7 +120,8 @@ class ClassWeekdaysCommitTest {
     private Callable<Integer> changeWeekdays(long classId) {
         return () -> mvc.put()
                 .uri("/api/v1/admin/classes/" + classId + "/weekdays")
-                .cookie(cookies.access(adminId, UserRole.ADMIN, academyId), AuthCookieSupport.csrf())
+                // 교사 계정: 범위 확인이 담당 반을 일반 읽기로 먼저 읽어 스냅숏이 일찍 시작된다(관리자보다 겹침이 넓다)
+                .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId), AuthCookieSupport.csrf())
                 .header(AuthCookieSupport.CSRF_HEADER, AuthCookieSupport.CSRF_VALUE)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"weekdays\":[3,5],\"fromDate\":\"2026-11-10\"}")
