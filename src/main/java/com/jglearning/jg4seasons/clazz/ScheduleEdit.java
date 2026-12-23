@@ -12,7 +12,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 진도표 편집 규칙(ADR 0030·0049, 4.6·4.7). 순수 함수: 지금 진도표 행(seq 순) → 바뀐 진도표 행. 결과 목록의 순서가 새 seq(1부터) — 날짜 순, 같은 날은 휴강 행
+ * 진도표 편집 규칙(ADR 0030·0049, 4.6·4.7)과 수업 요일 변경의 재배치(ADR 0059). 순수 함수: 지금 진도표 행(seq 순) → 바뀐 진도표 행. 결과 목록의 순서가 새 seq(1부터) — 날짜 순, 같은 날은 휴강 행
  * 먼저, 그다음 원래 순서. 수업 행 = 휴강(cancelled)이 아닌 행. 오늘을 모른다 — 지난 행도 같은 규칙(ADR 0049).
  */
 final class ScheduleEdit {
@@ -124,6 +124,26 @@ final class ScheduleEdit {
                 previousDate = nextClassDay(previousDate, weekdays, skipped);
                 out.set(i, out.get(i).withDate(previousDate));
             }
+        }
+        return renumber(out);
+    }
+
+    /**
+     * 수업 요일 변경(ADR 0059). 수업일이 fromDate 이후(그날 포함)인 수업 행을 지금 순서대로 새 요일에 다시 놓는다: 첫 행 = fromDate부터 가장 이른 수업일, 다음 행 = 앞
+     * 행의 다음 수업일. fromDate 전 행과 휴강 행은 그대로, 휴강 날짜는 건너뜀. 같은 요일을 줘도 같은 규칙(손으로 옮긴 날짜가 요일대로 돌아감). 대상 행이 없거나 이미
+     * 그 날짜면 rows와 같은 목록. fromDate가 반 시작일 전인지는 호출자가 본다(여기는 시작일·오늘을 모른다)
+     */
+    static List<Row> changeWeekdays(List<Row> rows, LocalDate fromDate, Weekdays weekdays) {
+        Set<LocalDate> skipped = cancelledDates(rows);
+        List<Row> out = new ArrayList<>(rows);
+        LocalDate previous = fromDate.minusDays(1);
+        for (int i = 0; i < out.size(); i++) {
+            Row row = out.get(i);
+            if (!row.held() || row.date().isBefore(fromDate)) {
+                continue;
+            }
+            previous = nextClassDay(previous, weekdays, skipped);
+            out.set(i, row.withDate(previous));
         }
         return renumber(out);
     }

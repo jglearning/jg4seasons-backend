@@ -271,6 +271,73 @@ class ScheduleEditTest {
                 .isEqualTo(cancelled(2, 2, 12, "보강 예정"));
     }
 
+    // 수업 요일 변경(ADR 0059). 2026년 11월: 수 = 4·11·18·25, 금 = 6·13·20·27
+
+    static final Weekdays WED_FRI = Weekdays.fromNumbers(List.of(3, 5));
+
+    @Test
+    void 기준_날짜_이후_수업_행을_새_요일로() {
+        assertThat(ScheduleEdit.changeWeekdays(BASE, d(12), WED_FRI))
+                .as("11-12 행부터 금·수·금, 앞 행과 id·회차 순서는 그대로")
+                .containsExactly(held(1, 1, 10), held(2, 2, 13), held(3, 3, 18), held(4, 4, 20));
+    }
+
+    @Test
+    void 기준_날짜_당일_행부터_다시_배치() {
+        assertThat(ScheduleEdit.changeWeekdays(BASE, d(10), WED_FRI))
+                .as("11-10 행도 대상")
+                .containsExactly(held(1, 1, 11), held(2, 2, 13), held(3, 3, 18), held(4, 4, 20));
+    }
+
+    @Test
+    void 기준_날짜_전_행은_그대로() {
+        assertThat(ScheduleEdit.changeWeekdays(BASE, d(11), WED_FRI))
+                .as("11-10 행은 그대로, 뒤 행은 11-11(수)부터")
+                .containsExactly(held(1, 1, 10), held(2, 2, 11), held(3, 3, 13), held(4, 4, 18));
+    }
+
+    @Test
+    void 기준_날짜가_새_요일이면_그날이_첫_수업() {
+        assertThat(ScheduleEdit.changeWeekdays(BASE, d(13), WED_FRI))
+                .containsExactly(held(1, 1, 10), held(2, 2, 12), held(3, 3, 13), held(4, 4, 18));
+    }
+
+    @Test
+    void 휴강_날짜는_건너뛰고_휴강_행은_그대로() {
+        List<Row> rows = List.of(held(1, 1, 10), held(2, 2, 12), cancelled(3, 3, 13, "행사"), held(4, 3, 17));
+
+        assertThat(ScheduleEdit.changeWeekdays(rows, d(12), WED_FRI))
+                .as("11-13(금)은 휴강 날짜라 11-18부터. 결과 순서 = 날짜 순")
+                .containsExactly(held(1, 1, 10), cancelled(3, 3, 13, "행사"), held(2, 2, 18), held(4, 3, 20));
+    }
+
+    @Test
+    void 대상_행이_없으면_그대로() {
+        assertThat(ScheduleEdit.changeWeekdays(BASE, d(20), WED_FRI)).isEqualTo(BASE);
+    }
+
+    @Test
+    void 같은_요일이면_흩어진_날짜를_요일대로() {
+        List<Row> moved = List.of(held(1, 1, 10), held(2, 2, 12), held(3, 3, 18), held(4, 4, 19));
+
+        assertThat(ScheduleEdit.changeWeekdays(moved, d(10), TUE_THU)).isEqualTo(BASE);
+    }
+
+    @Test
+    void 두_번_적용해도_같다() {
+        List<Row> once = ScheduleEdit.changeWeekdays(BASE, d(12), WED_FRI);
+
+        assertThat(ScheduleEdit.changeWeekdays(once, d(12), WED_FRI)).isEqualTo(once);
+    }
+
+    @Test
+    void 요일을_바꿔도_메모는_유지() {
+        List<Row> rows = List.of(held(1, 1, 10), new Row(2L, 2, d(12), SessionStatus.SCHEDULED, "보강"));
+
+        assertThat(ScheduleEdit.changeWeekdays(rows, d(12), WED_FRI).get(1))
+                .isEqualTo(new Row(2L, 2, d(13), SessionStatus.SCHEDULED, "보강"));
+    }
+
     @Test
     void 날짜를_보내지_않으면_메모만_바꾸고_빈_메모는_지운다() {
         List<Row> rows = List.of(new Row(1L, 1, d(10), SessionStatus.SCHEDULED, "숙제 많음"), held(2, 2, 12));
