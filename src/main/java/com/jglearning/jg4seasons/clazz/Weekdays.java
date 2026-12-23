@@ -4,6 +4,7 @@ import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import java.time.DayOfWeek;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -45,6 +46,16 @@ final class Weekdays {
             }
         }
         return new Weekdays(days);
+    }
+
+    /**
+     * 잠근 반의 요일 잠금 읽기 결과(ClassRepository.findWeekdaysForUpdate)를 해석한다. 반 행을 잠근 뒤라 비어 있을 수 없다 — 비었으면 호출 순서가 틀린 것. 문자열을
+     * 직접 비교·해석하지 않게 호출자는 이 메서드만 거친다
+     */
+    static Weekdays fromLockedBits(Optional<String> lockedBits, long classId) {
+        return lockedBits
+                .map(Weekdays::fromBits)
+                .orElseThrow(() -> new IllegalStateException("잠근 반의 요일을 읽지 못했다: class " + classId));
     }
 
     String bits() {

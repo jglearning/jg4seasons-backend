@@ -92,9 +92,7 @@ class ClassSchedulesService implements ClassSchedules {
                         new ScheduleEdit.Row(row.id(), row.lessonId(), row.scheduledDate(), row.status(), row.note()))
                 .toList();
         // 요일은 반 엔티티가 아니라 잠금 읽기로(ADR 0059): 범위 확인 때 먼저 읽힌 엔티티에는 그 뒤 커밋된 요일 변경이 없다
-        Weekdays weekdays = classes.findWeekdaysForUpdate(academyId, classId)
-                .map(Weekdays::fromBits)
-                .orElseThrow(() -> new IllegalStateException("잠근 반의 요일을 읽지 못했다: class " + classId));
+        Weekdays weekdays = Weekdays.fromLockedBits(classes.findWeekdaysForUpdate(academyId, classId), classId);
         List<ScheduleEdit.Row> result = edit.apply(rows, weekdays, clazz.getStartDate());
         if (!result.equals(rows)) {
             sessions.replace(

@@ -163,6 +163,13 @@ class ClassManagementService implements ClassManagement {
         Objects.requireNonNull(fromDate, "fromDate");
         Weekdays changed = Weekdays.fromNumbers(weekdays);
         Clazz clazz = lockClass(academyId, classId);
+        // 지금 요일은 잠금 읽기로: 잠금 조회는 먼저 읽힌 엔티티를 새로 고치지 않는다. 엔티티 값과 다르면 학원 잠금 전에 반을 읽은 호출자 —
+        // 그대로 가면 엔티티 값과 같은 요일을 보냈을 때 요일 저장이 빠지고 진도표만 바뀌므로 중단한다
+        List<Integer> before = Weekdays.fromLockedBits(classes.findWeekdaysForUpdate(academyId, classId), classId)
+                .numbers();
+        if (!before.equals(clazz.getWeekdays().numbers())) {
+            throw new IllegalStateException("반을 잠그기 전에 읽은 요일이 지금 값과 다르다(학원 잠금 뒤에 불러야 한다): class " + classId);
+        }
         // 진도표 편집(4.6·4.7)과 같은 사용권 확인(ADR 0031)
         license.requirePreparation(academyId, clazz.getBookId(), today(academyId));
         // 잠금 읽기: 이 트랜잭션이 범위 확인 때 시작한 스냅숏이 아니라, 그사이 커밋된 진도표 편집까지 본다
@@ -181,8 +188,6 @@ class ClassManagementService implements ClassManagement {
                                     new SessionWrite(row.id(), row.lessonId(), row.date(), row.status(), row.note()))
                             .toList());
         }
-        // 요일을 바꾸는 길은 학원 잠금 뒤에 시작하는 이 메서드뿐이라, 엔티티의 요일이 지금 값이다
-        List<Integer> before = clazz.getWeekdays().numbers();
         clazz.changeWeekdays(changed);
         if (scheduleChanged || !before.equals(changed.numbers())) {
             auditLogger.record(
