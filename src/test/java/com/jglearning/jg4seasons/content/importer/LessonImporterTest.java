@@ -388,6 +388,30 @@ class LessonImporterTest {
     }
 
     @Test
+    void 기록이_있는_회차에_지문이_늘면_넣고_기존_행_id는_그대로다() throws IOException {
+        // ADR 0060: 지문 1개로 운영하던 회차에 지문을 더한다. 기존 지문·트랙의 id가 바뀌면 청취 기록이 끊긴다
+        LessonManifest full = manifest();
+        importer.importLesson(new LessonManifest(full.code(), full.passages().subList(0, 1), full.words(), null));
+        listen("p1:us_w");
+        List<Long> before = rowIds();
+        long heardTrack = trackId("p1:us_w");
+
+        ImportResult result = importer.importLesson(full);
+
+        assertThat(result.status()).isEqualTo(Status.IMPORTED);
+        assertThat(jdbc.queryForList(
+                        "select no from passage where lesson_id = ? order by no", Integer.class, lessonId()))
+                .containsExactly(1, 2);
+        assertThat(rowIds()).containsAll(before).hasSizeGreaterThan(before.size());
+        assertThat(trackCount("passage", "p2:us_w")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select passage_count from lesson where id = ?", Integer.class, lessonId()))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from listening_session where track_id = ?", Integer.class, heardTrack))
+                .isEqualTo(1);
+    }
+
+    @Test
     void 기록이_없으면_줄어든_지문과_그_트랙_시각_문장을_지운다() throws IOException {
         importer.importLesson(manifest());
         LessonManifest full = manifest();

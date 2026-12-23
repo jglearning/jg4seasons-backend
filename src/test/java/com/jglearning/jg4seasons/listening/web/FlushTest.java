@@ -605,6 +605,127 @@ class FlushTest {
                 .hasEntrySatisfying("completed_at", v -> assertThat(v).hasToString("2026-11-10T03:00"));
     }
 
+    /** 운영 중인 회차에 지문이 하나 더 들어온다(ADR 0060의 import 결과와 같은 모양). 반환: "p3:us_w" → trackId */
+    private Map<String, Long> addPassage(String lessonCode, int no) {
+        long lessonId = data.lessonId(lessonCode);
+        jdbc.update(
+                "insert into passage (lesson_id, no, title, word_count) values (?, ?, ?, 100)",
+                lessonId,
+                no,
+                "Made-up Passage " + no);
+        long passageId =
+                jdbc.queryForObject("select id from passage where lesson_id = ? and no = ?", Long.class, lessonId, no);
+        Map<String, Long> added = new java.util.LinkedHashMap<>();
+        for (String voice : List.of("us_m", "us_w")) {
+            String variant = "p" + no + ":" + voice;
+            jdbc.update(
+                    "insert into track (lesson_id, passage_id, kind, variant, file_key, duration_ms, sort_order)"
+                            + " values (?, ?, 'passage', ?, ?, ?, ?)",
+                    lessonId,
+                    passageId,
+                    variant,
+                    "audio/" + lessonCode + "/" + lessonCode + "_p" + no + "_" + voice + ".mp3",
+                    VOICE_MS,
+                    no * 10 + added.size());
+            added.put(
+                    variant,
+                    jdbc.queryForObject(
+                            "select id from track where lesson_id = ? and variant = ?", Long.class, lessonId, variant));
+        }
+        for (int s = 0; s < 2; s++) {
+            jdbc.update(
+                    "insert into sentence (passage_id, no, text) values (?, ?, ?)",
+                    passageId,
+                    s + 1,
+                    "Added passage sentence " + (s + 1) + " is a made-up line.");
+            long sentenceId = jdbc.queryForObject(
+                    "select id from sentence where passage_id = ? and no = ?", Long.class, passageId, s + 1);
+            int start = s * (TestData.SENTENCE_MS + TestData.GAP_MS);
+            for (long trackId : added.values()) {
+                jdbc.update(
+                        "insert into sentence_timing (sentence_id, track_id, start_ms, end_ms) values (?, ?, ?, ?)",
+                        sentenceId,
+                        trackId,
+                        start,
+                        start + TestData.SENTENCE_MS);
+            }
+        }
+        jdbc.update("update lesson set passage_count = ? where id = ?", no, lessonId);
+        return added;
+    }
+
+    private Map<String, Object> lessonRow() {
+        return jdbc.queryForMap(
+                "select status, passages_done, passages_total, completed_at from lesson_progress"
+                        + " where student_id = ? and lesson_id = ?",
+                studentId,
+                data.lessonId("L2-B1-05"));
+    }
+
+    @Test
+    void 지문이_늘어도_완료한_회차는_완료로_남는다() {
+        flush(body(newSession(), tracks.get("p1:us_w"), seg(0, 6500)));
+        flush(body(newSession(), tracks.get("p2:us_w"), seg(0, 6500)));
+        Map<String, Long> added = addPassage("L2-B1-05", 3);
+        long teacherId = data.staff(academyId, "김교사", "teacher");
+        data.assignTeacher(classId, teacherId);
+        clock.set(NOON.plusSeconds(60));
+
+        // 다시 듣기 전: 읽기 화면은 집계 행을 그대로 읽는다. 완료는 유지, 지문 수만 실제 수(3)로
+        var detail = assertThat(mvc.get()
+                        .uri("/api/v1/student/lessons/L2-B1-05")
+                        .cookie(cookies.studentAccess(studentId, academyId))
+                        .exchange())
+                .bodyJson();
+        detail.extractingPath("$.completion.status").isEqualTo("completed");
+        detail.extractingPath("$.completion.passagesDone").isEqualTo(2);
+        detail.extractingPath("$.completion.passagesTotal").isEqualTo(3);
+        assertThat(mvc.get()
+                        .uri("/api/v1/student/home")
+                        .cookie(cookies.studentAccess(studentId, academyId))
+                        .exchange())
+                .bodyJson()
+                .extractingPath("$.today.progress.status")
+                .isEqualTo("completed");
+        assertThat(mvc.get()
+                        .uri("/api/v1/teacher/classes/" + classId + "/matrix")
+                        .cookie(cookies.access(teacherId, UserRole.TEACHER, academyId))
+                        .exchange())
+                .bodyJson()
+                .extractingPath("$.cells['" + studentId + "']['L2-B1-05'].status")
+                .isEqualTo("completed");
+
+        // 새 지문을 조금 들어 회차를 다시 평가해도 완료는 유지, 완료 시각은 처음 값
+        MvcTestResult result = flush(body(newSession(), added.get("p3:us_w"), seg(0, 1000)));
+
+        assertThat(result).bodyJson().extractingPath("$.lesson.status").isEqualTo("completed");
+        assertThat(lessonRow())
+                .containsEntry("status", "completed")
+                .containsEntry("passages_done", 2)
+                .containsEntry("passages_total", 3)
+                .hasEntrySatisfying("completed_at", v -> assertThat(v).hasToString("2026-11-10T03:00"));
+    }
+
+    @Test
+    void 진행_중_회차는_지문이_늘면_늘어난_수로_다시_센다() {
+        flush(body(newSession(), tracks.get("p1:us_w"), seg(0, 6500)));
+        Map<String, Long> added = addPassage("L2-B1-05", 3);
+
+        MvcTestResult second = flush(body(newSession(), tracks.get("p2:us_w"), seg(0, 6500)));
+
+        assertThat(second).bodyJson().extractingPath("$.lesson.status").isEqualTo("in_progress");
+        assertThat(lessonRow())
+                .containsEntry("status", "in_progress")
+                .containsEntry("passages_done", 2)
+                .containsEntry("passages_total", 3)
+                .containsEntry("completed_at", null);
+
+        MvcTestResult third = flush(body(newSession(), added.get("p3:us_m"), seg(0, 6500)));
+
+        assertThat(third).bodyJson().extractingPath("$.lesson.status").isEqualTo("completed");
+        assertThat(lessonRow()).containsEntry("passages_done", 3).containsEntry("passages_total", 3);
+    }
+
     @Test
     void 첫_flush가_모두_버려진_세션도_나중에_세션_수_1() {
         long one = tracks.get("p1:us_w");
