@@ -412,6 +412,16 @@ class ClassManagementTest {
                         .weekdays())
                 .as("개강일 당일은 된다")
                 .containsExactly(3, 5);
+        List<SessionRow> rows = sessions.findByClass(created.id());
+        assertThat(rows.get(0).scheduledDate())
+                .as("개강일(월)이 새 요일이 아니면 첫 행은 그 뒤 첫 수업일")
+                .isEqualTo(LocalDate.of(2026, 11, 11));
+        assertThat(rows.get(1).scheduledDate()).isEqualTo(LocalDate.of(2026, 11, 13));
+        assertThat(classes.find(academyId, created.id()).startDate())
+                .as("개강일 값은 그대로")
+                .isEqualTo(MONDAY);
+        classes.changeWeekdays(academyId, created.id(), List.of(3, 5), MONDAY, actor);
+        assertThat(sessions.findByClass(created.id())).as("개강일을 다시 보내도 된다").isEqualTo(rows);
     }
 
     @Test
@@ -469,6 +479,9 @@ class ClassManagementTest {
         assertThat(JsonPath.<List<Integer>>read(detail, "$.to")).containsExactly(3, 5);
         assertThat(JsonPath.<String>read(detail, "$.fromDate")).isEqualTo("2026-11-11");
         assertThat(JsonPath.<String>read(detail, "$.role")).isEqualTo("admin");
+        assertThat(JsonPath.<Integer>read(detail, "$.moved"))
+                .as("2행부터 23행 중 날짜가 달라진 행: 월→금으로 간 3·5·…·23행(수요일 행은 그대로)")
+                .isEqualTo(11);
 
         classes.changeWeekdays(academyId, created.id(), List.of(3, 5), from, actor);
 
@@ -486,7 +499,31 @@ class ClassManagementTest {
         classes.changeWeekdays(academyId, created.id(), List.of(1, 3), MONDAY, actor);
 
         assertThat(sessions.findByClass(created.id()).get(1).scheduledDate()).isEqualTo(LocalDate.of(2026, 11, 11));
-        assertThat(weekdaysAudits(created.id())).hasSize(1);
+        List<Map<String, Object>> audits = weekdaysAudits(created.id());
+        assertThat(audits).hasSize(1);
+        assertThat(JsonPath.<Integer>read((String) audits.get(0).get("detail"), "$.moved"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void 기준_날짜_이후_수업_행이_없어도_요일은_바뀌고_감사를_남긴다() {
+        ClassDetail created = classes.create(academyId, newClass("가반", List.of(1, 3)), actor);
+        List<SessionRow> before = sessions.findByClass(created.id());
+        LocalDate afterLast = before.get(before.size() - 1).scheduledDate().plusDays(1);
+
+        ClassDetail changed = classes.changeWeekdays(academyId, created.id(), List.of(3, 5), afterLast, actor);
+
+        assertThat(changed.weekdays()).containsExactly(3, 5);
+        assertThat(weekdaysBits(created.id())).isEqualTo("0010100");
+        assertThat(sessions.findByClass(created.id())).as("옮길 행이 없다").isEqualTo(before);
+        List<Map<String, Object>> audits = weekdaysAudits(created.id());
+        assertThat(audits).hasSize(1);
+        String detail = (String) audits.get(0).get("detail");
+        assertThat(JsonPath.<List<Integer>>read(detail, "$.from")).containsExactly(1, 3);
+        assertThat(JsonPath.<List<Integer>>read(detail, "$.to")).containsExactly(3, 5);
+        assertThat(JsonPath.<Integer>read(detail, "$.moved"))
+                .as("요일만 바뀐 건은 0으로 구분")
+                .isZero();
     }
 
     @Test

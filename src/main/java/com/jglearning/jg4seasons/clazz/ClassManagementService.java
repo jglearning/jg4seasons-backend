@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -200,6 +201,7 @@ class ClassManagementService implements ClassManagement {
                             "from", before,
                             "to", changed.numbers(),
                             "fromDate", fromDate.toString(),
+                            "moved", movedCount(rows, result),
                             "role", actor.role()));
         }
         return toDetail(clazz);
@@ -210,6 +212,15 @@ class ClassManagementService implements ClassManagement {
         Clazz clazz = lockClass(academyId, classId);
         clazz.reissueAccessCode(codeGenerator.next(accessCodes::exists), issuedAt());
         return toDetail(clazz);
+    }
+
+    /** 재배치로 날짜가 달라진 행 수(행 id로 짝지음). 요일만 바뀌고 진도표는 그대로인 건을 감사에서 구분한다 */
+    private static int movedCount(List<ScheduleEdit.Row> before, List<ScheduleEdit.Row> after) {
+        Map<Long, LocalDate> dates = new HashMap<>();
+        before.forEach(row -> dates.put(row.id(), row.date()));
+        return (int) after.stream()
+                .filter(row -> !row.date().equals(dates.get(row.id())))
+                .count();
     }
 
     private Clazz lockClass(long academyId, long classId) {
