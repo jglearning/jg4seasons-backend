@@ -4,8 +4,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /** 4.3·4.4 지문 한 줄(ADR 0034): 목소리를 섞어 들은 것까지 합친 값. 학생 회차 상세(2.3)의 지문 값과 같다. */
 public record TeacherPassageSummary(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "지문 번호 1~6")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "지문 번호(회차 안 순서, 1부터). 청취 기록의 기준이라 바뀌지 않는다")
         int no,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "교재 3번",
+                description = "지문 제목 — 학생 회차 상세(2.3)의 지문 제목과 같다. `교재 n번` 형식이면 n이 교재 문항 번호이고 지문 번호와 다를 수 있다")
+        String title,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,

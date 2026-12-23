@@ -207,7 +207,7 @@ public class TeacherDetailService {
                 .map(passage -> {
                     PassageProgressSummary summary = detail.passageOf(studentId, passage);
                     return new TeacherPassageSummary(
-                            passage.no(), summary.coverage().doubleValue(), summary.completed());
+                            passage.no(), passage.title(), summary.coverage().doubleValue(), summary.completed());
                 })
                 .toList();
     }
