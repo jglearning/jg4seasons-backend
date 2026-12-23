@@ -78,7 +78,7 @@ class ClassSchedulesService implements ClassSchedules {
     }
 
     /**
-     * 같은 반 편집은 반 행 잠금으로 줄 세운다: 잠금(학원 범위, 없으면 404) → 그 권 사용 기간(시작 전·기간 안이 아니면 403, 메모만 바꿔도 — ADR 0031) → 진도표 잠금 읽기(최신 행 — 앞선 일반 읽기 스냅숏이 아니라) → 규칙 → 바뀌었으면 쓰기.
+     * 같은 반 편집은 반 행 잠금으로 줄 세운다: 잠금(학원 범위, 없으면 404) → 그 권 사용 기간(시작 전·기간 안이 아니면 403, 메모만 바꿔도 — ADR 0031) → 진도표 잠금 읽기(최신 행 — 앞선 일반 읽기 스냅숏이 아니라) → 요일 잠금 읽기 → 규칙 → 바뀌었으면 쓰기.
      * 결과 목록의 순서가 새 seq
      */
     private List<ScheduleEntry> edit(long academyId, long classId, LocalDate today, Edit edit) {
@@ -91,7 +91,11 @@ class ClassSchedulesService implements ClassSchedules {
                 .map(row ->
                         new ScheduleEdit.Row(row.id(), row.lessonId(), row.scheduledDate(), row.status(), row.note()))
                 .toList();
-        List<ScheduleEdit.Row> result = edit.apply(rows, clazz.getWeekdays(), clazz.getStartDate());
+        // 요일은 반 엔티티가 아니라 잠금 읽기로(ADR 0059): 범위 확인 때 먼저 읽힌 엔티티에는 그 뒤 커밋된 요일 변경이 없다
+        Weekdays weekdays = classes.findWeekdaysForUpdate(academyId, classId)
+                .map(Weekdays::fromBits)
+                .orElseThrow(() -> new IllegalStateException("잠근 반의 요일을 읽지 못했다: class " + classId));
+        List<ScheduleEdit.Row> result = edit.apply(rows, weekdays, clazz.getStartDate());
         if (!result.equals(rows)) {
             sessions.replace(
                     clazz.getId(),
