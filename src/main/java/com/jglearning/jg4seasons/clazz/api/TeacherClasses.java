@@ -9,7 +9,7 @@ import java.util.List;
  */
 public interface TeacherClasses {
 
-    /** 진행 중(active) 반, id 순. wholeAcademy면 학원 전체, 아니면 teacherId가 담당한 반 */
+    /** 진행 중(active) 반, 정한 순서(순서 값, 같으면 id — ADR 0061). wholeAcademy면 학원 전체, 아니면 teacherId가 담당한 반 */
     List<TeacherClass> activeClasses(long academyId, long teacherId, boolean wholeAcademy, LocalDate today);
 
     /** 반 하나(상태 무관). 다른 학원·없는 반, wholeAcademy가 아닌데 담당이 아닌 반은 404 NOT_FOUND */

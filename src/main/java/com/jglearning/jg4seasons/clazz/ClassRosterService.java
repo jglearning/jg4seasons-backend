@@ -136,7 +136,7 @@ class ClassRosterService implements ClassRoster {
     @Override
     @Transactional(readOnly = true)
     public List<ActiveClassToday> activeClassesToday(long academyId, LocalDate today) {
-        return classes.findByAcademyIdAndStatusOrderById(academyId, ClassStatus.ACTIVE).stream()
+        return classes.findByAcademyIdAndStatusOrderBySortOrderAscIdAsc(academyId, ClassStatus.ACTIVE).stream()
                 .map(clazz -> {
                     // 학원 범위로 찾은 반이라 StudentClasses.lessons의 전제(학원 확인이 끝난 반)를 만족한다
                     List<ClassLesson> lessons = studentClasses.lessons(

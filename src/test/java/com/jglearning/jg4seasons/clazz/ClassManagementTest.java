@@ -116,6 +116,37 @@ class ClassManagementTest {
     }
 
     @Test
+    void 목록은_정한_순서이고_상태로_걸러도_같다() {
+        long ga = data.clazz(academyId, "L2-B1", "가반", TestData.uniqueAccessCode(), "active");
+        long na = data.clazz(academyId, "L2-B1", "나반", TestData.uniqueAccessCode(), "finished");
+        long da = data.clazz(academyId, "L2-B1", "다반", TestData.uniqueAccessCode(), "active");
+        data.sortOrder(ga, 3);
+        data.sortOrder(na, 1);
+        data.sortOrder(da, 2);
+
+        assertThat(classes.list(academyId, Optional.empty()))
+                .extracting(ClassDetail::id)
+                .containsExactly(na, da, ga);
+        assertThat(classes.list(academyId, Optional.of(ClassStatus.ACTIVE)))
+                .extracting(ClassDetail::id)
+                .containsExactly(da, ga);
+    }
+
+    @Test
+    void 순서_값이_같으면_id_순() {
+        long ga = data.clazz(academyId, "L2-B1", "가반", TestData.uniqueAccessCode(), "active");
+        long na = data.clazz(academyId, "L2-B1", "나반", TestData.uniqueAccessCode(), "active");
+        long da = data.clazz(academyId, "L2-B1", "다반", TestData.uniqueAccessCode(), "active");
+        data.sortOrder(da, 0);
+        data.sortOrder(ga, 4);
+        data.sortOrder(na, 4);
+
+        assertThat(classes.list(academyId, Optional.empty()))
+                .extracting(ClassDetail::id)
+                .containsExactly(da, ga, na);
+    }
+
+    @Test
     void 첫_반의_순서는_1() {
         ClassDetail created = classes.create(academyId, newClass("가반", List.of(1, 3)), actor);
 

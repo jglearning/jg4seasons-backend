@@ -13,7 +13,6 @@ import com.jglearning.jg4seasons.clazz.persistence.ClassTeacherStore;
 import com.jglearning.jg4seasons.infra.web.error.ApiException;
 import com.jglearning.jg4seasons.infra.web.error.CommonErrorCode;
 import java.time.LocalDate;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -50,10 +49,10 @@ class TeacherClassesService implements TeacherClasses {
     @Override
     public List<TeacherClass> activeClasses(long academyId, long teacherId, boolean wholeAcademy, LocalDate today) {
         List<Clazz> found = wholeAcademy
-                ? classes.findByAcademyIdAndStatusOrderById(academyId, ClassStatus.ACTIVE)
+                ? classes.findByAcademyIdAndStatusOrderBySortOrderAscIdAsc(academyId, ClassStatus.ACTIVE)
                 : classes.findByAcademyIdAndIdIn(academyId, classTeachers.classIdsOf(academyId, teacherId)).stream()
                         .filter(clazz -> clazz.getStatus() == ClassStatus.ACTIVE)
-                        .sorted(Comparator.comparing(Clazz::getId))
+                        .sorted(Clazz.LIST_ORDER)
                         .toList();
         return found.stream().map(clazz -> toTeacherClass(clazz, today)).toList();
     }

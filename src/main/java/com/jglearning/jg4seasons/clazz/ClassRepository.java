@@ -14,11 +14,11 @@ interface ClassRepository extends AcademyScopedRepository<Clazz, Long> {
 
     Optional<Clazz> findByAcademyIdAndId(Long academyId, Long id);
 
-    List<Clazz> findByAcademyIdOrderById(Long academyId);
+    List<Clazz> findByAcademyIdOrderBySortOrderAscIdAsc(Long academyId);
 
     List<Clazz> findByAcademyIdAndIdIn(Long academyId, Collection<Long> ids);
 
-    List<Clazz> findByAcademyIdAndStatusOrderById(Long academyId, ClassStatus status);
+    List<Clazz> findByAcademyIdAndStatusOrderBySortOrderAscIdAsc(Long academyId, ClassStatus status);
 
     /** 같은 반의 동시 변경(이름·상태·코드 재발급·담당 교사)을 줄 세운다 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

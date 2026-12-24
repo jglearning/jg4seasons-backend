@@ -49,6 +49,15 @@ class ClassTeachersTest {
     }
 
     @Test
+    void 담당_반_id는_정한_순서() {
+        data.sortOrder(classA, 2);
+        data.sortOrder(classB, 1);
+        classTeachers.replace(academyId, teacherId, Set.of(classA, classB), actor);
+
+        assertThat(classTeachers.classIdsOf(academyId, teacherId)).containsExactly(classB, classA);
+    }
+
+    @Test
     void 배정을_교체한다() {
         classTeachers.replace(academyId, teacherId, Set.of(classA), actor);
         assertThat(classTeachers.classIdsOf(academyId, teacherId)).containsExactly(classA);

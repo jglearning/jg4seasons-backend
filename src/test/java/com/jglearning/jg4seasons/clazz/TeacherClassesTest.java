@@ -59,6 +59,22 @@ class TeacherClassesTest {
     }
 
     @Test
+    void 반_목록은_정한_순서이고_같은_값이면_id_순() {
+        long third = activeClass(academyId, "담당 반 3");
+        data.assignTeacher(third, teacherId);
+        data.sortOrder(mine, 2);
+        data.sortOrder(notMine, 1);
+        data.sortOrder(third, 1);
+
+        assertThat(teacherClasses.activeClasses(academyId, teacherId, true, TODAY))
+                .extracting(TeacherClass::classId)
+                .containsExactly(notMine, third, mine);
+        assertThat(teacherClasses.activeClasses(academyId, teacherId, false, TODAY))
+                .extracting(TeacherClass::classId)
+                .containsExactly(third, mine);
+    }
+
+    @Test
     void 담당_반만_id_순() {
         long second = activeClass(academyId, "담당 반 2");
         data.assignTeacher(second, teacherId);

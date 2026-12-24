@@ -117,8 +117,8 @@ class ClassManagementService implements ClassManagement {
     @Override
     @Transactional(readOnly = true)
     public List<ClassDetail> list(long academyId, Optional<ClassStatus> status) {
-        List<Clazz> found = status.map(s -> classes.findByAcademyIdAndStatusOrderById(academyId, s))
-                .orElseGet(() -> classes.findByAcademyIdOrderById(academyId));
+        List<Clazz> found = status.map(s -> classes.findByAcademyIdAndStatusOrderBySortOrderAscIdAsc(academyId, s))
+                .orElseGet(() -> classes.findByAcademyIdOrderBySortOrderAscIdAsc(academyId));
         return found.stream().map(this::toDetail).toList();
     }
 

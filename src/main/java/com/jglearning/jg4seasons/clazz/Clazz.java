@@ -11,11 +11,16 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Comparator;
 
 /** 반(class 테이블). 권·개강일·시작 회차는 만들 때만 정한다(새 반으로). 요일은 진도표 재배치와 함께만 바꾼다(ADR 0059). */
 @Entity
 @Table(name = "`class`")
 public class Clazz implements AcademyScoped {
+
+    /** 반 목록 순서: 순서 값, 같으면 id(ADR 0061). 리포지토리의 …OrderBySortOrderAscIdAsc와 같은 기준 */
+    static final Comparator<Clazz> LIST_ORDER =
+            Comparator.comparingInt(Clazz::getSortOrder).thenComparing(Clazz::getId);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

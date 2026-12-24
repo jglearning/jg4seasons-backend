@@ -28,7 +28,7 @@ public interface ClassManagement {
      */
     ClassDetail create(long academyId, NewClass newClass, AuditActor actor);
 
-    /** id 순. status가 비면 전부 */
+    /** 정한 순서(순서 값, 같으면 id — ADR 0061). status가 비면 전부 */
     List<ClassDetail> list(long academyId, Optional<ClassStatus> status);
 
     ClassDetail find(long academyId, long classId);
