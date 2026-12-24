@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * 실제로 커밋되는 요청에서의 반 순서 변경(ADR 0061). 순서 저장과 반 생성, 순서 저장 둘이 동시에 와도 학원 잠금으로 줄을 서서 값이 겹치거나 섞이지 않는다. 반 셋은 직접 넣어
+ * 실제로 커밋되는 요청에서의 반 순서 변경(ADR 0061). 순서 저장과 반 생성, 순서 저장 둘이 동시에 와도 학원 잠금으로 차례대로 실행돼 값이 겹치거나 섞이지 않는다. 반 셋은 직접 넣어
  * 순서 값이 모두 0 — API로 만들면 1·2·3이라 잠금이 없어도 새 반(4)과 겹치지 않아 경쟁이 보이지 않는다. 넣은 데이터는 끝에 지운다.
  */
 @IntegrationTest
