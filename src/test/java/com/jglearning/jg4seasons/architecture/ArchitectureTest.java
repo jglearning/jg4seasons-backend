@@ -47,6 +47,10 @@ class ArchitectureTest {
     static final ArchRule 진도표_쓰기는_TeacherScope만_부른다 = ArchitectureRules.classSchedulesOnlyThroughTeacherScope(BASE);
 
     @ArchTest
+    static final ArchRule 반_순서_저장은_ClassOrderService만_부른다 =
+            ArchitectureRules.classReorderOnlyThroughClassOrderService(BASE);
+
+    @ArchTest
     static final ArchRule 개인_코드_쓰기는_PersonalCodeStore만_부른다 = ArchitectureRules.personalCodeWritesOnlyThroughStore(BASE);
 
     @ArchTest

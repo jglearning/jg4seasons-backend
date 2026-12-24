@@ -11,11 +11,19 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Comparator;
 
 /** 반(class 테이블). 권·개강일·시작 회차는 만들 때만 정한다(새 반으로). 요일은 진도표 재배치와 함께만 바꾼다(ADR 0059). */
 @Entity
 @Table(name = "`class`")
 public class Clazz implements AcademyScoped {
+
+    /**
+     * 반 목록 순서: 순서 값, 같으면 id(ADR 0061). 같은 기준이 두 곳에 더 있다 — 리포지토리의 …OrderBySortOrderAscIdAsc, 교사 담당 반 SQL
+     * (persistence.ClassTeacherStore.classIdsOf). 바꾸면 셋 다(ClassListOrderTest가 세 경로를 함께 본다)
+     */
+    static final Comparator<Clazz> LIST_ORDER =
+            Comparator.comparingInt(Clazz::getSortOrder).thenComparing(Clazz::getId);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -54,9 +62,13 @@ public class Clazz implements AcademyScoped {
     @Column(nullable = false, columnDefinition = "enum('active','finished','archived')")
     private ClassStatus status;
 
+    /** 학원 반 목록 순서(작은 값이 앞, 같으면 id 순 — ADR 0061). 같은 값이 있을 수 있다 */
+    @Column(name = "sort_order", nullable = false)
+    private int sortOrder;
+
     protected Clazz() {}
 
-    /** 새 활성 반. 이름·요일·시작 회차 검사와 코드 발급은 호출자(ClassManagementService)가 끝낸 값 */
+    /** 새 활성 반. 이름·요일·시작 회차 검사와 코드 발급, 목록 순서(학원 최댓값 + 1)는 호출자(ClassManagementService)가 끝낸 값 */
     static Clazz create(
             long academyId,
             long bookId,
@@ -65,8 +77,10 @@ public class Clazz implements AcademyScoped {
             int startLessonNumber,
             Weekdays weekdays,
             String accessCode,
-            Instant codeIssuedAt) {
+            Instant codeIssuedAt,
+            int sortOrder) {
         Clazz clazz = new Clazz();
+        clazz.sortOrder = sortOrder;
         clazz.academyId = academyId;
         clazz.bookId = bookId;
         clazz.name = name;
@@ -95,6 +109,11 @@ public class Clazz implements AcademyScoped {
     /** 진도표 재배치와 같은 트랜잭션에서만 부른다(ClassManagementService.changeWeekdays, ADR 0059) */
     void changeWeekdays(Weekdays weekdays) {
         this.weekdays = weekdays.bits();
+    }
+
+    /** 목록 순서 값을 바꾼다. 학원 반 전체를 통째로 다시 매길 때만 부른다(ClassManagementService.reorder, ADR 0061) */
+    void moveTo(int sortOrder) {
+        this.sortOrder = sortOrder;
     }
 
     void reissueAccessCode(String accessCode, Instant issuedAt) {
@@ -145,5 +164,9 @@ public class Clazz implements AcademyScoped {
 
     public ClassStatus getStatus() {
         return status;
+    }
+
+    public int getSortOrder() {
+        return sortOrder;
     }
 }

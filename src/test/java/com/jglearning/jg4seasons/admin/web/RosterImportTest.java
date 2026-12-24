@@ -111,6 +111,21 @@ class RosterImportTest {
     }
 
     @Test
+    void 명단으로_만든_반도_맨_뒤에_차례로() {
+        data.sortOrder(greenId, 3);
+
+        MvcTestResult result =
+                create("[{\"newClass\":" + newClass("가반", "L3-B1", "[]") + ",\"students\":[{\"name\":\"가학생\"}]},"
+                        + "{\"newClass\":" + newClass("나반", "L3-B1", "[]") + ",\"students\":[{\"name\":\"나학생\"}]}]");
+
+        assertThat(result).hasStatus(201);
+        assertThat(count("select sort_order from `class` where academy_id = ? and name = '가반'", academyId))
+                .isEqualTo(4);
+        assertThat(count("select sort_order from `class` where academy_id = ? and name = '나반'", academyId))
+                .isEqualTo(5);
+    }
+
+    @Test
     void 새_반의_시작_회차부터_진도표를_만든다() throws Exception {
         MvcTestResult result = create("[{\"newClass\":{\"name\":\"가반\",\"bookCode\":\"L3-B1\","
                 + "\"startDate\":\"2026-12-01\",\"startLessonNumber\":7,\"weekdays\":[2,4],\"teacherIds\":[]},"

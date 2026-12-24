@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -92,7 +94,9 @@ class ClassManagementService implements ClassManagement {
                 newClass.startLessonNumber(),
                 weekdays,
                 codeGenerator.next(accessCodes::exists),
-                issuedAt()));
+                issuedAt(),
+                // 목록 맨 뒤(ADR 0061). 호출자가 잡은 학원 잠금 뒤의 읽기라 동시 생성·순서 저장과 값이 겹치지 않는다
+                classes.maxSortOrder(academyId) + 1));
 
         List<LocalDate> dates = ClassSchedule.dates(newClass.startDate(), weekdays, lessonIds.size());
         List<NewSessionRow> rows = new ArrayList<>(lessonIds.size());
@@ -115,8 +119,8 @@ class ClassManagementService implements ClassManagement {
     @Override
     @Transactional(readOnly = true)
     public List<ClassDetail> list(long academyId, Optional<ClassStatus> status) {
-        List<Clazz> found = status.map(s -> classes.findByAcademyIdAndStatusOrderById(academyId, s))
-                .orElseGet(() -> classes.findByAcademyIdOrderById(academyId));
+        List<Clazz> found = status.map(s -> classes.findByAcademyIdAndStatusOrderBySortOrderAscIdAsc(academyId, s))
+                .orElseGet(() -> classes.findByAcademyIdOrderBySortOrderAscIdAsc(academyId));
         return found.stream().map(this::toDetail).toList();
     }
 
@@ -221,6 +225,24 @@ class ClassManagementService implements ClassManagement {
         return (int) after.stream()
                 .filter(row -> !row.date().equals(dates.get(row.id())))
                 .count();
+    }
+
+    @Override
+    public void reorder(long academyId, List<Long> classIds) {
+        // 상태 무관 전부 — 끝난 반·보관 반도 순서를 가진다. 호출자가 잡은 학원 잠금 뒤의 읽기
+        List<Clazz> current = classes.findByAcademyIdOrderBySortOrderAscIdAsc(academyId);
+        List<Long> arranged;
+        try {
+            arranged = ClassOrder.arrange(current.stream().map(Clazz::getId).toList(), classIds);
+        } catch (ClassOrder.Duplicate e) {
+            throw ApiException.validation("classIds", "같은 반이 두 번 들어 있어요");
+        } catch (ClassOrder.Unknown e) {
+            throw notFound();
+        }
+        Map<Long, Clazz> byId = current.stream().collect(Collectors.toMap(Clazz::getId, Function.identity()));
+        for (int i = 0; i < arranged.size(); i++) {
+            byId.get(arranged.get(i)).moveTo(i + 1);
+        }
     }
 
     private Clazz lockClass(long academyId, long classId) {

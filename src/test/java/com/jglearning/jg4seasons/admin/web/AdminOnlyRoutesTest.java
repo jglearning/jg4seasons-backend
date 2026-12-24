@@ -39,6 +39,7 @@ class AdminOnlyRoutesTest {
                         "{\"name\":\"새교사\",\"loginId\":\"only.admin\",\"password\":\"teacher-pass-1\",\"role\":\"teacher\","
                                 + "\"classIds\":[]}"),
                 new Call(HttpMethod.PATCH, "/api/v1/admin/teachers/" + teacherId, "{\"name\":\"바뀐교사\"}"),
+                new Call(HttpMethod.PUT, "/api/v1/admin/classes/order", "{\"classIds\":[" + classId + "]}"),
                 new Call(HttpMethod.GET, "/api/v1/admin/dashboard", null),
                 new Call(HttpMethod.GET, "/api/v1/admin/students/withdrawn", null),
                 new Call(HttpMethod.GET, "/api/v1/admin/licenses", null),

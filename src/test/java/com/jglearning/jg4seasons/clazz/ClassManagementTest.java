@@ -104,6 +104,174 @@ class ClassManagementTest {
     }
 
     @Test
+    void 새_반은_그_학원_맨_뒤() {
+        data.sortOrder(data.clazz(academyId, "L2-B1", "가반", TestData.uniqueAccessCode(), "active"), 5);
+        data.sortOrder(data.clazz(academyId, "L2-B1", "나반", TestData.uniqueAccessCode(), "archived"), 9);
+        data.sortOrder(data.clazz(otherAcademy, "L2-B1", "다반", TestData.uniqueAccessCode(), "active"), 40);
+
+        ClassDetail created = classes.create(academyId, newClass("라반", List.of(1, 3)), actor);
+
+        entityManager.flush();
+        assertThat(data.sortOrderOf(created.id())).isEqualTo(10);
+    }
+
+    @Test
+    void 목록은_정한_순서이고_상태로_걸러도_같다() {
+        long ga = data.clazz(academyId, "L2-B1", "가반", TestData.uniqueAccessCode(), "active");
+        long na = data.clazz(academyId, "L2-B1", "나반", TestData.uniqueAccessCode(), "finished");
+        long da = data.clazz(academyId, "L2-B1", "다반", TestData.uniqueAccessCode(), "active");
+        data.sortOrder(ga, 3);
+        data.sortOrder(na, 1);
+        data.sortOrder(da, 2);
+
+        assertThat(classes.list(academyId, Optional.empty()))
+                .extracting(ClassDetail::id)
+                .containsExactly(na, da, ga);
+        assertThat(classes.list(academyId, Optional.of(ClassStatus.ACTIVE)))
+                .extracting(ClassDetail::id)
+                .containsExactly(da, ga);
+    }
+
+    @Test
+    void 순서_값이_같으면_id_순() {
+        long ga = data.clazz(academyId, "L2-B1", "가반", TestData.uniqueAccessCode(), "active");
+        long na = data.clazz(academyId, "L2-B1", "나반", TestData.uniqueAccessCode(), "active");
+        long da = data.clazz(academyId, "L2-B1", "다반", TestData.uniqueAccessCode(), "active");
+        data.sortOrder(da, 0);
+        data.sortOrder(ga, 4);
+        data.sortOrder(na, 4);
+
+        assertThat(classes.list(academyId, Optional.empty()))
+                .extracting(ClassDetail::id)
+                .containsExactly(da, ga, na);
+    }
+
+    /** 가·나·다·라 반(순서 값 10·20·30·40)의 id */
+    private long[] fourOrdered(long academy) {
+        long[] ids = new long[4];
+        String[] names = {"가반", "나반", "다반", "라반"};
+        for (int i = 0; i < 4; i++) {
+            ids[i] = data.clazz(academy, "L2-B1", names[i], TestData.uniqueAccessCode(), "active");
+            data.sortOrder(ids[i], (i + 1) * 10);
+        }
+        return ids;
+    }
+
+    private List<Integer> sortOrders(long... ids) {
+        entityManager.flush();
+        entityManager.clear();
+        return java.util.Arrays.stream(ids).mapToObj(data::sortOrderOf).toList();
+    }
+
+    @Test
+    void 보낸_순서대로_1부터_매긴다() {
+        long[] c = fourOrdered(academyId);
+
+        classes.reorder(academyId, List.of(c[2], c[0], c[3], c[1]));
+
+        assertThat(sortOrders(c)).containsExactly(2, 4, 1, 3);
+        assertThat(classes.list(academyId, Optional.empty()))
+                .extracting(ClassDetail::id)
+                .containsExactly(c[2], c[0], c[3], c[1]);
+    }
+
+    @Test
+    void 빠진_반은_보낸_반_뒤에_기존_순서대로() {
+        long[] c = fourOrdered(academyId);
+
+        classes.reorder(academyId, List.of(c[3], c[1]));
+
+        assertThat(sortOrders(c)).containsExactly(3, 2, 4, 1);
+    }
+
+    /** 지금 순서가 id 순과 다를 때(나·다·가·라) — 빠진 반을 id 순으로 붙이면 가 2·나 3·다 4가 된다 */
+    @Test
+    void 빠진_반은_id_순이_아니라_지금_순서대로_붙는다() {
+        long[] c = fourOrdered(academyId);
+        data.sortOrder(c[0], 30);
+        data.sortOrder(c[1], 10);
+        data.sortOrder(c[2], 20);
+
+        classes.reorder(academyId, List.of(c[3]));
+
+        assertThat(sortOrders(c)).containsExactly(4, 2, 3, 1);
+    }
+
+    @Test
+    void 상태와_무관하게_학원의_모든_반이_대상() {
+        long[] c = fourOrdered(academyId);
+        jdbc.update("update `class` set status = 'finished' where id = ?", c[1]);
+        jdbc.update("update `class` set status = 'archived' where id = ?", c[2]);
+
+        classes.reorder(academyId, List.of(c[2], c[1]));
+
+        assertThat(sortOrders(c)).containsExactly(3, 2, 1, 4);
+    }
+
+    @Test
+    void 같은_순서를_다시_보내도_결과가_같다() {
+        long[] c = fourOrdered(academyId);
+        classes.reorder(academyId, List.of(c[1], c[0]));
+        List<Integer> first = sortOrders(c);
+
+        classes.reorder(academyId, List.of(c[1], c[0]));
+
+        assertThat(sortOrders(c)).isEqualTo(first).containsExactly(2, 1, 3, 4);
+    }
+
+    @Test
+    void 다른_학원_반이_섞이면_404이고_순서는_그대로() {
+        long[] c = fourOrdered(academyId);
+        long[] other = fourOrdered(otherAcademy);
+
+        assertNotFound(() -> classes.reorder(academyId, List.of(c[1], other[0], c[0])));
+
+        assertThat(sortOrders(c)).containsExactly(10, 20, 30, 40);
+        assertThat(sortOrders(other)).containsExactly(10, 20, 30, 40);
+    }
+
+    @Test
+    void 없는_반_id면_404이고_순서는_그대로() {
+        long[] c = fourOrdered(academyId);
+
+        assertNotFound(() -> classes.reorder(academyId, List.of(c[3], 999_999_999L)));
+
+        assertThat(sortOrders(c)).containsExactly(10, 20, 30, 40);
+    }
+
+    @Test
+    void 같은_반을_두_번_보내면_400이고_순서는_그대로() {
+        long[] c = fourOrdered(academyId);
+
+        assertThatThrownBy(() -> classes.reorder(academyId, List.of(c[3], c[0], c[3])))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.errorCode()).isEqualTo(CommonErrorCode.VALIDATION);
+                    assertThat(e.field()).isEqualTo("classIds");
+                });
+
+        assertThat(sortOrders(c)).containsExactly(10, 20, 30, 40);
+    }
+
+    @Test
+    void 다른_학원의_순서는_건드리지_않는다() {
+        long[] c = fourOrdered(academyId);
+        long[] other = fourOrdered(otherAcademy);
+
+        classes.reorder(academyId, List.of(c[3], c[2], c[1], c[0]));
+
+        assertThat(sortOrders(c)).containsExactly(4, 3, 2, 1);
+        assertThat(sortOrders(other)).containsExactly(10, 20, 30, 40);
+    }
+
+    @Test
+    void 첫_반의_순서는_1() {
+        ClassDetail created = classes.create(academyId, newClass("가반", List.of(1, 3)), actor);
+
+        entityManager.flush();
+        assertThat(data.sortOrderOf(created.id())).isEqualTo(1);
+    }
+
+    @Test
     void 시작_회차를_주면_그_회차부터_진도표() {
         var lessons = books.findLessons("L2-B1").orElseThrow();
 

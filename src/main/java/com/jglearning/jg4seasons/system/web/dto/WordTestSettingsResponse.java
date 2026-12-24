@@ -24,7 +24,8 @@ public record WordTestSettingsResponse(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "고를 수 있는 반: 진행 중 반 전부 + classIds에 있는 반(끝난 반 포함), id 순. 보관 반은 classIds에 없으면 빠진다")
+                description =
+                        "고를 수 있는 반: 진행 중 반 전부 + classIds에 있는 반(끝난 반 포함), 학원 반 목록과 같은 정한 순서. 보관 반은 classIds에 없으면 빠진다")
         List<WordTestSettingsClass> classes) {
 
     public WordTestSettingsResponse {

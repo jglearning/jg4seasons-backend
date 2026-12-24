@@ -11,7 +11,7 @@ import java.util.Set;
  */
 public interface ClassTeachers {
 
-    /** 그 학원 반 중 이 교사가 맡은 반 id(오름차순) */
+    /** 그 학원 반 중 이 교사가 맡은 반 id(반 목록과 같은 정한 순서 — 순서 값, 같으면 id. ADR 0061) */
     List<Long> classIdsOf(long academyId, long teacherId);
 
     /**

@@ -14,11 +14,11 @@ interface ClassRepository extends AcademyScopedRepository<Clazz, Long> {
 
     Optional<Clazz> findByAcademyIdAndId(Long academyId, Long id);
 
-    List<Clazz> findByAcademyIdOrderById(Long academyId);
+    List<Clazz> findByAcademyIdOrderBySortOrderAscIdAsc(Long academyId);
 
     List<Clazz> findByAcademyIdAndIdIn(Long academyId, Collection<Long> ids);
 
-    List<Clazz> findByAcademyIdAndStatusOrderById(Long academyId, ClassStatus status);
+    List<Clazz> findByAcademyIdAndStatusOrderBySortOrderAscIdAsc(Long academyId, ClassStatus status);
 
     /** 같은 반의 동시 변경(이름·상태·코드 재발급·담당 교사)을 줄 세운다 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -33,6 +33,13 @@ interface ClassRepository extends AcademyScopedRepository<Clazz, Long> {
             value = "select weekdays from `class` where academy_id = :academyId and id = :id for update",
             nativeQuery = true)
     Optional<String> findWeekdaysForUpdate(@Param("academyId") Long academyId, @Param("id") Long id);
+
+    /**
+     * 그 학원 반(상태 무관)의 가장 큰 순서 값, 반이 없으면 0. 새 반의 자리(+ 1)를 정할 때 쓴다(ADR 0061) — 학원 잠금 뒤의 읽기여야 동시 생성·순서 저장과 겹치지
+     * 않는다
+     */
+    @Query("select coalesce(max(c.sortOrder), 0) from Clazz c where c.academyId = :academyId")
+    int maxSortOrder(@Param("academyId") Long academyId);
 
     Clazz save(Clazz clazz);
 }

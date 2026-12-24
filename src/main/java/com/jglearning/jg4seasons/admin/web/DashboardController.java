@@ -23,7 +23,7 @@ public class DashboardController {
 
     @Operation(
             summary = "학원 현황",
-            description = "진행 중(active) 반 전부(id 순)의 오늘 회차와 그 회차를 완료한 학생 비율(현재 소속 학생 중, 반올림 없음), 오늘 한 번이라도 들은"
+            description = "진행 중(active) 반 전부(관리자가 정한 순서)의 오늘 회차와 그 회차를 완료한 학생 비율(현재 소속 학생 중, 반올림 없음), 오늘 한 번이라도 들은"
                     + " 학생 수. 오늘 = 학원 타임존 날짜(자정 기준), 오늘 들은 학생은 반 소속과 무관하게 그 학원 학생 전부(퇴원 포함)에서 센다")
     @GetMapping("/api/v1/admin/dashboard")
     public DashboardResponse dashboard(@AuthenticationPrincipal Jwt jwt) {

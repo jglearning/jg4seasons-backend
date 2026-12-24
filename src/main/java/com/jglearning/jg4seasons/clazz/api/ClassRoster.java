@@ -41,6 +41,6 @@ public interface ClassRoster {
     /** 학생이 그 학원 반 중 하나에 지금 소속인가 */
     boolean isCurrentMemberOfAny(long academyId, long studentId);
 
-    /** 진행 중(active) 반 전부, id 순. today는 학원 타임존 날짜 */
+    /** 진행 중(active) 반 전부, 정한 순서(순서 값, 같으면 id — ADR 0061). today는 학원 타임존 날짜 */
     List<ActiveClassToday> activeClassesToday(long academyId, LocalDate today);
 }

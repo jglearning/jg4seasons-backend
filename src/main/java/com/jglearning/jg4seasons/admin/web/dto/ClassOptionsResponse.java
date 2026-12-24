@@ -4,7 +4,7 @@ import com.jglearning.jg4seasons.admin.web.dto.ClassResponse.ClassLevel;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-/** 반 고르기(이동 대상 등). 학원의 진행 중 반, id 순. 학생·가입 코드는 없다(ADR 0056) */
+/** 반 고르기(이동 대상 등). 학원의 진행 중 반, 정한 순서(ADR 0061). 학생·가입 코드는 없다(ADR 0056) */
 public record ClassOptionsResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ClassOption> items) {
 

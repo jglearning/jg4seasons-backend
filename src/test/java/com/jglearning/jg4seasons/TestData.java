@@ -66,6 +66,16 @@ public final class TestData {
                 status);
     }
 
+    /** 반 목록 순서 값을 직접 정한다(clazz로 넣은 반은 0) */
+    public void sortOrder(long classId, int value) {
+        jdbc.update("update `class` set sort_order = ? where id = ?", value, classId);
+    }
+
+    public int sortOrderOf(long classId) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("select sort_order from `class` where id = ?", Integer.class, classId));
+    }
+
     public long student(long academyId, String name) {
         return insert(
                 "insert into `user` (academy_id, role, name, status) values (?, 'student', ?, 'active')",

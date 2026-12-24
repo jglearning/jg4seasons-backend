@@ -24,7 +24,7 @@ public class ClassTeacherStore {
     public List<Long> classIdsOf(long academyId, long teacherId) {
         return jdbc.queryForList(
                 "select ct.class_id from class_teacher ct join `class` c on c.id = ct.class_id"
-                        + " where c.academy_id = ? and ct.user_id = ? order by ct.class_id",
+                        + " where c.academy_id = ? and ct.user_id = ? order by c.sort_order, c.id",
                 Long.class,
                 academyId,
                 teacherId);
