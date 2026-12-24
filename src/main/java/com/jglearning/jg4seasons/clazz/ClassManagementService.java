@@ -92,7 +92,9 @@ class ClassManagementService implements ClassManagement {
                 newClass.startLessonNumber(),
                 weekdays,
                 codeGenerator.next(accessCodes::exists),
-                issuedAt()));
+                issuedAt(),
+                // 목록 맨 뒤(ADR 0061). 호출자가 잡은 학원 잠금 뒤의 읽기라 동시 생성·순서 저장과 값이 겹치지 않는다
+                classes.maxSortOrder(academyId) + 1));
 
         List<LocalDate> dates = ClassSchedule.dates(newClass.startDate(), weekdays, lessonIds.size());
         List<NewSessionRow> rows = new ArrayList<>(lessonIds.size());

@@ -54,9 +54,13 @@ public class Clazz implements AcademyScoped {
     @Column(nullable = false, columnDefinition = "enum('active','finished','archived')")
     private ClassStatus status;
 
+    /** 학원 반 목록 순서(작은 값이 앞, 같으면 id 순 — ADR 0061). 같은 값이 있을 수 있다 */
+    @Column(name = "sort_order", nullable = false)
+    private int sortOrder;
+
     protected Clazz() {}
 
-    /** 새 활성 반. 이름·요일·시작 회차 검사와 코드 발급은 호출자(ClassManagementService)가 끝낸 값 */
+    /** 새 활성 반. 이름·요일·시작 회차 검사와 코드 발급, 목록 순서(학원 최댓값 + 1)는 호출자(ClassManagementService)가 끝낸 값 */
     static Clazz create(
             long academyId,
             long bookId,
@@ -65,8 +69,10 @@ public class Clazz implements AcademyScoped {
             int startLessonNumber,
             Weekdays weekdays,
             String accessCode,
-            Instant codeIssuedAt) {
+            Instant codeIssuedAt,
+            int sortOrder) {
         Clazz clazz = new Clazz();
+        clazz.sortOrder = sortOrder;
         clazz.academyId = academyId;
         clazz.bookId = bookId;
         clazz.name = name;
@@ -145,5 +151,9 @@ public class Clazz implements AcademyScoped {
 
     public ClassStatus getStatus() {
         return status;
+    }
+
+    public int getSortOrder() {
+        return sortOrder;
     }
 }

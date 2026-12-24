@@ -104,6 +104,26 @@ class ClassManagementTest {
     }
 
     @Test
+    void 새_반은_그_학원_맨_뒤() {
+        data.sortOrder(data.clazz(academyId, "L2-B1", "가반", TestData.uniqueAccessCode(), "active"), 5);
+        data.sortOrder(data.clazz(academyId, "L2-B1", "나반", TestData.uniqueAccessCode(), "archived"), 9);
+        data.sortOrder(data.clazz(otherAcademy, "L2-B1", "다반", TestData.uniqueAccessCode(), "active"), 40);
+
+        ClassDetail created = classes.create(academyId, newClass("라반", List.of(1, 3)), actor);
+
+        entityManager.flush();
+        assertThat(data.sortOrderOf(created.id())).isEqualTo(10);
+    }
+
+    @Test
+    void 첫_반의_순서는_1() {
+        ClassDetail created = classes.create(academyId, newClass("가반", List.of(1, 3)), actor);
+
+        entityManager.flush();
+        assertThat(data.sortOrderOf(created.id())).isEqualTo(1);
+    }
+
+    @Test
     void 시작_회차를_주면_그_회차부터_진도표() {
         var lessons = books.findLessons("L2-B1").orElseThrow();
 

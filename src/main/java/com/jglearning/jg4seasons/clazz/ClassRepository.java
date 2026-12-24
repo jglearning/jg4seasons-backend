@@ -34,5 +34,12 @@ interface ClassRepository extends AcademyScopedRepository<Clazz, Long> {
             nativeQuery = true)
     Optional<String> findWeekdaysForUpdate(@Param("academyId") Long academyId, @Param("id") Long id);
 
+    /**
+     * 그 학원 반(상태 무관)의 가장 큰 순서 값, 반이 없으면 0. 새 반의 자리(+ 1)를 정할 때 쓴다(ADR 0061) — 학원 잠금 뒤의 읽기여야 동시 생성·순서 저장과 겹치지
+     * 않는다
+     */
+    @Query("select coalesce(max(c.sortOrder), 0) from Clazz c where c.academyId = :academyId")
+    int maxSortOrder(@Param("academyId") Long academyId);
+
     Clazz save(Clazz clazz);
 }
