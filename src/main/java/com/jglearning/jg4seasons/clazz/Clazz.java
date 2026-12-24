@@ -18,7 +18,10 @@ import java.util.Comparator;
 @Table(name = "`class`")
 public class Clazz implements AcademyScoped {
 
-    /** 반 목록 순서: 순서 값, 같으면 id(ADR 0061). 리포지토리의 …OrderBySortOrderAscIdAsc와 같은 기준 */
+    /**
+     * 반 목록 순서: 순서 값, 같으면 id(ADR 0061). 같은 기준이 두 곳에 더 있다 — 리포지토리의 …OrderBySortOrderAscIdAsc, 교사 담당 반 SQL
+     * (persistence.ClassTeacherStore.classIdsOf). 바꾸면 셋 다(ClassListOrderTest가 세 경로를 함께 본다)
+     */
     static final Comparator<Clazz> LIST_ORDER =
             Comparator.comparingInt(Clazz::getSortOrder).thenComparing(Clazz::getId);
 
