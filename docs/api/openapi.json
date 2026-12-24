@@ -10,7 +10,7 @@
   "paths" : {
     "/api/v1/admin/classes" : {
       "get" : {
-        "description" : "id 순, 가입 코드 포함. status를 빼면 전부. 교사는 담당 반만(반 상태 무관)",
+        "description" : "관리자가 정한 순서(순서 변경으로 저장한 순서, 새 반은 맨 뒤), 가입 코드 포함. status를 빼면 전부. 교사는 담당 반만(반 상태 무관)",
         "operationId" : "listClasses",
         "parameters" : [ {
           "description" : "active · finished · archived",
@@ -88,7 +88,7 @@
     },
     "/api/v1/admin/classes/options" : {
       "get" : {
-        "description" : "학원의 진행 중 반 전부(id 순). 교사에게도 담당과 무관하게 학원 전체 — 학생 이동 대상 고르기용. 학생·가입 코드 칸 없음",
+        "description" : "학원의 진행 중 반 전부(관리자가 정한 순서). 교사에게도 담당과 무관하게 학원 전체 — 학생 이동 대상 고르기용. 학생·가입 코드 칸 없음",
         "operationId" : "classOptions",
         "responses" : {
           "200" : {
@@ -466,7 +466,7 @@
     },
     "/api/v1/admin/dashboard" : {
       "get" : {
-        "description" : "진행 중(active) 반 전부(id 순)의 오늘 회차와 그 회차를 완료한 학생 비율(현재 소속 학생 중, 반올림 없음), 오늘 한 번이라도 들은 학생 수. 오늘 = 학원 타임존 날짜(자정 기준), 오늘 들은 학생은 반 소속과 무관하게 그 학원 학생 전부(퇴원 포함)에서 센다",
+        "description" : "진행 중(active) 반 전부(관리자가 정한 순서)의 오늘 회차와 그 회차를 완료한 학생 비율(현재 소속 학생 중, 반올림 없음), 오늘 한 번이라도 들은 학생 수. 오늘 = 학원 타임존 날짜(자정 기준), 오늘 들은 학생은 반 소속과 무관하게 그 학원 학생 전부(퇴원 포함)에서 센다",
         "operationId" : "dashboard",
         "responses" : {
           "200" : {
@@ -2007,7 +2007,7 @@
     },
     "/api/v1/teacher/classes" : {
       "get" : {
-        "description" : "진행 중(active) 반, id 순 — 교사는 담당 반, 관리자는 학원 전체. 오늘 회차(학원 날짜, 학생 화면과 같은 규칙)와 그 회차의 완료·진행 중·시작 전 학생 수(현재 소속), 밀린 수업이 있는 학생 수, 다음 수업, 로그인 경고(최근 1시간 반 전체 개인 코드 실패 20회 이상 — since는 그중 가장 오래된 실패 시각)",
+        "description" : "진행 중(active) 반, 관리자가 정한 순서 — 교사는 담당 반, 관리자는 학원 전체. 오늘 회차(학원 날짜, 학생 화면과 같은 규칙)와 그 회차의 완료·진행 중·시작 전 학생 수(현재 소속), 밀린 수업이 있는 학생 수, 다음 수업, 로그인 경고(최근 1시간 반 전체 개인 코드 실패 20회 이상 — since는 그중 가장 오래된 실패 시각)",
         "operationId" : "classes",
         "responses" : {
           "200" : {
@@ -6645,7 +6645,7 @@
         "properties" : {
           "classIds" : {
             "type" : "array",
-            "description" : "담당 반 id(오름차순)",
+            "description" : "담당 반 id(반 목록과 같은 정한 순서)",
             "items" : {
               "type" : "integer",
               "format" : "int64"
@@ -7384,7 +7384,7 @@
           },
           "classes" : {
             "type" : "array",
-            "description" : "고를 수 있는 반: 진행 중 반 전부 + classIds에 있는 반(끝난 반 포함), id 순. 보관 반은 classIds에 없으면 빠진다",
+            "description" : "고를 수 있는 반: 진행 중 반 전부 + classIds에 있는 반(끝난 반 포함), 학원 반 목록과 같은 정한 순서. 보관 반은 classIds에 없으면 빠진다",
             "items" : {
               "$ref" : "#/components/schemas/WordTestSettingsClass"
             }

@@ -32,7 +32,7 @@ public class TeacherClassController {
 
     @Operation(
             summary = "담당 반 목록",
-            description = "진행 중(active) 반, id 순 — 교사는 담당 반, 관리자는 학원 전체. 오늘 회차(학원 날짜, 학생 화면과 같은 규칙)와 그 회차의"
+            description = "진행 중(active) 반, 관리자가 정한 순서 — 교사는 담당 반, 관리자는 학원 전체. 오늘 회차(학원 날짜, 학생 화면과 같은 규칙)와 그 회차의"
                     + " 완료·진행 중·시작 전 학생 수(현재 소속), 밀린 수업이 있는 학생 수, 다음 수업, 로그인 경고(최근 1시간 반 전체 개인 코드"
                     + " 실패 20회 이상 — since는 그중 가장 오래된 실패 시각)")
     @GetMapping("/api/v1/teacher/classes")

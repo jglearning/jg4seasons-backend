@@ -100,7 +100,7 @@ class TeacherScope {
         }
     }
 
-    /** 진행 중 반, id 순(4.1). 순서: 활성 교사·관리자 확인(아니면 401) → 오늘(학원 타임존) → 범위(관리자 학원 전체, 교사 담당 반) */
+    /** 진행 중 반, 정한 순서(4.1, ADR 0061). 순서: 활성 교사·관리자 확인(아니면 401) → 오늘(학원 타임존) → 범위(관리자 학원 전체, 교사 담당 반) */
     List<ScopedClass> activeClasses(long academyId, long actorId) {
         StaffRole role = staff.requireActiveStaff(academyId, actorId);
         LocalDate today = today(academyId);

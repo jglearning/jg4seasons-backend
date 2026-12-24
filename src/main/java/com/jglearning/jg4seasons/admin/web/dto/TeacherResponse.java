@@ -22,7 +22,7 @@ public record TeacherResponse(
                 allowableValues = {"active", "inactive"})
         String status,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "담당 반 id(오름차순)")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "담당 반 id(반 목록과 같은 정한 순서)")
         List<Long> classIds,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "한 번도 로그인하지 않았으면 null(UTC)")
