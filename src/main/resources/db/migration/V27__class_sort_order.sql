@@ -3,4 +3,5 @@
 ALTER TABLE `class`
     ADD COLUMN sort_order INT NOT NULL DEFAULT 0 COMMENT '학원 반 목록 순서(작은 값이 앞, 같으면 id 순)' AFTER status;
 
-UPDATE `class` SET sort_order = id;
+-- updated_at은 그대로 둔다(채우기 때문에 배포 시각으로 바뀌지 않게)
+UPDATE `class` SET sort_order = id, updated_at = updated_at;

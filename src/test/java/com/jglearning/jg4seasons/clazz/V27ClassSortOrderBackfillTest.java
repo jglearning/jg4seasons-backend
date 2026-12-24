@@ -67,6 +67,18 @@ class V27ClassSortOrderBackfillTest {
     }
 
     @Test
+    void 채우기가_반의_수정_시각을_바꾸지_않는다() throws SQLException {
+        long academy = academy("가 학원");
+        long a = clazz(academy, "가반", "V27AAAA5");
+        exec("update `class` set updated_at = '2026-11-03 04:05:06' where id = ?", a);
+
+        migrate("27");
+
+        assertThat(sortOrder(a)).isEqualTo((int) a);
+        assertThat(updatedAt(a)).isEqualTo("2026-11-03 04:05:06");
+    }
+
+    @Test
     void 순서_칸은_NOT_NULL이고_빼고_넣으면_0() throws SQLException {
         long academy = academy("가 학원");
         migrate("27");
@@ -104,6 +116,16 @@ class V27ClassSortOrderBackfillTest {
                 ResultSet rs = st.executeQuery("select sort_order from `class` where id = " + classId)) {
             rs.next();
             return rs.getInt(1);
+        }
+    }
+
+    private String updatedAt(long classId) throws SQLException {
+        try (Connection c = root(DB);
+                Statement st = c.createStatement();
+                ResultSet rs = st.executeQuery(
+                        "select date_format(updated_at, '%Y-%m-%d %H:%i:%s') from `class` where id = " + classId)) {
+            rs.next();
+            return rs.getString(1);
         }
     }
 
