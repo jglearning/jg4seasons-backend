@@ -50,6 +50,14 @@ public interface ClassManagement {
     ClassDetail changeWeekdays(
             long academyId, long classId, List<Integer> weekdays, LocalDate fromDate, AuditActor actor);
 
+    /**
+     * 학원 반 목록 순서를 통째로 다시 매긴다(ADR 0061). classIds 순서대로 1부터, classIds에 없는 그 학원 반(상태 무관)은 그 뒤에 지금 순서(순서 값, 같으면
+     * id)대로 이어서. 같은 id가 두 번이면 400 VALIDATION(classIds), 그 학원 반이 아닌 id(다른 학원·없는 id)가 하나라도 있으면 404 NOT_FOUND — 둘 다
+     * 아무것도 바꾸지 않는다(둘이 함께면 400). 같은 순서를 다시 보내면 바뀌는 행이 없다. 감사 기록 없음. 학원 잠금 안에서 부른다(잠금 뒤 읽은 순서에 번호를 매겨야 동시
+     * 저장·반 생성과 섞이지 않는다)
+     */
+    void reorder(long academyId, List<Long> classIds);
+
     /** 새 가입 코드와 발급 시각. 이미 입장한 학생의 로그인은 그대로 둔다(옛 코드로 새 입장만 막힘) */
     ClassDetail regenerateAccessCode(long academyId, long classId);
 }

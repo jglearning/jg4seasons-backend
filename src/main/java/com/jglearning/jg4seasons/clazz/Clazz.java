@@ -108,6 +108,11 @@ public class Clazz implements AcademyScoped {
         this.weekdays = weekdays.bits();
     }
 
+    /** 목록 순서 값을 바꾼다. 학원 반 전체를 통째로 다시 매길 때만 부른다(ClassManagementService.reorder, ADR 0061) */
+    void moveTo(int sortOrder) {
+        this.sortOrder = sortOrder;
+    }
+
     void reissueAccessCode(String accessCode, Instant issuedAt) {
         this.accessCode = accessCode;
         this.codeIssuedAt = issuedAt;
