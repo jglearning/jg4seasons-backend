@@ -116,6 +116,39 @@
         "tags" : [ "class-admin-controller" ]
       }
     },
+    "/api/v1/admin/classes/order" : {
+      "put" : {
+        "description" : "학원 반 목록의 순서를 저장한다. classIds 순서대로 1번부터 매기고, classIds에 없는 반(끝난 반·보관 반 포함)은 그 뒤에 지금 순서대로 이어진다. 관리자 반 목록·반 고르기·교사 반 목록·교사 계정의 classIds·현황이 이 순서로 나온다. 새로 만든 반은 맨 뒤. 204, 본문 없음. 400 VALIDATION(classIds가 없거나 비었거나 1000개 초과, 같은 id 두 번, 항목이 null이거나 숫자가 아님), 그 학원 반이 아닌 id가 하나라도 있으면 404 — 모두 아무것도 바꾸지 않음. 관리자만(교사 403). X-CSRF 필요",
+        "operationId" : "reorderClasses",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ClassOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "오류(Problem Details). 프론트는 code로 분기하고 title·detail을 보여 준다"
+          }
+        },
+        "summary" : "반 순서 변경",
+        "tags" : [ "class-admin-controller" ]
+      }
+    },
     "/api/v1/admin/classes/{id}" : {
       "get" : {
         "description" : "다른 학원 반은 404. 교사는 담당 아닌 반도 404",
@@ -3615,6 +3648,23 @@
           }
         },
         "required" : [ "items" ]
+      },
+      "ClassOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "classIds" : {
+            "type" : "array",
+            "description" : "새 순서대로 나열한 반 id. 앞에서부터 1번. 여기 없는 그 학원 반(끝난 반·보관 반 포함)은 이 반들 뒤에 지금 순서대로 이어진다. 1~1000개, 같은 id를 두 번 넣으면 400",
+            "example" : [ 12, 7, 9 ],
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            },
+            "maxItems" : 1000,
+            "minItems" : 1
+          }
+        },
+        "required" : [ "classIds" ]
       },
       "ClassRef" : {
         "type" : "object",

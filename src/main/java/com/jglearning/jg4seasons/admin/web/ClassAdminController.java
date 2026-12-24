@@ -1,10 +1,12 @@
 package com.jglearning.jg4seasons.admin.web;
 
 import com.jglearning.jg4seasons.admin.ClassAdminService;
+import com.jglearning.jg4seasons.admin.ClassOrderService;
 import com.jglearning.jg4seasons.admin.web.dto.AccessCodeResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassCreateRequest;
 import com.jglearning.jg4seasons.admin.web.dto.ClassListResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassOptionsResponse;
+import com.jglearning.jg4seasons.admin.web.dto.ClassOrderRequest;
 import com.jglearning.jg4seasons.admin.web.dto.ClassResponse;
 import com.jglearning.jg4seasons.admin.web.dto.ClassUpdateRequest;
 import com.jglearning.jg4seasons.admin.web.dto.ClassWeekdaysRequest;
@@ -39,9 +41,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClassAdminController {
 
     private final ClassAdminService service;
+    private final ClassOrderService orderService;
 
-    ClassAdminController(ClassAdminService service) {
+    ClassAdminController(ClassAdminService service, ClassOrderService orderService) {
         this.service = service;
+        this.orderService = orderService;
     }
 
     @Operation(
@@ -77,6 +81,18 @@ public class ClassAdminController {
     @RolesAllowed("TEACHER")
     public ClassOptionsResponse classOptions(@AuthenticationPrincipal Jwt jwt) {
         return service.options(Principals.academyId(jwt), Principals.userId(jwt));
+    }
+
+    @Operation(
+            summary = "반 순서 변경",
+            description = "학원 반 목록의 순서를 저장한다. classIds 순서대로 1번부터 매기고, classIds에 없는 반(끝난 반·보관 반 포함)은 그 뒤에 지금 순서대로 이어진다."
+                    + " 관리자 반 목록·반 고르기·교사 반 목록·교사 계정의 classIds·현황이 이 순서로 나온다. 새로 만든 반은 맨 뒤. 204, 본문 없음."
+                    + " 400 VALIDATION(classIds가 없거나 비었거나 1000개 초과, 같은 id 두 번, 항목이 null이거나 숫자가 아님), 그 학원 반이 아닌 id가 하나라도 있으면"
+                    + " 404 — 모두 아무것도 바꾸지 않음. 관리자만(교사 403). X-CSRF 필요")
+    @PutMapping("/order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reorderClasses(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ClassOrderRequest request) {
+        orderService.reorder(Principals.academyId(jwt), Principals.userId(jwt), request);
     }
 
     @Operation(summary = "반 상세", description = "다른 학원 반은 404. 교사는 담당 아닌 반도 404")
