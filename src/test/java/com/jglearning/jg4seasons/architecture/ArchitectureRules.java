@@ -385,6 +385,23 @@ final class ArchitectureRules {
     }
 
     /**
+     * 반 순서 저장({base}.clazz.api.ClassManagement.reorder — 학원 범위만 보고 누가 부르는지·잠금은 모른다)은 clazz 밖에서
+     * {base}.admin.ClassOrderService만 부른다. 그 서비스가 학원 잠금과 활성 관리자 확인을 먼저 하므로, 다른 곳이 부르면 교사가 학원 전체 순서를 바꾸거나 반
+     * 생성의 맨 뒤 자리 계산과 번호가 겹친다(ADR 0061)
+     */
+    static ArchRule classReorderOnlyThroughClassOrderService(String basePackage) {
+        return noClasses()
+                .that()
+                .resideOutsideOfPackage(basePackage + ".clazz..")
+                .and()
+                .doNotHaveFullyQualifiedName(basePackage + ".admin.ClassOrderService")
+                .should()
+                .accessTargetWhere(methodOf(basePackage + ".clazz.api.ClassManagement", "반 순서 저장", "reorder"))
+                .because("반 순서 저장은 학원 잠금과 관리자 확인을 거친 ClassOrderService로만 한다(ADR 0061)")
+                .allowEmptyShould(true);
+    }
+
+    /**
      * 개인 코드 수단 만들기·재발급({base}.auth.AuthIdentity의 personalCode·reissuePersonalCode)은 {base}.auth.PersonalCodeStore만 부른다. Store가
      * 해시와 암호문을 한 번에 쓰므로, 다른 곳이 엔티티를 직접 바꾸면 해시와 암호문이 어긋날 길이 생긴다(ADR 0054). 두 메서드는 패키지 전용이라 auth 밖은 컴파일이
      * 막고, 이 규칙은 auth 안을 막는다

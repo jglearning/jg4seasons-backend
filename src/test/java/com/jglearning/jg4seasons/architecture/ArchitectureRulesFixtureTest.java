@@ -315,6 +315,24 @@ class ArchitectureRulesFixtureTest {
                 .isFalse();
     }
 
+    // 반 순서 저장(ADR 0061)
+
+    @Test
+    void ClassOrderService_밖에서_반_순서_저장을_부르면_호출과_메서드_참조_둘_다_잡는다() {
+        assertThat(violationDetails(
+                        ArchitectureRules.classReorderOnlyThroughClassOrderService(FIXTURE_BASE),
+                        com.jglearning.archfixture.admin.ClassOrderBypasser.class))
+                .hasSize(2); // rename 호출은 대상이 아니다
+    }
+
+    @Test
+    void ClassOrderService는_반_순서_저장을_부를_수_있다() {
+        assertThat(violates(
+                        ArchitectureRules.classReorderOnlyThroughClassOrderService(FIXTURE_BASE),
+                        com.jglearning.archfixture.admin.ClassOrderService.class))
+                .isFalse();
+    }
+
     // 개인 코드 쓰기(ADR 0054)
 
     @Test
