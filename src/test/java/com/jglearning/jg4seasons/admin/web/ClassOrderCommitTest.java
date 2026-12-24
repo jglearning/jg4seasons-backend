@@ -86,11 +86,16 @@ class ClassOrderCommitTest {
     void 서로_다른_순서_저장이_동시에_와도_둘_중_하나의_순서() throws Exception {
         for (int round = 0; round < ROUNDS; round++) {
             startOver();
+            // 가 1·나 2·다 3에서 시작: 한쪽은 가, 다른 쪽은 다의 값이 그대로라 UPDATE가 나가지 않는다.
+            // 모두 0이면 두 요청이 세 행을 다 써서 행 잠금만으로 줄이 서고, 학원 잠금이 없어도 통과한다
+            jdbc.update("update `class` set sort_order = 1 where id = ?", ga);
+            jdbc.update("update `class` set sort_order = 2 where id = ?", na);
+            jdbc.update("update `class` set sort_order = 3 where id = ?", da);
 
-            List<Integer> statuses = together(() -> putOrder(da, ga, na), () -> putOrder(na, da, ga));
+            List<Integer> statuses = together(() -> putOrder(ga, da, na), () -> putOrder(na, ga, da));
 
             assertThat(statuses).as("round " + round).containsExactly(204, 204);
-            assertThat(orderedIds()).as("round " + round).isIn(List.of(da, ga, na), List.of(na, da, ga));
+            assertThat(orderedIds()).as("round " + round).isIn(List.of(ga, da, na), List.of(na, ga, da));
             assertThat(sortOrders()).as("round " + round).containsExactly(1, 2, 3);
         }
     }

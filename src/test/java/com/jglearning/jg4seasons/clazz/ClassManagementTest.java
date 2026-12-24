@@ -184,6 +184,19 @@ class ClassManagementTest {
         assertThat(sortOrders(c)).containsExactly(3, 2, 4, 1);
     }
 
+    /** 지금 순서가 id 순과 다를 때(나·다·가·라) — 빠진 반을 id 순으로 붙이면 가 2·나 3·다 4가 된다 */
+    @Test
+    void 빠진_반은_id_순이_아니라_지금_순서대로_붙는다() {
+        long[] c = fourOrdered(academyId);
+        data.sortOrder(c[0], 30);
+        data.sortOrder(c[1], 10);
+        data.sortOrder(c[2], 20);
+
+        classes.reorder(academyId, List.of(c[3]));
+
+        assertThat(sortOrders(c)).containsExactly(4, 2, 3, 1);
+    }
+
     @Test
     void 상태와_무관하게_학원의_모든_반이_대상() {
         long[] c = fourOrdered(academyId);
